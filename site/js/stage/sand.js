@@ -2,7 +2,7 @@
 // happened and tells the stone (sand-shade.js), the loose matter (sand-motes.js), the grains (sand-grains.js),
 // the slabs (lift) and the lens (stage.kick, stage.jolt) what to do about it.
 import * as THREE from 'three';
-import { clamp, ss, lerp, apply, scaleOf, easeOut } from '../lib.js';
+import { clamp, ss, lerp, apply, scaleOf } from '../lib.js';
 import { EVENTS, fxUniforms, WIN, PULSE, LOST, RISEN, POWDER } from './sand-shade.js';
 import { Motes, GRIT, BREATH, LEAF, FLASH, CARRY } from './sand-motes.js';
 import { Grains } from './sand-grains.js';
@@ -133,13 +133,13 @@ export class Sand {
   board(core, W4, hops) {
     if (this.drawn.has(core)) return; const v = core.v, S = this.stage, now = S.now, L = this.list, mine = this.deal && this.deal.core === core; if (hops === 0) (S.boardM ||= new THREE.Matrix4()).copy(W4);
     this.motes?.place(core, W4); if (mine) { this.lies = hops ? 1 : 2; this.dealM.copy(W4); }      // whatever is loose goes along with its board, also when you leave it
-    if (hops < 0 && !v.wonAt && !v.flash && !mine) return; this.drawn.add(core);
+    const lost = core.over === 'lost' || core.over === 'draw'; if (hops < 0 && !v.wonAt && !v.flash && !mine && !(lost && hops === -1)) return; this.drawn.add(core);
     const put = (kind, x, y, front, a, b, c, d) => { const e = this.slots[L.length]; if (!e) return; e.m.copy(W4); e.kind = kind; e.x = x; e.y = y; e.front = front; e.a = a; e.b = b; e.c = c; e.d = d; e.in.set(0, 0, 0, 0); L.push(e); return e; };      // a copy: whoever lays the board may use its matrix again
     if (v.wonAt) {
       const k = v.wonK || 0, t = (now - v.wonAt) / 1000 - v.wonLead, T = 2.6; if (t > T) v.wonAt = 0; else if (t > 0) { const c = v.wonXY || [0, 0]; if (S.reduced) put(WIN, c[0], c[1], 3, 0, 9, .3, ss(0, .4, t) * (1 - ss(1.4, 2.2, t)) * .8); else put(WIN, c[0], c[1], t * wave(k), (1.15 + .34 * k) * (1 - ss(.9, 1.6, t)), .30 + .05 * k, .07 + .012 * k, 1 - ss(1.5, 2.5, t)); S.touch(60); }
     }
     if (v.flash && v.flash.x !== undefined) { const f = v.flash, t = (now - f.t0) / 1000, T = 1.5; if (t > T) v.flash = null; else { const top = f.top ||= this.low(core, f); put(PULSE, f.x, f.y, S.reduced ? 0 : t * (1.7 + .3 * (f.k || 0)), (1.25 + .24 * (f.k || 0)) * (1 - ss(.35, T, t)), f.half * .97, S.reduced ? .5 : .10 + .03 * (f.k || 0), top); S.touch(60); } }
-    if (core.over !== 'lost' && core.over !== 'draw') { if (v.hurt && !v.risen) v.hurt = null; } else if (hops >= -1) this.broken(core, hops, put);
+    if (!lost) { if (v.hurt && !v.risen) v.hurt = null; } else if (hops >= -1) this.broken(core, hops, put);
     if (v.risen && this.mending(core, put)) v.risen = v.hurt = null;
     if (mine) { const t = (now - this.deal.t0) / 1000; if (t > 3) this.deal = null; else { put(POWDER, 0, 0, 0, .62 * (1 - ss(1.0, 2.9, t)), this.grains?.mode === 'fall' ? 1 : 0, 0, 0); S.touch(60); } }
   }
@@ -151,7 +151,7 @@ export class Sand {
   /** A lost board: hops as in Stage.board. */
   broken(core, hops, put) {
     const S = this.stage, c = S.cam, h = this.hurt(core), age = (S.now - (core.overAt || -1e9)) / 1000 - .35; if (age <= 0 && !S.reduced) return;
-    const near = hops < 0 ? ss(.35, .9, c.t) : 1, e = put(LOST, h.x, h.y, S.reduced ? 9 : 2.1 * easeOut(clamp(age / 2.2)), near, h.half, h.seed, (!h.half ? 0 : S.reduced ? 1 : ss(.5, 1.9, age)) * (hops > 0 ? .4 : hops ? 1 : 1 - .6 * (S.cam.slot ? c.t : 0))); if (!e) return;
+    const near = hops < 0 ? ss(.1, .75, c.t) : 1, e = put(LOST, h.x, h.y, S.reduced ? 9 : 2 * (1 - (1 - clamp(age / 2)) ** 1.7), near, h.half, h.seed, (!h.half ? 0 : S.reduced ? 1 : ss(.5, 1.9, age)) * (hops > 0 ? .4 : hops ? 1 : 1 - .6 * (S.cam.slot ? c.t : 0))); if (!e) return;
     const t = c.slot ? c.t : 0, id = hops < 0 ? null : S.way[hops].slot, m = id && core.v.map?.get(id)?.m; if (hops < 1 && (hops < 0 || t < .15)) e.in.w = hops < 0 ? -1 : ss(0, .15, t) - 1; else if (m) { const [x, y] = this.mid(m); e.in.set(x, y, scaleOf(m) / 2 * .97, hops ? 1 : ss(.15, .6, t)); }      // where you have gone, it is not lost
     if (age < (S.reduced ? 1 : hops ? 2.3 : 10)) S.touch(60); if (hops === 0) this.trickle(core, age);
   }
