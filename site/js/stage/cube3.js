@@ -135,7 +135,7 @@ function poseOf(v) {
   return null;
 }
 /** How far a sticker or a block stands out: under your hand, in the wave of a win, carried home, or still coming up out of the sand (below 0). */
-const lifted = (v, id) => (v.me ? stage.liftOf(v.me, id) : 0);
+const lifts = v => v.me && stage.lifts(v.me), lifted = (v, id) => (lifts(v) ? stage.liftOf(v.me, id) : 0);
 /** A block that is lifted moves straight away from the heart of the cube. */
 const outward = (p, up) => (up > 0 ? 1 + up * 1.1 / (Math.hypot(...p) || 1) : 1);
 
@@ -235,13 +235,13 @@ function onTray(core, W4, { tint, own, fade, hops, px }) {
   let W = W4; if (g < .999) W = new THREE.Matrix4().multiplyMatrices(W4, new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, Math.tan(TILT) * (1 - g), 0, 0, 0, g, 0, 0, 0, 0, 1));
   tone = fade < .98 ? mineral(tint) : null; ta = 1 - fade;
   const U = hang(rows(W), false, grown), P = poseOf(v), X = P && P.orb ? at(U, P.orb, 1, 0, 0, 0) : U, spun = P && P.a ? spin(P.ax, P.a) : null, Y = spun ? at(X, spun, 1, 0, 0, 0) : X;
-  const { R, by } = state(core.s.m), one = KM * px * grown, body = shapes(one, box), face = shapes(one, tile), seam = core3(core), seed = core.level * 3 + core.addr.length * 17;
+  const { R, by } = state(core.s.m), one = KM * px * grown, body = shapes(one, box), face = shapes(one, tile), seam = core3(core), seed = core.level * 3 + core.addr.length * 17, up = lifts(v);
   if (one < 9 && !spun) put(body, X, STILL, 2 + HALF * 2, 0, 0, 0, seam, 1, 0, 0, seed, .24, own);
   for (let a = 0; a < 27; a++) {
     if (a === 13) continue; const i = by[a], p = HOME[a], go = spun && p[P.ax] === P.lay, Z = go ? Y : X;
     if (one >= 9 || spun) put(body, Z, STILL, HALF * 2, p[0], p[1], p[2], seam, 1, 0, 0, seed + i * 37, .24, own);
     for (let d = 0; d < 6; d++) {
-      if (p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const n = DIRS[d], h = DIR[INV[R[i]]][d], out = MTOP + lifted(v, 's' + (i * 6 + h)) * MWIDE, l = facing(Z, STILL, d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5);
+      if (p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const n = DIRS[d], h = DIR[INV[R[i]]][d], out = up ? MTOP + lifted(v, 's' + (i * 6 + h)) * MWIDE : MTOP, l = facing(Z, STILL, d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5);
       if (l >= 0) put(face, Z, FACE[d], MWIDE, p[0] + n[0] * out, p[1] + n[1] * out, p[2] + n[2] * out, HUE[h], 1, 0, l, seed + i * 31 + h * 5, .22, own);
     }
   }

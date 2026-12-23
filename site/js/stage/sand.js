@@ -26,6 +26,7 @@ export class Sand {
   n(x) { return this.stage.low ? Math.ceil(x / 4) : x; }
 
   /* ---------- where stones stand ---------- */
+  lifts(core) { return !this.stage.reduced && !!(core.v.wonAt || core.v.flash || this.slab && this.slab.core === core || this.deal && this.deal.core === core); }
   /** How far a cell is above its seat, in its own units. */
   lift(core, id) {
     const v = core.v, now = this.stage.now; let z = 0; if (this.stage.reduced) return 0;

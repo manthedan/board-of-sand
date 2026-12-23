@@ -121,7 +121,7 @@ export class World {
 
   /** Strange loops: 0 for an ordinary cell, else how many boards up it leads (1 = this very board). */
   loopAt(core, slot) {
-    const { n, path } = parse(core.addr);
+    const { n, path } = core.where ||= parse(core.addr);
     if (!path.length && ((n > 0 && this.home(n) === slot) || n < this.land)) return 0;
     if (!path.length && n === this.land) {
       if (!core.aleph) {
@@ -130,8 +130,9 @@ export class World {
       }
       return core.aleph === slot ? 1 : 0;
     }
-    const r = new Rng(hash(this.seed + '/' + core.addr + '-' + slot + '/loop'));
-    return r.chance(.016) ? r.pick([1, 1, 1, 2, 2, 3]) : 0;
+    const all = core.loops ||= new Map(); let up = all.get(slot);      // asked for every board in sight in every frame, and always the same
+    if (up === undefined) { const r = new Rng(hash(this.seed + '/' + core.addr + '-' + slot + '/loop')); all.set(slot, up = r.chance(.016) ? r.pick([1, 1, 1, 2, 2, 3]) : 0); }
+    return up;
   }
 
   /** Child board, or null if it does not exist yet and `make` is false. */

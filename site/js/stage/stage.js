@@ -17,7 +17,6 @@ import { Aleph } from './aleph.js';
 import { sculpt } from './models.js';
 import { stand } from './cube3.js';
 
-let named = 0;      // boards get a number when their first picture is drawn: an address alone means another board in another world
 const PIC = 256, TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -49,13 +48,13 @@ export class Stage extends Engine {
     this.low = /swiftshader|llvmpipe|software/i.test(name) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
     const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#0b0d16'); S.environment = environment(r); S.environmentIntensity = .62;
     this.lamps = lamps(S, this.low ? 1024 : 2048);
-    this.layers = this.low ? 160 : 320; this.pics = this.pictureArray(); this.picOf = new Map(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
+    this.layers = this.low ? 160 : 320; this.pics = this.pictureArray(); this.picOf = new Set(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
     this.mats = makeStone({ noise: noiseTexture(r, this.low ? 48 : 80), pics: this.pics, low: this.low });
     this.pool = new Pool(S, this.mats.stone, this.mats.depth); this.plates = new Pool(S, this.mats.picture, this.mats.depth);
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg); this.plate.mesh.castShadow = false; this.plate.mesh.renderOrder = 2;
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 });
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
-    this.pcanvas = new OffscreenCanvas(PIC, PIC); this.is3 = true;
+    this.pcanvas = new OffscreenCanvas(PIC, PIC); this.is3 = true; this.rows = [];
     return null;
   }
   pictureArray() {
@@ -83,6 +82,8 @@ export class Stage extends Engine {
     const sc = k ** (1 - t), w = (sc / k - 1) / (1 / k - 1); q.slerp(q1.identity(), t); p.multiplyScalar(1 - w);
     return new THREE.Matrix4().compose(p, q, s.setScalar(sc)).multiply(S.clone().invert());
   }
+  /** Is any cell of this board off its seat? If not, nobody needs to ask for each of them. */
+  lifts(core) { return core.v.lift3?.size > 0 || this.sand.lifts(core); }
   liftOf(core, id) { const L = core.v.lift3; return (L && L.get(id) ? L.get(id).x : 0) + this.sand.lift(core, id); }
   legLength(place, slot) { return Math.max(.3, -Math.log(Math.cbrt(Math.abs(this.cell3(place.core, slot).determinant())))) + this.aleph.room(place.core, slot); }
 
@@ -130,10 +131,12 @@ export class Stage extends Engine {
   }
   /** Set stones down. W: 12 numbers of the board->frame matrix. */
   put(list, W, veil, own, seed, rise = 1, tone = null, ta = 0, low = false) {
-    for (const p of list) {
-      const b = low && p[13] || p[0], o = b.next(), a = b.a, x = p[1], y = p[2], z = p[3] * rise, k = p[4], kz = p[5] * rise, R = p[12];
-      if (R) for (let i = 0; i < 3; i++) { const A = W[i * 4], C = W[i * 4 + 1], D = W[i * 4 + 2]; a[o + i * 4] = (A * R[0] + C * R[3] + D * R[6]) * k; a[o + i * 4 + 1] = (A * R[1] + C * R[4] + D * R[7]) * k; a[o + i * 4 + 2] = (A * R[2] + C * R[5] + D * R[8]) * kz; a[o + i * 4 + 3] = A * x + C * y + D * z + W[i * 4 + 3]; }
-      else for (let i = 0; i < 3; i++) { const A = W[i * 4], C = W[i * 4 + 1], D = W[i * 4 + 2]; a[o + i * 4] = A * k; a[o + i * 4 + 1] = C * k; a[o + i * 4 + 2] = D * kz; a[o + i * 4 + 3] = A * x + C * y + D * z + W[i * 4 + 3]; }
+    const W0 = W[0], W1 = W[1], W2 = W[2], W3 = W[3], W4 = W[4], W5 = W[5], W6 = W[6], W7 = W[7], W8 = W[8], W9 = W[9], W10 = W[10], W11 = W[11];
+    for (let j = 0; j < list.length; j++) {
+      const p = list[j], b = low && p[13] || p[0], o = b.next(), a = b.a, x = p[1], y = p[2], z = p[3] * rise, k = p[4], kz = p[5] * rise, R = p[12];
+      if (R) for (let i = 0; i < 12; i += 4) { const A = W[i], C = W[i + 1], D = W[i + 2]; a[o + i] = (A * R[0] + C * R[3] + D * R[6]) * k; a[o + i + 1] = (A * R[1] + C * R[4] + D * R[7]) * k; a[o + i + 2] = (A * R[2] + C * R[5] + D * R[8]) * kz; }
+      else { a[o] = W0 * k; a[o + 1] = W1 * k; a[o + 2] = W2 * kz; a[o + 4] = W4 * k; a[o + 5] = W5 * k; a[o + 6] = W6 * kz; a[o + 8] = W8 * k; a[o + 9] = W9 * k; a[o + 10] = W10 * kz; }
+      a[o + 3] = W0 * x + W1 * y + W2 * z + W3; a[o + 7] = W4 * x + W5 * y + W6 * z + W7; a[o + 11] = W8 * x + W9 * y + W10 * z + W11;
       if (tone) { a[o + 12] = lerp(p[6], tone[0], ta); a[o + 13] = lerp(p[7], tone[1], ta); a[o + 14] = lerp(p[8], tone[2], ta); } else { a[o + 12] = p[6]; a[o + 13] = p[7]; a[o + 14] = p[8]; }
       a[o + 15] = p[9]; a[o + 16] = veil; a[o + 17] = p[10]; a[o + 18] = Math.floor((seed + x * 7.3 + y * 13.7) * 97 % 512 + 512) + p[11]; a[o + 19] = own;
     }
@@ -162,39 +165,46 @@ export class Stage extends Engine {
     if (this.tick % 120 === 0) { this.tidy(); this.sweep3(); }
   }
 
-  /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view. */
+  /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view.
+      This runs for every cell in sight in every frame of a flight, so it works in plain numbers (12 of them: three rows of a matrix) and makes nothing that has to be thrown away. */
   board(core, W4, tint, depth, place, own, fade, hops) {
     if (core.game.board3) { const q = core.game.board3(this, core, W4, { tint, own: hops >= 0 ? this.way[hops].own : own, fade, hops, px: this.pxAt(W4) }); if (q === true) return; if (q) W4 = q; }     // a game that stands in the round: true says it has done it all, a matrix says go on from there
-    const e = W4.elements, W = [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]];
+    const e = W4.elements, F = this.rows[depth] ||= [new Float64Array(12), new Float64Array(12)], W = F[0], w = F[1]; for (let i = 0; i < 3; i++) { W[i * 4] = e[i]; W[i * 4 + 1] = e[4 + i]; W[i * 4 + 2] = e[8 + i]; W[i * 4 + 3] = e[12 + i]; }
     core.seen = Math.max(core.seen, this.tick);
-    const c = this.carving(core, tint), v = core.v, pal = palette(tint), px = this.pxAt(W4), here = hops === 0, path = hops >= 0 ? this.way[hops] : null;
+    const c = this.carving(core, tint), v = core.v, px = this.pxAt(W4), here = hops === 0, path = hops >= 0 ? this.way[hops] : null;
     if (path) own = path.own;
     this.sand.board(core, W4, hops);
     const rise = hops >= 0 ? 1 : Math.max(.05, ss(120, 300, px)), tone = fade < .98 ? mineral(tint) : null, ta = 1 - fade, sd = (core.level * 3.1 + core.addr.length) % 50;
     const mine = hops === -1, few = this.relief(core.game).few, far = px < (few || mine && !this.low ? 380 : 900) && (hops < 0 || this.low);      // beside the board in view, so blurred, or small: the simpler cut will do. the board you are on your way into or out of (-1) stays fine
     this.put(c.base, W, 0, own, sd, rise, tone, ta, far);
-    const D = v.D, map = this.layout(core, tint), near = hops > 0;
+    const D = v.D, map = this.layout(core, tint), near = hops > 0, R = this.relief(core.game), q = R.inset, { x: ex, y: ey, z: ez } = this.eye.position, round = core.game.slot3, up = this.lifts(core);
     const lay = (en, p, ghost) => {
-      const m = this.cur(en, D), k = scaleOf(m), id = en.k.id, L4 = lift3(m, this.liftOf(core, id) * k), X = core.game.slot3 ? core.game.slot3(THREE, en.k, m, core.s, v, this.now) || L4 : L4;
-      if (rise < 1 && !core.game.slot3) X.elements[14] *= rise;      // far boards are flatter, and what stands in them follows
-      const w4 = new THREE.Matrix4().multiplyMatrices(W4, X), f = w4.elements, x = f[12], y = f[13], S = w4.getMaxScaleOnAxis();
-      if (near && id !== path.slot && Math.hypot(x, y) > 5.5 + S * .7 + Math.max(0, -f[14]) * .6) return;      // out of sight: a slanted board reaches far back, where the view is wider. never the way in
-      const w = [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]];
-      const a0 = ghost ? 1 - clamp((this.now - en.t0) / D) * (en.glide ? 0 : 1) : en.pop && en.from ? clamp((this.now - en.t0) / D) : 1, on = path && path.slot === id;
-      const cpx = this.pxAt(w4), r = S / 1.0, veil = Math.max(1 - a0, on ? faceVeil(r) : 0);
+      const m = this.cur(en, D), k = scaleOf(m), id = en.k.id, X = round ? core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
+      if (X) for (let i = 0; i < 12; i += 4) { const A = W[i], C = W[i + 1], E = W[i + 2]; w[i] = A * X[0] + C * X[1] + E * X[2]; w[i + 1] = A * X[4] + C * X[5] + E * X[6]; w[i + 2] = A * X[8] + C * X[9] + E * X[10]; w[i + 3] = A * X[12] + C * X[13] + E * X[14] + W[i + 3]; }
+      else {
+        if (rise < 1 && !round) z *= rise;      // far boards are flatter, and what stands in them follows
+        const s = k * B / 1000, x = (m[0] * 500 + m[2] * 500 + m[4]) / 1000 - .5, y = .5 - (m[1] * 500 + m[3] * 500 + m[5]) / 1000;      // as in lift3
+        for (let i = 0; i < 12; i += 4) { const A = W[i], C = W[i + 1], E = W[i + 2]; w[i] = A * m[0] + C * -m[1]; w[i + 1] = A * -m[2] + C * m[3]; w[i + 2] = E * s; w[i + 3] = A * x + C * y + E * z + W[i + 3]; }
+      }
+      const x = w[3], y = w[7], S = Math.sqrt(Math.max(w[0] * w[0] + w[4] * w[4] + w[8] * w[8], w[1] * w[1] + w[5] * w[5] + w[9] * w[9], w[2] * w[2] + w[6] * w[6] + w[10] * w[10]));
+      if (near && id !== path.slot && Math.hypot(x, y) > 5.5 + S * .7 + Math.max(0, -w[11]) * .6) return;      // out of sight: a slanted board reaches far back, where the view is wider. never the way in
+      const a0 = ghost ? 1 - clamp((this.now - en.t0) / D) * (en.glide ? 0 : 1) : en.pop && en.from ? clamp((this.now - en.t0) / D) : 1, on = path !== null && path.slot === id;
+      const dx = x - ex, dy = y - ey, dz = w[11] - ez, cpx = S * this.focal / Math.max(.3, Math.sqrt(dx * dx + dy * dy + dz * dz)), r = S, veil = Math.max(1 - a0, on ? faceVeil(r) : 0);
       this.put(p.tile, w, 1 - a0, own, sd, rise, tone, ta, far || cpx < (this.low ? 130 : 90));
       if (!ghost && !en.k.solid && cpx > 22) {
         let al = on ? childAlpha(r) : childAlpha(clamp(cpx / this.frame.size)); al *= a0 * (hops < 0 ? fade : 1); if (en.k.dim) al *= lerp(en.k.dim, 1, ss(.16, .4, r));      // a floor keeps its boards quiet until you come close
-        const child = al > .01 && this.spend(() => this.world.child(core, id, on || this.budget > 0));
+        const child = al > .01 && (core.kids.get(id) || this.spend(() => this.world.child(core, id, on || this.budget > 0)));
         if (child) {
           child.seen = Math.max(child.seen, this.tick); if (en.k.pass !== undefined) child.v.pass = en.k.pass;
-          const round = child.game.board3 && cpx > 22; if (round) child.v.under = p.face.length;
-          const solid = on || round || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2));
-          const R = this.relief(core.game), z = p.top / 1000 * rise + (solid ? TRAY * R.inset * (on ? 1 : ss(120, 300, cpx)) : 0), cm = new THREE.Matrix4().multiplyMatrices(w4, new THREE.Matrix4().set(R.inset, 0, 0, 0, 0, R.inset, 0, 0, 0, 0, R.inset, z, 0, 0, 0, 1));
+          const cube = child.game.board3 && cpx > 22; if (cube) child.v.under = p.face.length;
+          const solid = on || cube || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2));
+          const top = p.top / 1000 * rise + (solid ? TRAY * q * (on ? 1 : ss(120, 300, cpx)) : 0);
           if (r > .04 && r < .6) this.visible.push(child);
-          if (solid) this.spend(() => this.board(child, cm, en.k.tint, depth + 1, place, on ? 1 : own, on ? 1 : clamp(al * 1.1), on ? hops - 1 : -9));
-          else this.picture(child, en.k.tint, cm, al, own);
-          if (this.world.loopAt(core, id) && r < .9) this.aleph.orb(core, id, w4, p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
+          if (solid) {
+            const cm = new THREE.Matrix4().set(w[0] * q, w[1] * q, w[2] * q, w[2] * top + w[3], w[4] * q, w[5] * q, w[6] * q, w[6] * top + w[7], w[8] * q, w[9] * q, w[10] * q, w[10] * top + w[11], 0, 0, 0, 1);
+            this.spend(() => this.board(child, cm, en.k.tint, depth + 1, place, on ? 1 : own, on ? 1 : clamp(al * 1.1), on ? hops - 1 : -9));
+          } else this.picture(child, en.k.tint, w, q, top, al, own);
+          if (r < .9 && this.world.loopAt(core, id)) this.aleph.orb(core, id, new THREE.Matrix4().set(...w, 0, 0, 0, 1), p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
         } else if (al > .01) this.touch(60);
       }
       if (veil < .995) this.put(p.face, w, veil, own, sd, rise, tone, ta, far || cpx < (this.low && !few ? 260 : here || mine ? 60 : 130));
@@ -235,20 +245,21 @@ export class Stage extends Engine {
   }
 
   /* ---------- pictures: small boards are one tile each, drawn by the 2D painter ---------- */
-  picture(core, tint, m4, alpha, own) {
-    const pass = core.v.pass ? (core.v.pass.key ?? '') : '', key = (core.id3 ||= ++named) + tint + (typeof pass === 'string' ? pass : ''); let t = this.picOf.get(key);
+  /** w: the cell, 12 numbers; the picture is q times its size and lies `top` above its foot. */
+  picture(core, tint, w, q, top, alpha, own) {
+    const pass = core.v.pass?.key, sort = typeof pass === 'string' ? pass : '', all = core.pics ||= []; let t = null; for (const p of all) if (p.tint === tint && p.sort === sort) { t = p; break; }      // by hand: joining and looking up a name for every picture in every frame adds up
     if (!t || t.ver !== core.ver) {
       if (this.budget <= 0) { this.touch(60); if (!t) return; }
       else {
-        if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, born: this.now }; this.picOf.set(key, t); }
+        if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, born: this.now, tint, sort, core }; all.push(t); this.picOf.add(t); }
         t.ver = core.ver; this.spend(() => this.drawPicture(core, tint, t.l));
       }
     }
     t.used = this.tick; const a = clamp((this.now - t.born) / 260); if (a < 1) this.touch(60);
-    const b = this.plate, o = b.next(), f = m4.elements, A = b.a; for (let i = 0; i < 3; i++) { A[o + i * 4] = f[i]; A[o + i * 4 + 1] = f[4 + i]; A[o + i * 4 + 2] = f[8 + i]; A[o + i * 4 + 3] = f[12 + i] + f[8 + i] * .004; }
+    const b = this.plate, o = b.next(), A = b.a; for (let i = 0; i < 12; i += 4) { const z = w[i + 2]; A[o + i] = w[i] * q; A[o + i + 1] = w[i + 1] * q; A[o + i + 2] = z * q; A[o + i + 3] = z * top + w[i + 3] + z * q * .004; }
     A[o + 12] = A[o + 13] = A[o + 14] = 1; A[o + 15] = t.l; A[o + 16] = alpha * a; A[o + 17] = 0; A[o + 18] = (t.l * 7) + .24; A[o + 19] = own;
   }
-  stealPicture() { let old = null; for (const [k, t] of this.picOf) if (t.used < this.tick - 2 && (!old || t.used < old[1].used)) old = [k, t]; if (!old) return; this.picOf.delete(old[0]); return old[1].l; }
+  stealPicture() { let old = null; for (const t of this.picOf) if (t.used < this.tick - 2 && (!old || t.used < old.used)) old = t; if (!old) return; this.picOf.delete(old); old.core.pics.splice(old.core.pics.indexOf(old), 1); return old.l; }
   drawPicture(core, tint, layer) {
     const g = this.pctx ||= this.pcanvas.getContext('2d', { willReadFrequently: true }), v = core.v, keep = { map: v.map, ver: v.ver, tint: v.tint, ghosts: v.ghosts, wasLive: v.wasLive };
     v.map = null; v.ghosts = null; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PIC, PIC); g.globalAlpha = 1; const won = v.wonAt, lit = v.flash; v.wonAt = 0; v.flash = null; this.vector(g, core, [PIC / B, 0, 0, PIC / B, 0, 0], tint, 1, false); v.wonAt = won; v.flash = lit; if (keep.map) Object.assign(v, keep);
