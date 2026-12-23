@@ -16,8 +16,9 @@ import { Sand } from './sand.js';
 import { Aleph } from './aleph.js';
 import { sculpt } from './models.js';
 import { stand } from './cube3.js';
+import { Painter, PIC } from './painter.js';
 
-const PIC = 256, TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
+const TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const childAlpha = r => .58 * ss(.03, .1, r) + .42 * ss(.2, .5, r);
@@ -40,7 +41,7 @@ export class Stage extends Engine {
   /** Something changed: lay the stones again. (Setting `dirty` alone only asks for the light to be drawn once more.) */
   touch(ms) { this.fresh = true; super.touch(ms); }
   /** Forget every cut stone (after models or fonts arrive). */
-  recarve() { for (const c of this.world.cores.values()) c.v.stones = null; for (const t of this.picOf.values()) t.ver = -1; this.touch(400); }
+  recarve() { for (const c of this.world.cores.values()) c.v.stones = null; for (const t of this.picOf) { t.ver = -1; t.ask = null; } this.touch(400); }
   context(canvas) {
     const r = this.r3 = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
@@ -54,7 +55,7 @@ export class Stage extends Engine {
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 });
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
-    this.pcanvas = new OffscreenCanvas(PIC, PIC); this.is3 = true; this.rows = [];
+    this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = [];
     return null;
   }
   pictureArray() {
@@ -148,7 +149,8 @@ export class Stage extends Engine {
     const c = this.cam, now = this.now; this.tick++;
     // only the light is moving: the stones may stay where they lie
     if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); this.shoot(); return; }
-    this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick; 
+    this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick;
+    this.painter.mind(); while (this.wet.length && this.budget > 0) { const [t, ask, ...p] = this.wet.shift(); if (t.ask === ask) this.spend(() => this.hang(t, ...p)); }      // what the painter has finished
     // springs: the cell under your hand rises a little
     this.springs();
     let p = c.place, M4 = this.rail3(p, c.slot, c.t); const t = c.slot ? c.t : 0;
@@ -248,34 +250,29 @@ export class Stage extends Engine {
   /** w: the cell, 12 numbers; the picture is q times its size and lies `top` above its foot. */
   picture(core, tint, w, q, top, alpha, own) {
     const pass = core.v.pass?.key, sort = typeof pass === 'string' ? pass : '', all = core.pics ||= []; let t = null; for (const p of all) if (p.tint === tint && p.sort === sort) { t = p; break; }      // by hand: joining and looking up a name for every picture in every frame adds up
-    if (!t || t.ver !== core.ver) {
-      if (this.budget <= 0) { this.touch(60); if (!t) return; }
+    if ((!t || t.ver !== core.ver) && (!t?.ask || this.atOnce)) {
+      if (this.budget <= 0 || this.painter.full && !this.atOnce) { this.touch(60); if (!t) return; }
       else {
-        if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, born: this.now, tint, sort, core }; all.push(t); this.picOf.add(t); }
-        t.ver = core.ver; this.spend(() => this.drawPicture(core, tint, t.l));
+        if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, tint, sort, core }; all.push(t); this.picOf.add(t); }
+        this.spend(() => this.drawPicture(core, tint, t));
       }
     }
-    t.used = this.tick; const a = clamp((this.now - t.born) / 260); if (a < 1) this.touch(60);
+    t.used = this.tick; if (t.born === undefined) return; const a = clamp((this.now - t.born) / 260); if (a < 1) this.touch(60);
     const b = this.plate, o = b.next(), A = b.a; for (let i = 0; i < 12; i += 4) { const z = w[i + 2]; A[o + i] = w[i] * q; A[o + i + 1] = w[i + 1] * q; A[o + i + 2] = z * q; A[o + i + 3] = z * top + w[i + 3] + z * q * .004; }
     A[o + 12] = A[o + 13] = A[o + 14] = 1; A[o + 15] = t.l; A[o + 16] = alpha * a; A[o + 17] = 0; A[o + 18] = (t.l * 7) + .24; A[o + 19] = own;
   }
-  stealPicture() { let old = null; for (const t of this.picOf) if (t.used < this.tick - 2 && (!old || t.used < old.used)) old = t; if (!old) return; this.picOf.delete(old); old.core.pics.splice(old.core.pics.indexOf(old), 1); return old.l; }
-  drawPicture(core, tint, layer) {
-    const g = this.pctx ||= this.pcanvas.getContext('2d', { willReadFrequently: true }), v = core.v, keep = { map: v.map, ver: v.ver, tint: v.tint, ghosts: v.ghosts, wasLive: v.wasLive };
-    v.map = null; v.ghosts = null; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PIC, PIC); g.globalAlpha = 1; const won = v.wonAt, lit = v.flash; v.wonAt = 0; v.flash = null; this.vector(g, core, [PIC / B, 0, 0, PIC / B, 0, 0], tint, 1, false); v.wonAt = won; v.flash = lit; if (keep.map) Object.assign(v, keep);
-    const r = this.r3, gl = r.getContext();
+  stealPicture() { let old = null; for (const t of this.picOf) if (t.used < this.tick - 2 && (!old || t.used < old.used)) old = t; if (!old) return; this.picOf.delete(old); old.ask = null; old.core.pics.splice(old.core.pics.indexOf(old), 1); return old.l; }
+  /** Have a board painted. t: where its picture hangs. */
+  drawPicture(core, tint, t) {
+    const g = this.painter.pen, v = core.v, keep = { map: v.map, ver: v.ver, tint: v.tint, ghosts: v.ghosts, wasLive: v.wasLive };
+    v.map = null; v.ghosts = null; g.start(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PIC, PIC); g.globalAlpha = 1; const won = v.wonAt, lit = v.flash; v.wonAt = 0; v.flash = null; this.vector(g, core, [PIC / B, 0, 0, PIC / B, 0, 0], tint, 1, false); v.wonAt = won; v.flash = lit; if (keep.map) Object.assign(v, keep);
+    let late = false; const ask = t.ask = { ver: core.ver }; this.painter.paint((...p) => { if (!late) this.hang(t, ...p); else if (t.ask === ask) { this.wet.push([t, ask, ...p]); this.touch(60); } }, this.atOnce); late = true;
+  }
+  /** The painter is done with it: up on the wall. small: its smaller versions, one behind the other. */
+  hang(t, big, small) {
+    t.ver = t.ask.ver; t.ask = null; t.born ??= this.now; const r = this.r3, gl = r.getContext(), all = new Uint8Array(small.buffer);
     r.state.bindTexture(gl.TEXTURE_2D_ARRAY, r.properties.get(this.pics).__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    // its smaller versions are made here, for this picture only: gl.generateMipmap would do all of them again
-    let a = new Uint32Array(g.getImageData(0, 0, PIC, PIC).data.buffer), n = PIC; const E = 0xff00ff, small = this.psmall ||= Array.from({ length: Math.log2(PIC) }, (_, i) => new Uint32Array((PIC >> i + 1) ** 2));
-    for (let l = 0; ; l++) {
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(a.buffer)); if (n === 1) break;
-      // four points become one; two of a point's four bytes are added at a time
-      const b = small[l], m = n >> 1; for (let y = 0, o = 0; y < m; y++) for (let x = 0, i = y * 2 * n; x < m; x++, i += 2, o++) {
-        const p = a[i], q = a[i + 1], r = a[i + n], s = a[i + n + 1];
-        b[o] = ((p & E) + (q & E) + (r & E) + (s & E) + 0x20002 >>> 2 & E) | ((p >>> 8 & E) + (q >>> 8 & E) + (r >>> 8 & E) + (s >>> 8 & E) + 0x20002 >>> 2 & E) << 8;
-      }
-      a = b; n = m;
-    }
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, t.l, PIC, PIC, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(big.buffer)); for (let l = 1, n = PIC >> 1, at = 0; n; l++, at += n * n * 4, n >>= 1) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, t.l, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, all, at);
   }
   sweep3() { for (const c of this.world.cores.values()) if (c.v.stones && c.seen < this.tick - 600) c.v.stones = null; }
 
