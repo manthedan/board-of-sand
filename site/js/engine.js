@@ -244,12 +244,19 @@ export class Engine {
       return false;
     }
     if (this.busy(core)) return false;
-    this.hint = null;
+    this.hint = null; const out = core.game.leave?.(core.s, action, core.v); if (out) return this.outward(out, action);
     if (!core.game.act(core.s, action, this.ctx(core))) return false;
     core.v.run = true; core.v.hand = action.slot;
     this.changed(core);
     return true;
   }
+  /** Some boards go on outside: a step out through a gate takes the camera along, and the board around makes the same step if whoever walks there is in this cell. */
+  outward(dir, { type }) {
+    const p = this.cam.place, u = this.up(p).core;
+    this.climb().then(() => { if (this.settled && this.cam.place.core === u) this.play({ type: type === 'key' ? type : 'swipe', key: dir, dir, slot: p.slot, through: p.slot, held: type === 'drag' }); }); return true;
+  }
+  /** And inside: the cell that a hand which does not let go of its step is pressing into, if a board of the same game lies in it. */
+  inward(action) { const core = this.cam.place.core, to = this.settled && !this.lock && !core.over && core.game.into?.(core.s, action, core.v, this.now); return to && this.world.child(core, to).game === core.game ? to : null; }
   changed(core, quiet) {
     core.ver++; core.n++; core.touched = true; this.world.stamp(core);
     const st = core.game.status(core.s);
@@ -490,7 +497,7 @@ export class Engine {
     const up = this.up(p);
     const tint = this.cellOf(up.core, p.slot).tint || M.lapis;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = M.bitumen; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    this.paint(g, p.core, m, tint, 1, undefined, way.length - 1);
+    this.paint(g, p.core, m, tint, 1, this.cellOf(up.core, p.slot).pass, way.length - 1);
     this.shade(g);
     this.drawGrains(g);
     if (this.tick % 120 === 0) { this.tidy(); this.sweep(); }

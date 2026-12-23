@@ -83,7 +83,7 @@ export class World {
     if (!path.length && !this.homes.has(n)) {
       if (home === null) {
         const sl = game.slots(s, PAL, core.v).filter(k => !k.hide);
-        home = rng.pick(sl).id;
+        home = game.home?.(s, o) ?? rng.pick(sl).id;      // some games know best where the floor below belongs
       }
       this.homes.set(n, home);
     }

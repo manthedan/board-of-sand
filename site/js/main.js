@@ -238,7 +238,7 @@ function sooner(a, p) {      // that press has ended, and we are not there yet
 }
 /** We are there: a finger that is still down has hold of this board now, and the mouse is over something new. */
 function greet() {
-  if (flying()) return; if (went) went.there = true;
+  if (flying()) return; if (went) went.there = true; if (grab?.held && engine.cam.place.core.game.into) Object.assign(grab, { held: false, moved: true, still: [grab.x, grab.y] });      // it has been swallowed, and may walk on in there
   if (early && fingers.has(early.id)) { const p = fingers.get(early.id), a = near(p, early.p, 16) && early.aim ? aimed(early.aim) : null; grab = { ...take({ pointerId: early.id, pointerType: early.touch ? 'touch' : 'mouse' }, p), ...(a && { slot: a.slot, cell: a.cell || a.slot, bx: a.bx, by: a.by, inside: true }), mute: !early.aim }; }
   early = null; if (mouse && !grab) hoverAt(mouse);
 }
@@ -262,6 +262,11 @@ function hold() {       // keep holding a cell and it swallows you
     if (c.goal < 1) requestAnimationFrame(pull);
   })();
 }
+/** A finger that has pulled something along and then stays where it is wants to go in there. */
+function rest(g, p) {
+  if (g.still && near(p, g.still, 5)) return; g.still = p; clearTimeout(g.hold);
+  g.hold = setTimeout(function wait() { if (grab !== g || !engine.settled) return; if (engine.busy(engine.cam.place.core)) { g.hold = setTimeout(wait, 200); return; } const slot = engine.inward({ type: 'rest' }); if (slot) { g.slot = slot; g.moved = false; hold(); } }, 620);
+}
 function drop() { if (!grab) return; clearTimeout(grab.hold); const g = grab; grab = null; if (g.touch) { engine.hover = null; engine.touch(60); } if (g.held) { engine.cam.pinch = false; engine.release(); } return g; }
 canvas.addEventListener('pointermove', e => {
   const p = at(e); engine.lean?.(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (e.pointerType === 'mouse') mouse = p;
@@ -279,7 +284,7 @@ canvas.addEventListener('pointermove', e => {
     grab.moved = true; clearTimeout(grab.hold); if (grab.touch) { engine.hover = null; engine.touch(60); }
     if (drag) engine.play({ type: 'drag', phase: 'start', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
   }
-  if (grab.moved && drag) engine.play({ type: 'drag', phase: 'move', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
+  if (grab.moved && drag) { engine.play({ type: 'drag', phase: 'move', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot }); if (game.into) rest(grab, p); }
   else if (grab.moved && !grab.swiped && far > 26) { grab.swiped = true; flick(grab, dx, dy); }
 });
 const lift = e => {
@@ -337,7 +342,7 @@ function key(e, k) {
   const core = engine.cam.place.core, dir = ['left', 'right', 'up', 'down'].includes(k);
   if (dir || k === 'space') e.preventDefault();
   if (flying() && !['m', 'Escape', 'Shift', 'Tab'].includes(k)) { if (mem.begun && !e.repeat) { const to = engine.bound.core; engine.hurry(); if (!engine.lock) engine.later(to, () => key(e, k)); } return; }
-  if (!engine.choosing && !core.over && core.game.keys && core.game.keys.includes(k)) { act({ type: 'key', key: k }, e.repeat); return; }
+  if (!engine.choosing && !core.over && core.game.keys && core.game.keys.includes(k)) { const a = { type: 'key', key: k, again: e.repeat }, into = e.repeat && engine.inward(a); into ? engine.dive(into) : act(a, e.repeat); return; }
   if (!engine.choosing && core.over && core.over !== 'won' && (k === 'enter' || k === 'space' || core.game.undo?.({ type: 'key', key: k }))) { engine.play({ type: 'key', key: k }); return; }
   if (e.repeat && !dir) return;
   if (dir && engine.settled) { engine.cursor = engine.slotToward(engine.cursor, k); engine.touch(60); peek(engine.cursor); return; }

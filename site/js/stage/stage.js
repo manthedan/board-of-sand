@@ -16,6 +16,7 @@ import { Sand } from './sand.js';
 import { Aleph } from './aleph.js';
 import { sculpt } from './models.js';
 import { stand } from './cube3.js';
+import { yard } from './maze3.js';
 import { Painter, PIC } from './painter.js';
 
 const TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
@@ -35,7 +36,7 @@ export function lift3(m, z = 0, k = 1) {
 export class Stage extends Engine {
   constructor(...a) {
     super(...a); this.sand = new Sand(this); this.aleph = new Aleph(this); this.dust = new Dust(this); this.fx = [this.sand, this.aleph, this.dust];
-    stand(this);
+    stand(this); yard(this);
     this.ready = sculpt(this.pool).then(() => { this.recarve(); });
   }
   /** Something changed: lay the stones again. (Setting `dirty` alone only asks for the light to be drawn once more.) */
@@ -187,7 +188,7 @@ export class Stage extends Engine {
     const way = this.way = [{ slot: c.slot, own: c.slot ? 1 - ss(.35, .92, t) : 1 }];
     let sc = M4.getMaxScaleOnAxis(); let hops = 0;
     while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); if (!u.core.v.stones) this.layout(u.core, this.cellOf(this.up(u).core, u.slot).tint); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
-    const up = this.up(p), tint = this.cellOf(up.core, p.slot).tint || M.lapis;
+    const up = this.up(p), { tint = M.lapis, pass } = this.cellOf(up.core, p.slot); if (pass !== undefined) p.core.v.pass = pass;      // the outermost one, too, is held by the board around it
     this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
     this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
     this.decorate(); for (const f of this.fx) f.frame(this);
