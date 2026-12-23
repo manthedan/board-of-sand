@@ -1,9 +1,10 @@
 // node tools/sealed.mjs <game> <out.png> [start|last|late|won|lost|back] [phone] [hard] [seed] [floor]
+// FLAT=1 before it shows the 2D fallback.
 // A board that cannot be finished from its own floor, in the real page: as it is dealt; when all is in order but what will not go; after a win
 // inside its key; lost by a wrong step; and brought back through its wound.
 import { open } from './browser.mjs';
 const [id, out = 'shots/sealed.png', when = 'start', phone, hard = .4, seed = 1, floor = 4] = process.argv.slice(2), touch = phone === 'phone';
-const { p, errors, close } = await open({ url: `/site/index.html#${id}-${floor}`, w: touch ? 390 : 1440, h: touch ? 844 : 900, dpr: touch ? 2 : 1, touch, wait: 2600 });
+const { p, errors, close } = await open({ url: `/site/index.html${process.env.FLAT ? '?flat' : ''}#${id}-${floor}`, w: touch ? 390 : 1440, h: touch ? 844 : 900, dpr: touch ? 2 : 1, touch, wait: 2600 });
 console.log(await p.evaluate(async ([id, when, hard, seed]) => {
   const G = (await import(`/site/js/games/${id}.js`)).default, { Rng } = await import('/site/js/lib.js'), e = sand.engine, core = e.cam.place.core, q = G.sealed(new Rng(seed), { hard }), said = [];
   const ctx = k => ({ rng: new Rng(k), v: core.v, now: e.now, level: core.level, sound() {}, say() {} }), show = () => { core.over = G.status(core.s); core.ver++; e.touch(1500); }, settle = () => { for (let i = 0; i < 200 && G.pending?.(core.s) > 0; i++) G.step(core.s, ctx(i)); };
