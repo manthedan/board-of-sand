@@ -222,9 +222,11 @@ function stranded(s) {
 function rewind(s, off, most) {
   const T = BOARDS[s.k], p = s.p.slice(), hist = s.hist.slice();
   for (let back = 0; back <= most; back++) {
-    const q = p.map(v => (off.includes(v) ? 0 : v)), n = q.reduce((a, v) => a + (v ? 1 : 0), 0); if (n === 1) return { p: q, back, sol: [] };
-    if (!n || barred(T, q)) return null;                                                   // and it stays so, however far back
-    const sol = solve(T, q, 1500); if (sol && sol.length) return { p: q, back, sol };
+    const q = p.map(v => (off.includes(v) ? 0 : v)), n = q.reduce((a, v) => a + (v ? 1 : 0), 0); if (n === 1 && (left(s) === 2 || !hist.length)) return { p: q, back, sol: [] };
+    if (n > 1) {                                                                           // one left at once would be no game: then a jump more is taken back
+      if (barred(T, q)) return null;                                                       // and it stays so, however far back
+      const sol = solve(T, q, 1500); if (sol && sol.length) return { p: q, back, sol };
+    }
     if (!hist.length) return null;
     const gone = hist.pop(), j = T.J[hist.pop()]; p[j.a] = p[j.t]; p[j.m] = gone; p[j.t] = 0;
   }
