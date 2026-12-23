@@ -4,6 +4,7 @@ import { Engine } from './engine.js';
 import { Stage } from './stage/stage.js';
 import { GAMES, IDS } from './games/index.js';
 import { Sound } from './audio.js';
+import { Thread } from './map.js';
 import { M, palette } from './lib.js';
 
 const $ = id => document.getElementById(id);
@@ -19,9 +20,9 @@ let mem = { law: 'mixed', worlds: {}, wins: {}, sound: true, begun: false };
 const isMap = x => x && typeof x === 'object' && !Array.isArray(x);
 /** What storage holds, made safe to lean on. */
 const read = raw => { let m; try { m = JSON.parse(raw); } catch {} m = isMap(m) ? m : {}; m.worlds = isMap(m.worlds) ? m.worlds : {}; m.wins = isMap(m.wins) ? m.wins : {}; for (const l in m.worlds) if (!isMap(m.worlds[l]) || !isMap(m.worlds[l].boards)) delete m.worlds[l]; if (m.law !== 'mixed' && !GAMES[m.law]) delete m.law; return m; };
-let last = null, since = { wins: {}, n: 0 };      // the text we last read or wrote, and the counts in it
+let last = null, since = { wins: {}, n: 0, fell: 0 };      // the text we last read or wrote, and the counts in it
 const stored = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const mark = raw => { last = raw; since = { wins: { ...mem.wins }, n: mem.aleph?.n || 0 }; };
+const mark = raw => { last = raw; since = { wins: { ...mem.wins }, n: mem.aleph?.n || 0, fell: mem.fell || 0 }; };
 const load = () => {
   const raw = stored(); Object.assign(mem, read(raw)); mark(raw);
   const w = mem.worlds.mixed, b = w?.boards[w.at]; if (!mem.begun && b?.over === 'won') b.owed = true;      // the first version did not write down that a win was cut short, and left people here
@@ -30,6 +31,7 @@ const load = () => {
 function merge(raw) {
   const o = read(raw); mem.begun ||= !!o.begun;
   for (const id in o.wins) mem.wins[id] = o.wins[id] + (mem.wins[id] || 0) - (since.wins[id] || 0);
+  if (o.fell >= 0) mem.fell = o.fell + (mem.fell || 0) - since.fell;
   if (o.aleph) mem.aleph = { ...o.aleph, n: o.aleph.n + (mem.aleph?.n || 0) - since.n, seen: [...new Set([...(mem.aleph?.seen || []), ...(o.aleph.seen || [])])].slice(0, 34) };
   for (const l in o.worlds) { const a = mem.worlds[l] ||= { at: o.worlds[l].at, boards: {} }, b = o.worlds[l].boards; for (const k in b) if (!(a.boards[k]?.t >= b[k].t)) a.boards[k] = b[k]; }
 }
@@ -77,11 +79,11 @@ function describe() {
   $('rule').textContent = core.game.rule;
   document.querySelector('.here').classList.toggle('won', core.over === 'won');
   const list = $('thread'); list.textContent = '';
-  let q = p; const rows = [];
-  for (let i = 1; i <= 4; i++) { const u = engine.up(q); rows.unshift([u, q.slot, i]); q = u; }
-  for (const [u, slot, i] of rows) {
+  let q = p; const rows = [];      // a board that holds itself is named once, however often you have gone through it, and its button leads all the way out of it
+  for (let i = 1; i <= 60; i++) { const u = engine.up(q), r = rows.find(r => r.u.core === u.core); if (r) { r.i = i; r.self = true; } else if (rows.length < 4) rows.unshift({ u, slot: q.slot, i, self: u.core === core }); else break; q = u; }
+  for (const { u, slot, i, self } of rows) {
     const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
-    li.classList.toggle('won', u.core.over === 'won');
+    li.classList.toggle('won', u.core.over === 'won'); li.classList.toggle('self', self); if (self) b.setAttribute('aria-label', u.core.game.name + ', which holds itself');
     b.textContent = u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
     s.textContent = ' in ' + engine.cellOf(u.core, slot).label;
     li.append(b, s); list.append(li);
@@ -129,7 +131,7 @@ const flat = /[?&]flat\b/.test(location.search) || !window.DecompressionStream |
 engine = new (flat ? Engine : Stage)(canvas, world, {
   arrive(p) { describe(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
-  won(core) { mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; },
+  won(core, fell) { if (!wins()) mem.fell = 0; mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; if (fell && mem.fell >= 0) mem.fell++; },      // fell: to the win in one of its cells. Older saves do not know how many did
   lost(core, how) { if (core === engine.cam.place.core) say(how === 'draw' ? 'Nobody won. Tap the board to deal again.' : 'You lost this board. Tap it to deal again.', true); },
   settled(place, k) { if (!mem.begun && place.core.level >= world.land) landed(); },
   memory: () => mem,
@@ -363,13 +365,36 @@ $('sound').onclick = () => { sound.on = mem.sound = !sound.on; $('sound').setAtt
 $('sound').setAttribute('aria-pressed', sound.on);
 
 /* ---------- atlas ---------- */
-$('atlas').onclick = () => { fillBook(); $('book').showModal(); };
+let map, leaf = 'thread';
+const LEAVES = { thread: 'map', games: 'games' };
+/** Two leaves: the thread you have paid out, and the games it is strung with. */
+function turn(to, focus) {
+  leaf = to; for (const k in LEAVES) { const on = k === to, b = $('leaf-' + k); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(LEAVES[k]).hidden = !on; }
+  if (to === 'games') { map?.close(); fillBook(); $('games').scrollTop = 0; } else (map ||= new Thread($('map'), { engine: () => engine, go: follow })).open();
+  if (focus) $('leaf-' + to).focus();
+}
+/** Along the thread to a board, as soon as the one you are on is done with its own affairs. */
+function follow(addr) { $('book').close(); if (addr === engine.cam.place.core.addr && engine.settled) return; (function go() { engine.lock ? setTimeout(go, 120) : engine.travel(addr); })(); }
+$('atlas').onclick = () => { $('book').showModal(); rest(true); turn(leaf); };
 $('book-close').onclick = () => $('book').close();
+$('book').addEventListener('close', () => { map?.close(); rest(false); });
 $('book').addEventListener('click', e => { if (e.target === $('book')) $('book').close(); });
+for (const k in LEAVES) { $('leaf-' + k).onclick = () => { if (leaf !== k) turn(k, true); }; $('leaf-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turn(leaf === 'thread' ? 'games' : 'thread', true); } }); }
+/** Behind the book the board holds still, unless it is in the middle of something. */
+let stirred = 0; addEventListener('resize', () => { stirred = performance.now() + 600; });
+function rest(on) {
+  if (!on) { delete engine.step; engine.touch(200); return; } const step = engine.step;
+  engine.step = function (t) { if (!this.settled || this.lock || this.waits.length || t < stirred) step.call(this, t); else this.now = t; };
+}
 let sample;
+const wins = () => IDS.reduce((a, id) => a + (mem.wins[id] || 0), 0);
+/** What you have won, and what fell to it. */
+function gained() {
+  const all = wins(), fell = mem.fell >= 0 ? mem.fell : all > 1 ? all : 0, own = all - fell, few = Math.max(own, own < 1 ? all : fell) <= 10, n = k => (few || k === 1 ? ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][k] : k), boards = k => `${n(k)} ${k === 1 ? 'board' : 'boards'}`;
+  return !all ? '' : own < 1 ? ` ${boards(all)} have turned to gold.`.replace(/[a-z]/, c => c.toUpperCase()) : ` You have won ${boards(own)}` + (fell ? `, and ${n(fell)} more fell to ${own === 1 ? 'it' : 'them'}.` : '.');
+}
 function fillBook() {
-  const total = IDS.reduce((a, id) => a + (mem.wins[id] || 0), 0);
-  $('book-intro').textContent = `${IDS.length} games repeat without end. Winning inside a cell always does something to the board around it, shown here in gold.` + (total ? ` You have won ${total} ${total === 1 ? 'board' : 'boards'}.` : '');
+  $('book-intro').textContent = `${IDS.length} games repeat without end. Winning inside a cell always does something to the board around it, shown here in gold.` + gained();
   sample ||= new World({ seed: 'atlas', law: 'mixed', intro: [], saved: {} });
   const tints = [M.lapis, M.carnelian, M.malachite, M.shell, M.amethyst, M.turquoise];
   $('cards').replaceChildren(...IDS.map((id, i) => {
