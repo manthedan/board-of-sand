@@ -42,6 +42,7 @@ export class Engine {
   get settled() { return !this.cam.slot && !this.flight; }
 
   goTo(addr) {
+    this.trip = (this.trip || 0) + 1; this.lock = false; this.flight?.done();      // whatever was under way ends here, and must not go on in the new place
     this.cam = { place: { core: this.world.core(addr), up: null }, slot: null, t: 0, goal: 0 };
     this.flight = null; this.arrive();
   }
@@ -122,6 +123,7 @@ export class Engine {
     this.hooks.travel?.(legs[0].b > legs[0].a ? 1 : -1, dur, L);
     return new Promise(done => { this.flight = { legs, L, dur, t0: this.now, done }; this.touch(dur + 50); });
   }
+  tidy() { const here = []; for (let p = this.cam.place; p; p = p.up) here.push(p.core); if (this.cam.child) here.push(this.cam.child.core); this.world.prune(here); }
   leave() {     // finish or undo a half-made move along the current rail
     const c = this.cam;
     return c.slot && c.t > 0 ? [{ place: c.place, slot: c.slot, a: c.t, b: 0 }] : [];
@@ -134,6 +136,7 @@ export class Engine {
   }
   dive(slot, dur) {
     const c = this.cam;
+    if (!this.world.has(c.place.core, slot)) return Promise.resolve(false);      // on its way out of sight, on a cube still turning
     const legs = c.slot === slot ? [] : this.leave();
     legs.push({ place: c.place, slot, a: c.slot === slot ? c.t : 0, b: 1 });
     return this.fly(legs, dur);
@@ -161,12 +164,12 @@ export class Engine {
     const c = this.cam;
     if (!c.slot) {
       if (z > 0) {
-        const id = this.slotNear(x, y); if (!id) return;
+        const id = this.slotNear(x, y); if (!id || !this.world.has(c.place.core, id)) return;
         c.slot = id; c.t = c.goal = 0;
       } else { const p = c.place, u = this.up(p); this.cam = { place: u, slot: p.slot, t: 1, goal: 1, child: p }; }
       return this.scrub(z, x, y);
     }
-    if (z > 0 && c.t < .12 && c.goal < .2) { const id = this.slotNear(x, y); if (id && id !== c.slot) c.slot = id; }
+    if (z > 0 && c.t < .12 && c.goal < .2) { const id = this.slotNear(x, y); if (id && id !== c.slot && this.world.has(c.place.core, id)) c.slot = id; }
     c.goal = clamp(c.goal + z / this.legLength(c.place, c.slot)); c.dir = Math.sign(z); c.last = this.now; c.held = true;
     this.touch(500);
   }
@@ -208,10 +211,10 @@ export class Engine {
     return true;
   }
   changed(core, quiet) {
-    core.ver++; core.n++; core.touched = true; core.seen = Date.now();
+    core.ver++; core.n++; core.touched = true; this.world.stamp(core);
     const st = core.game.status(core.s);
     if (st && !core.over) {
-      core.over = st; core.overAt = this.now; core.v.run = false;
+      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core);
       if (!quiet) st === 'won' ? this.cascade() : (this.hooks.sound?.('lose', core.level), this.hooks.lost?.(core, st));
     }
     this.wake(core); this.touch(500); this.hooks.change?.(core);
@@ -242,29 +245,38 @@ export class Engine {
   carry(core, slot, k) {}
   locked(core, slot, k) {}
 
-  /** A win climbs out and becomes a move on the board around it, for as long as that keeps winning. */
-  async cascade() {
-    this.lock = true;
+  /** A win climbs out and becomes a move on the board around it, for as long as that keeps winning. after: a promise to wait for first. */
+  async cascade(after) {
+    const trip = this.trip, away = () => trip !== this.trip;      // gone elsewhere: the rest is still owed, and is made when you come back
+    this.lock = true; await after; if (away()) return;
     let p = this.cam.place, k = 0;
     try {
       for (;;) {
         this.crown(p.core, k); this.touch(1400);
-        this.hooks.sound?.('win', p.core.level, { k }); this.hooks.won?.(p.core, k);
+        this.hooks.sound?.('win', p.core.level, { k });
         const u = this.up(p), slot = p.slot, run = k ? Math.max(260, 640 - 95 * k) : 860;
-        await this.wait(run * .45); this.carry(u.core, slot, k); await this.wait(run * .55);     // the gold runs; the slab works loose; we leave while it still runs
-        await this.climb(1, Math.max(640, 1160 - 115 * k));
+        await this.wait(run * .45); if (away()) return; this.carry(u.core, slot, k); await this.wait(run * .55); if (away()) return;     // the gold runs; the slab works loose; we leave while it still runs
+        await this.climb(1, Math.max(640, 1160 - 115 * k)); if (away()) return;
         k++;
         if (u.core === p.core) { p = u; continue; }       // a board inside itself: keep going out
+        p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
         if (u.core.over) break;
         const m = this.cellM(u.core, slot), msg = u.core.game.boon(u.core.s, slot, this.ctx(u.core));
         u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k);
         this.hooks.sound?.('boon', u.core.level, { k }); this.hooks.say?.(msg);
         this.changed(u.core, true);
         if (u.core.over !== 'won') { if (u.core.over) this.hooks.lost?.(u.core, u.core.over); break; }
-        await this.wait(Math.max(230, 470 - 55 * k));
+        await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;
         p = u;
       }
-    } finally { this.lock = false; this.hooks.settled?.(this.cam.place, k); }
+    } finally { if (!away()) { this.lock = false; this.hooks.settled?.(this.cam.place, k); } }
+  }
+  /** The same without the show, for a win that was cut short in a place you have left since. */
+  settle(core) {
+    for (let won = true; won;) {
+      const { core: u, slot } = this.world.parent(core); core.owed = false; if (u.over) return;
+      u.game.boon(u.s, slot, this.ctx(u, true)); this.changed(u, true); won = u.over === 'won'; core = u;
+    }
   }
 
   /* ---------- sand ---------- */
@@ -416,7 +428,7 @@ export class Engine {
     this.paint(g, p.core, m, tint, 1, undefined, way.length - 1);
     this.shade(g);
     this.drawGrains(g);
-    if (this.tick % 120 === 0) { this.world.prune(); this.sweep(); }
+    if (this.tick % 120 === 0) { this.tidy(); this.sweep(); }
   }
 
   paint(g, core, m, tint, depth, pass, hop = -1) {

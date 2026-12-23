@@ -16,14 +16,39 @@ const LANDING = 'lights';
 
 /* ---------- memory ---------- */
 let mem = { law: 'mixed', worlds: {}, wins: {}, sound: true, begun: false };
-const load = () => { try { Object.assign(mem, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {} };
-let saveAt = 0;
-function save() {
-  mem.law = world.law;
-  mem.worlds[world.law] = { at: engine.cam.place.core.addr, boards: world.serialize() };
-  try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch {}
+const isMap = x => x && typeof x === 'object' && !Array.isArray(x);
+/** What storage holds, made safe to lean on. */
+const read = raw => { let m; try { m = JSON.parse(raw); } catch {} m = isMap(m) ? m : {}; m.worlds = isMap(m.worlds) ? m.worlds : {}; m.wins = isMap(m.wins) ? m.wins : {}; for (const l in m.worlds) if (!isMap(m.worlds[l]) || !isMap(m.worlds[l].boards)) delete m.worlds[l]; if (m.law !== 'mixed' && !GAMES[m.law]) delete m.law; return m; };
+let last = null, since = { wins: {}, n: 0 };      // the text we last read or wrote, and the counts in it
+const stored = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const mark = raw => { last = raw; since = { wins: { ...mem.wins }, n: mem.aleph?.n || 0 }; };
+const load = () => {
+  const raw = stored(); Object.assign(mem, read(raw)); mark(raw);
+  const w = mem.worlds.mixed, b = w?.boards[w.at]; if (!mem.begun && b?.over === 'won') b.owed = true;      // the first version did not write down that a win was cut short, and left people here
+};
+/** Another page has written since we last looked: keep what either has done. For each board, whoever played it last. */
+function merge(raw) {
+  const o = read(raw); mem.begun ||= !!o.begun;
+  for (const id in o.wins) mem.wins[id] = o.wins[id] + (mem.wins[id] || 0) - (since.wins[id] || 0);
+  if (o.aleph) mem.aleph = { ...o.aleph, n: o.aleph.n + (mem.aleph?.n || 0) - since.n, seen: [...new Set([...(mem.aleph?.seen || []), ...(o.aleph.seen || [])])].slice(0, 34) };
+  for (const l in o.worlds) { const a = mem.worlds[l] ||= { at: o.worlds[l].at, boards: {} }, b = o.worlds[l].boards; for (const k in b) if (!(a.boards[k]?.t >= b[k].t)) a.boards[k] = b[k]; }
 }
-const saveSoon = () => { clearTimeout(saveAt); saveAt = setTimeout(save, 700); };
+/** Room for more: forget the half of all boards that has not been played for longest. */
+function thin() {
+  const all = Object.values(mem.worlds).flatMap(w => Object.entries(w.boards).map(([k, b]) => [b.t || 0, w.boards, k])).sort((a, b) => a[0] - b[0]);
+  for (const [, boards, k] of all.slice(0, all.length >> 1)) if (!boards[k].owed) delete boards[k];
+}
+let saveAt = 0, took = 0;
+function save() {
+  clearTimeout(saveAt); saveAt = 0; const t = performance.now(), raw = stored();
+  mem.law = world.law; (mem.worlds[world.law] ||= { boards: world.saved }).at = engine.cam.place.core.addr;
+  if (raw !== last && raw) merge(raw);
+  mem.worlds[world.law].boards = world.serialize();
+  for (let i = 0; i < 4; i++) try { const s = JSON.stringify(mem); localStorage.setItem(KEY, s); mark(s); break; } catch { thin(); }
+  took = performance.now() - t;
+}
+/** Soon, and at least that often however fast things change; seldom if there is so much to save that it takes a while. */
+const saveSoon = () => { saveAt ||= setTimeout(save, Math.max(700, took * 80)); };
 
 /* ---------- world ---------- */
 let world, engine;
@@ -40,7 +65,9 @@ function enter(law, addr) {
   if (engine.cam.place && world) save();
   world = engine.world = makeWorld(law); engine.thumbs.clear(); engine.awake.clear();
   const at = addr || (mem.worlds[law] || {}).at;
-  engine.goTo(at && world.exists(at) ? at : String(law === 'mixed' && !mem.begun ? 0 : world.land));
+  const go = at && world.exists(at) ? at : String(law === 'mixed' && !mem.begun ? 0 : world.land), debt = world.debt();
+  if (debt && (go === debt.addr || go === world.parent(debt).core.addr)) { engine.goTo(debt.addr); engine.cascade(lit); }      // the page went away in the middle of a win: here it goes on
+  else { engine.goTo(go); if (debt) engine.settle(debt); }
 }
 
 /* ---------- words ---------- */
@@ -100,7 +127,7 @@ const canvas = $('world');
 world = makeWorld('mixed');
 const flat = /[?&]flat\b/.test(location.search) || !document.createElement('canvas').getContext('webgl2');
 engine = new (flat ? Engine : Stage)(canvas, world, {
-  arrive() { describe(); peek(null); saveSoon(); setHash(); if (!mem.begun) opening(); },
+  arrive(p) { describe(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
   won(core) { mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; },
   lost(core, how) { if (core === engine.cam.place.core) say(how === 'draw' ? 'Nobody won. Tap the board to deal again.' : 'You lost this board. Tap it to deal again.', true); },
@@ -144,8 +171,8 @@ function reframe(ms) {
 let opened = false;
 async function opening() {
   if (opened) return; opened = true;
-  say('Finish the line.', true); await lit;
-  const nudge = () => { if (mem.begun || engine.cam.place.core.over) return; if (!engine.lock) engine.askHint(); setTimeout(nudge, 5600); }; setTimeout(nudge, 1900);
+  const core = engine.cam.place.core; if (!core.over) say('Finish the line.', true); else if (core.over !== 'won') engine.hooks.lost(core, core.over); await lit;
+  const nudge = () => { if (mem.begun) return; if (!engine.lock) engine.askHint(); setTimeout(nudge, 5600); }; setTimeout(nudge, 1900);
 }
 function landed() {
   mem.begun = true; saveSoon(); setHash();
@@ -174,7 +201,7 @@ canvas.addEventListener('pointerdown', e => {
   if (slot && grab.inside && mem.begun) grab.hold = setTimeout(hold, 340);
 });
 function hold() {       // keep holding a cell and it swallows you
-  if (!grab || grab.moved || !engine.settled) return;
+  if (!grab || grab.moved || !engine.settled || !world.has(engine.cam.place.core, grab.slot)) return;
   grab.held = true; const c = engine.cam; c.slot = grab.slot; c.t = c.goal = 0; c.dir = 1; c.pinch = true; c.held = true;
   const len = engine.legLength(c.place, c.slot), t0 = performance.now(), me = grab;
   sound.travel(1, 900);

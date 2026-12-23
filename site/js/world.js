@@ -17,6 +17,14 @@ export const parentAddr = addr => {
   return i < 0 ? String(+addr + 1) : addr.slice(0, i);
 };
 
+/** Does a saved board still have every part that a board of its game has today? One that does not is dealt afresh. */
+const kind = x => (Array.isArray(x) ? 'array' : typeof x);
+const whole = (game, now, old) => {
+  // null may stand where a thing was (the falling piece of a finished Tetris), but not where a list or a number was
+  if (!old || Object.keys(now).some(k => now[k] != null && kind(old[k]) !== kind(now[k]))) return false;
+  try { game.status(old); return game.slots(old, PAL, {}).length > 0; } catch { return false; }
+};
+
 export class World {
   constructor({ seed = 'ur', law = 'mixed', intro = [], landing = null, saved = {} }) {
     this.seed = seed; this.law = law; this.intro = intro; this.landing = landing;
@@ -37,7 +45,8 @@ export class World {
 
   typeOf(addr) {
     const { n, path } = parse(addr);
-    if (path.length) { const c = this.cores.get(parentAddr(addr)); return this.pickType(addr, c && c.type); }
+    if (this.law !== 'mixed') return this.law;
+    if (path.length) return this.pickType(addr, this.cores.get(parentAddr(addr))?.type || this.typeOf(parentAddr(addr)));      // the same whether or not the board around it is in memory
     if (this.law === 'mixed' && n < this.intro.length) return this.intro[n];
     if (this.law === 'mixed' && n === this.land && this.landing) return this.landing;
     return this.pickType(addr);
@@ -77,18 +86,24 @@ export class World {
     c = {
       addr, type, game, level, hard: clamp((level - this.land + 3) / 12),
       deal: 0, n: 0, ver: 1, over: null, touched: false, v: {}, kids: new Map(), seen: 0,
+      t: 0,            // when it was last played, by the clock on the wall
+      owed: false,     // won, and the move this makes on the board around it has not been made yet
     };
     this.cores.set(addr, c);
     this.deal(c);
     const old = this.saved[addr];
-    if (old && old.type === type) {
-      Object.assign(c, { s: old.s, deal: old.deal, n: old.n, over: old.over, touched: true });
+    if (old && old.type === type && whole(game, c.s, old.s)) {
+      Object.assign(c, { s: old.s, deal: old.deal, n: old.n, over: old.over, touched: true, t: old.t || 0, owed: !!old.owed });
+      if (old.home) this.homes.set(+addr, old.home);
     }
     return c;
   }
 
+  /** Played just now. Always later than before, even if the clock on the wall has been put back. */
+  stamp(core) { core.t = Math.max(Date.now(), core.t + 1); }
+
   redeal(core) {
-    core.deal++; core.n = 0; core.over = null; core.touched = true;
+    core.deal++; core.n = 0; core.over = null; core.owed = false; core.touched = true; this.stamp(core);
     core.v = { pass: core.v.pass }; this.deal(core); core.ver++;
   }
 
@@ -137,24 +152,40 @@ export class World {
     if (i >= 0) return { core: p, slot: core.addr.slice(i + 1) };
     // play on the outer board may have removed the cell this board sat in: move it to another
     const n = +core.addr + 1, ids = slotsOf(p).map(k => k.id);
-    if (!ids.includes(this.home(n))) { this.homes.set(n, new Rng(hash(this.seed + '/home/' + n + p.ver)).pick(ids)); p.kids.clear(); }
+    if (!ids.includes(this.home(n))) {
+      const free = ids.filter(id => !this.saved[n + '-' + id] && !this.cores.get(n + '-' + id)?.touched);      // not where you have already played something else
+      this.homes.set(n, new Rng(hash(`${this.seed}/home/${n}/${p.deal}/${p.n}`)).pick(free.length ? free : ids)); p.kids.clear();
+    }
     return { core: p, slot: this.home(n) };
   }
+
+  /** A won board whose move was never made, because the page went away in the middle of it. */
+  debt() {
+    for (const a in this.saved) if (this.saved[a].owed) { const c = this.core(a), { core: u, slot } = this.parent(c); if (c.owed && slotsOf(u).some(k => k.id === slot)) return c; }
+    return null;
+  }
+
+  /** Is this one of its cells, once everything on it has come to rest? */
+  has(core, slot) { return slotsOf(core).some(k => k.id === slot); }
 
   exists(addr) {
     if (!/^\d{1,6}(-[a-z][a-z0-9]*)*$/.test(addr)) return false;
     const { n, path } = parse(addr);
     let c = this.core(String(n));
     for (const p of path) {
-      if (!slotsOf(c).some(k => k.id === p)) return false;
+      if (!this.has(c, p)) return false;
       c = this.child(c, p);
     }
     return c.addr === addr;
   }
 
-  prune(keep = 1400) {
+  /** Forget boards nobody has touched or seen for a while. here: the boards you are inside of. */
+  prune(here = [], keep = 1400) {
     if (this.cores.size < keep * 1.5) return;
-    const old = [...this.cores.values()].filter(c => !c.touched && c.addr.includes('-')).sort((a, b) => a.seen - b.seen);
+    const stay = new Set(), hold = a => { for (; !stay.has(a); a = parentAddr(a)) { stay.add(a); if (!a.includes('-')) return; } };
+    for (const c of here) hold(c.addr);
+    for (const c of this.cores.values()) if (c.touched || !c.addr.includes('-')) hold(c.addr);
+    const old = [...this.cores.values()].filter(c => !stay.has(c.addr)).sort((a, b) => a.seen - b.seen);
     const drop = new Set(old.slice(0, this.cores.size - keep));
     for (const c of drop) this.cores.delete(c.addr);
     for (const c of this.cores.values()) for (const [k, v] of c.kids) if (drop.has(v)) c.kids.delete(k);
@@ -162,9 +193,10 @@ export class World {
 
   serialize(limit = 900) {
     const out = { ...this.saved };
-    for (const c of this.cores.values()) if (c.touched) out[c.addr] = { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.seen };
+    for (const c of this.cores.values()) if (c.touched && !(out[c.addr]?.t > c.t))      // unless another page has played it since
+      out[c.addr] = { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, ...(c.owed && { owed: true }), ...(!c.addr.includes('-') && { home: this.homes.get(+c.addr) }) };
     const keys = Object.keys(out);
-    if (keys.length > limit) keys.sort((a, b) => (out[a].t || 0) - (out[b].t || 0)).slice(0, keys.length - limit).forEach(k => delete out[k]);
+    const age = k => (out[k].owed ? Infinity : out[k].t || 0); if (keys.length > limit) keys.sort((a, b) => age(a) - age(b) || 0).slice(0, keys.length - limit).forEach(k => delete out[k]);
     return (this.saved = out);
   }
 }

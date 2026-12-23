@@ -158,7 +158,7 @@ export class Stage extends Engine {
     this.decorate(); for (const f of this.fx) f.frame(this);
     this.pool.end(); this.plates.end();
     this.shoot();
-    if (this.tick % 120 === 0) { this.world.prune(); this.sweep3(); }
+    if (this.tick % 120 === 0) { this.tidy(); this.sweep3(); }
   }
 
   /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view. */
