@@ -119,3 +119,9 @@ The whole labyrinth:
 - `node --no-warnings --experimental-vm-modules tools/feel.mjs [reduced]`: how it feels in the hand, in numbers: presses that come before the camera
   or the other side is ready, fingers that slip or miss, a flight hurried or turned round. `tools/grip.mjs [folder]`: the same hands in a real browser.
 - `node tools/chaos.mjs <seconds> <seed> [flat]`: a visitor with bad manners and worse luck.
+- `node tools/flights.mjs [phone|desktop] [site,site] [slowdown] [rounds]`: what a flight costs, one version against another in turns, with a control.
+  `node tools/same.mjs <old> <new> [phone|desktop]`: do both versions put the same stones and the same pixels on the screen? 5106 frames on a pretended clock;
+  `WITHOUT=Worker` for the small pictures. Three things in it depend on who came first (the memory of mixed colours, the bevel of a shape two sizes share, the
+  order of coplanar stones): when the order of work changes, make those the same in both copies before comparing.
+- `node tools/pictures.mjs [phone|desktop]`: pictures from the second thread against our own painting, and a thread that is silent, missing or broken.
+  `node tools/ahead.mjs [phone|desktop]`: boards cut in slices against boards cut in one go, and moves made halfway.
