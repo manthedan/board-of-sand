@@ -75,12 +75,13 @@ function flood(nb, p, b0, b1, b2) {
 const pack = (p, b) => { let k = 0; for (const x of b.slice().sort((a, c) => a - c)) k = k * 64 + x; return k * 64 + p; };
 
 const plans = new Map();
-/** The next push of a shortest solution as [box cell, direction], or null if there is none. */
-function plan(s) {
+/** The next push of a shortest solution as [box cell, direction], null if there certainly is none, 0 if it gave up looking after `most` positions. */
+function search(s, most) {
   const { nb, live } = table(s.n, s.g), K = s.b.length, room = s.n + s.g + '/', b = [-1, -1, -1];
   s.b.forEach((x, i) => { b[i] = x; });
   const start = pack(flood(nb, s.me, b[0], b[1], b[2]), s.b);
   if (plans.has(room + start)) return plans.get(room + start);
+  if (s.b.some(x => !live[x])) { plans.set(room + start, null); return null; }
   if (plans.size > 30000) plans.clear();
   const seen = new Set([start]), st = [start], from = [-1], how = [0];
   let end = -1;
@@ -88,7 +89,7 @@ function plan(s) {
     let k = st[i]; const p = k % 64; k = (k - p) / 64;
     b[0] = b[1] = b[2] = -1; for (let j = K - 1; j >= 0; j--) { b[j] = k % 64; k = (k - b[j]) / 64; }
     if (b.every(x => x < 0 || s.g[x] === '.')) { end = i; break; }
-    if (st.length > 60000) break;
+    if (st.length > most) return 0;
     flood(nb, p, b[0], b[1], b[2]);
     const can = [];
     for (let j = 0; j < K; j++) for (let d = 0; d < 4; d++) {
@@ -106,6 +107,7 @@ function plan(s) {
   if (!end) plans.set(room + start, null);
   return plans.get(room + start);
 }
+const plan = s => search(s, 60000) || null;
 
 /** Shortest walk from you to a cell, as a string of directions, or null. */
 function walk(s, to) {
@@ -161,6 +163,39 @@ function fly(s, k, only) {
   s.u = u;
 }
 const nearest = (s, to) => strays(s).sort((a, b) => far(s, s.b[a], to) - far(s, s.b[b], to) || a - b)[0];
+
+/* ---------- boxes that will never get home ---------- */
+const LOOK = 3000;                             // positions: more than any of these rooms needs, and still only a few milliseconds
+const copy = s => ({ ...s, b: s.b.slice() });
+const over = s => !strays(s).length;
+/** Can it certainly not be done by pushing? What could be taken back does not count: that is another way in. */
+const hopeless = s => !over(s) && search(s, LOOK) === null;
+/** Boxes that stand where no push will ever lead to a rosette, whatever the others do. */
+const dead = s => { const { live } = table(s.n, s.g); return strays(s).filter(k => !live[s.b[k]]); };
+/** The walls a box leans on, as directions. In a corner it leans on two that meet, and nothing moves it again. */
+const leans = (s, x) => [0, 1, 2, 3].filter(d => nextTo(s, x, d) < 0);
+const cornered = (s, x) => { const l = leans(s, x); return l.some(d => d & 1) && l.some(d => !(d & 1)); };
+/** The box whose flight makes the room possible again, or -1. */
+const lost = s => { const d = dead(s); return [...d, ...strays(s).filter(k => !d.includes(k))].find(k => { const c = copy(s); fly(c, k); return !hopeless(c); }) ?? -1; };
+/** The same room without the boxes that will never move again: stone, for all the others know. */
+function rest(s) {
+  const d = dead(s), g = [...s.g]; for (const k of d) g[s.b[k]] = '#';
+  return { ...s, g: g.join(''), b: s.b.filter((x, k) => !d.includes(k)) };
+}
+/** How many pushes it takes to bring them all home from here. */
+function pushes(s0) {
+  const s = copy(s0); let n = 0;
+  for (let p; (p = plan(s)); n++) { s.b[boxAt(s, p[0])] = nextTo(s, p[0], p[1]); s.me = p[0]; }
+  return n;
+}
+/** For the painter: the box in its corner that only a win inside can free, and the walls it leans on. Remembered until something moves. */
+function nook(s, v) {
+  const key = s.me + '/' + s.b + s.g, old = v && v.nook; if (old && old.key === key) return old;
+  const k = hopeless(s) ? lost(s) : -1, x = s.b[k], o = { key, k: k >= 0 && dead(s).includes(k) && cornered(s, x) ? k : -1, walls: new Map() };
+  if (o.k >= 0) leans(s, x).forEach((d, i) => o.walls.set(x + [1, s.n, -1, -s.n][d], { d, long: i === (x & 1), flip: (x + d) & 2 }));
+  if (v) v.nook = o; return o;
+}
+const pushed = (s, k) => { for (let i = 0; i < s.u.length; i += 2) if (+s.u[i] === k) return true; return false; };
 
 const edge = (s, i) => i < s.n || i >= s.n * (s.n - 1) || i % s.n === 0 || i % s.n === s.n - 1;
 
@@ -261,6 +296,26 @@ export default {
     }
   },
 
+  /** One box stands in a corner without a rosette. The others can all be brought home, and leave one rosette empty. */
+  sealed(rng, { hard }) {
+    for (;;) {
+      const s = this.deal(rng, clamp(.3 + .68 * hard + (rng.f() - .5) * .16)), k = rng.int(s.b.length), { live } = table(s.n, s.g);
+      if (s.b.length < 2) continue;
+      const nooks = [...s.g].map((c, i) => i).filter(i => s.g[i] === '-' && i !== s.me && boxAt(s, i) < 0 && !live[i] && cornered(s, i));
+      if (!nooks.length) continue;
+      const near = i => Math.min(...[...s.g].map((c, j) => (c === '.' ? far(s, i, j) : 99))); nooks.sort((a, b) => near(a) - near(b) || a - b);
+      s.b[k] = rng.pick(nooks.slice(0, 3)); const q = rest(s);      // close to a rosette, so that it looks as if it were nothing
+      if (over(q) || !search(q, LOOK) || lost(s) !== k || pushes(q) < 2 + 3 * hard) continue;
+      return { s, key: 'b' + (k + 1) };
+    }
+  },
+  shut(s) {
+    if (!hopeless(s)) return null;
+    const k = lost(s); if (k >= 0) return 'b' + (k + 1);
+    const c = copy(s); this.boon(c, 'you', { sound() {} });
+    return hopeless(c) ? 'b' + ((dead(s)[0] ?? strays(s)[0]) + 1) : 'you';
+  },
+
   slots(s, pal) {
     const G = grid(s.n), out = [], L = look(pal);
     const put = (id, i, p, tint, label, o) => { const [x, y] = G.at(i % s.n, (i / s.n) | 0); out.push({ id, x: x + p, y: y + p, s: G.s - 2 * p, tint, label, enter: 'none', ...o }); };
@@ -295,6 +350,7 @@ export default {
     fade(g, s.g[i] === '#' ? .22 : .5, () => { g.fillStyle = k.tint; g.fillRect(8, 8, 984, 984); });  // quietens the board inside
     if (s.g[i] === '.') { disc(g, 500, 500, 410, look(pal).pit); rosette(g, 500, 500, 375, pal.accent, look(pal).pit); }
     if (s.g[i] !== '#') return;
+    const d = fine(g, 1000, 40) && nook(s, v).walls.get(i); if (d) this.crack(g, d);
     if (fine(g, 1000, 16)) {
       const c = mix(k.tint, M.bitumen, .5), w = 40, o = (i / s.n) & 1;
       g.fillStyle = c;
@@ -313,11 +369,22 @@ export default {
       if (s.g[s.b[+k.id.slice(1) - 1]] !== '.') return g.solid('sealed', { z: 0 });
       g.solid('rosette', { s: 620, color: M.gold, z: CHEST - 34, glow: .25 }); return;
     }
-    const i = +k.id.slice(1);
+    const i = +k.id.slice(1), d = s.g[i] === '#' && fine(g, 1000, 40) && nook(s, v).walls.get(i);
+    if (d) this.crack(g, d);
     if (s.g[i] === '.') { g.at(SLAB - 6, 18); disc(g, 500, 500, 395, mix(look(pal).pit, M.bitumen, .5)); g.at(); g.solid('rosette', { s: 700, color: M.gold, z: SLAB + 8, glow: .12 }); }
     else if (s.g[i] === '#' && s.u && i === corner(s)) {
       g.at(WALL - 40, 50); disc(g, 500, 500, 345, mix(k.tint, M.bitumen, .5)); g.at(WALL + 6, 30); g.glow = .5; g.strokeStyle = pal.ink; g.lineWidth = 80; g.lineCap = 'butt'; g.beginPath(); g.arc(505, 510, 175, -2.2, 2.3); g.stroke(); poly(g, [[262, 400], [478, 462], [440, 232]], pal.ink); g.glow = 0; g.at();
     }
+  },
+  /** The wall behind a box that will never move: there is light in the joint between them, and it has found a crack. */
+  crack(g, { d, long, flip }) {
+    g.save(); g.translate(500, 500); g.rotate(d * Math.PI / 2); g.translate(-500, -500);
+    const run = (z, h, w, pts, glow = 1) => { if (g.carve) { g.at(z, h); g.glow = glow; } line(g, flip ? pts.map(([x, y]) => [x, 1000 - y]) : pts, w, M.gold, 'butt'); }, m = WALL - 34;
+    run(20, 210, 12, [[-5, 80], [-5, 920]], .8);
+    run(WALL - 6, 12, 13, [[-4, 470], [34, 488], [70, 474], [108, 500]]);
+    run(m, 12, 12, [[92, 492], [168, 530], [214, 512], [300, 556]]); run(m, 12, 7, [[212, 514], [262, 452], [326, 436]]);
+    if (long) { run(m, 12, 9, [[296, 554], [372, 548], [430, 590], [498, 584]]); run(m, 12, 6, [[494, 584], [560, 622], [640, 610]]); run(m, 12, 5, [[322, 438], [366, 388], [440, 372]]); }
+    if (g.carve) { g.at(); g.glow = 0; } g.restore();
   },
   crate(g, k, pal, home) {
     const c = k.tint, d = mix(c, M.bitumen, .5), l = mix(c, M.shell, .35);
@@ -373,9 +440,14 @@ export default {
   boon(s, id, ctx) {
     s.go = '';
     if (id === 'you') {
-      let back = 0, n = 0;
-      while (strays(s).length && !plan(s) && undo(s)) back++;
-      if (!plan(s)) { const k = nearest(s, s.me); if (k !== undefined) fly(s, k); return 'You are stuck, so a box flies to a rosette.'; }
+      let back = 0, n = 0; const c = copy(s), stuck = () => strays(s).length && !plan(s);
+      while (!over(c) && !plan(c) && undo(c)) back++;
+      if (back && plan(c)) Object.assign(s, c);
+      else if (stuck()) {                          // no going back will help: free the box that keeps the room shut, and undo no more than that needs
+        let k = lost(s); while (k < 0 && undo(s)) k = lost(s);
+        if (k < 0) k = nearest(s, s.me);
+        fly(s, k); return 'You are stuck, so a box flies to a rosette.';
+      }
       for (let p; n < 3 && strays(s).length && (p = plan(s)); n++) {
         const w = walk(s, nextTo(s, p[0], (p[1] + 2) & 3)) + DIRS[p[1]];
         for (const c of w) go(s, DIRS.indexOf(c), { sound() {} });
@@ -383,15 +455,15 @@ export default {
       return back ? 'The bad pushes are taken back, and good ones made.' : n === 1 ? 'One good push is made for you.' : `${n === 2 ? 'Two' : 'Three'} good pushes are made for you.`;
     }
     if (id[0] === 'b') {
-      const k = +id.slice(1) - 1, home = s.g[s.b[k]] === '.', j = home ? nearest(s, s.b[k]) : k;
+      const k = +id.slice(1) - 1, home = s.g[s.b[k]] === '.', j = home ? nearest(s, s.b[k]) : k, nook = !home && dead(s).includes(k) && cornered(s, s.b[k]);
       if (j !== undefined) fly(s, j);
-      return home ? 'Another box flies to a rosette.' : 'The box flies to a rosette.';
+      return (home ? 'Another box flies to ' : nook ? 'The box rises out of its corner and flies to ' : 'The box flies to ') + (over(s) ? 'the last rosette.' : 'a rosette.');
     }
     const i = +id.slice(1), g = [...s.g], set = () => { s.g = g.join(''); };
     if (g[i] === '#') {
       const c = i % s.n;
       for (const y of [-s.n, 0, s.n]) for (const x of [c ? -1 : 0, 0, c < s.n - 1 ? 1 : 0]) if (g[i + y + x] === '#') g[i + y + x] = '-';
-      set(); return 'The wall crumbles, and so do the walls around it.';
+      const was = hopeless(s); set(); return was && !hopeless(s) ? 'The walls crumble, and there is a way again.' : 'The wall crumbles, and so do the walls around it.';
     }
     if (g[i] === '-') { g[i] = '.'; set(); return 'A rosette grows from the floor.'; }
     const k = nearest(s, i);
@@ -400,13 +472,17 @@ export default {
   },
   stake(s, id) {
     if (id === 'you') return 'the next three pushes are made for you';
-    if (id[0] === 'b') return s.g[s.b[+id.slice(1) - 1]] === '.' ? 'another box flies to a rosette' : 'the box around you flies to a rosette';
+    if (id[0] === 'b') { const k = +id.slice(1) - 1, x = s.b[k]; return s.g[x] === '.' ? 'another box flies to a rosette' : dead(s).includes(k) && cornered(s, x) ? 'the box around you rises out of its corner and flies to a rosette' : 'the box around you flies to a rosette'; }
     const c = s.g[+id.slice(1)];
     return c === '#' ? 'the wall around you crumbles, with every wall next to it' : c === '.' ? 'the nearest box flies to this rosette' : 'a rosette grows here';
   },
   auto(s) {
-    const p = plan(s);
-    if (!p) return s.u ? { type: 'tap', slot: 'you' } : null;
+    let p = plan(s);
+    if (!p) {                                     // take back what was done wrong; where nothing was, bring the others home
+      const d = dead(s), q = d.length && !d.some(k => pushed(s, k)) ? rest(s) : null;
+      if (!q || !over(q) && !(p = plan(q))) return s.u ? { type: 'tap', slot: 'you' } : null;
+      if (!p) return null;
+    }
     const w = walk(s, nextTo(s, p[0], (p[1] + 2) & 3));
     if (w.length < 2) return { type: 'swipe', dir: NAMES[w ? DIRS.indexOf(w) : p[1]], slot: 'you' };
     return { type: 'tap', slot: 'c' + nextTo(s, p[0], (p[1] + 2) & 3) };
