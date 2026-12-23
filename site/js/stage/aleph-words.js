@@ -65,6 +65,7 @@ const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 
 export const num = n => NUM[n] || (n > 20 && n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUM[n % 10] : '') : n.toLocaleString('en-US'));
 const floor = l => (l === 0 ? 'on the ground floor' : l > 0 ? 'on floor ' + num(l) : l === -1 ? 'one floor underground' : num(-l) + ' floors underground');
 const NOUN = { ur: 'game of Ur', chess: 'chess game', cube: 'cube', tetris: 'Tetris', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'board of lamps', snake: 'snake', fifteen: 'fifteen puzzle', mines: 'minefield', nonogram: 'nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'tower', sokoban: 'warehouse', maze: 'labyrinth' };
+export const nameOf = t => NOUN[t], whereIs = floor;
 const WORTH = { Q: 9, R: 5, B: 3, N: 3, P: 1 }, WORD = { Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
 
 /** The board as it was dealt, so that what has changed since is what happened here. */
@@ -126,12 +127,28 @@ function stats(o) {
   return out;
 }
 
+/** 'a lost game of Tetris', 'a labyrinth'. */
+const some = (t, how = '') => `a ${how}${['tetris', '2048', 'mancala', 'tictactoe', 'snake', 'reversi', 'four', 'pegs'].includes(t) ? 'game of ' : ''}${NOUN[t]}`, times = n => (n === 2 ? 'twice' : num(n) + ' times');
+/** What happened between the floors, if it did. key: so that it is told once, and not again until there is something new to tell. brief: the same in one breath. */
+export function deeds(d) {
+  const out = [], say = (key, game, text, brief = text) => out.push({ key, text, brief, game }), whole = n => Number.isInteger(n) && n > 0; if (!d || typeof d !== 'object') return out;
+  const { chain, back, key, mirror } = d, in_ = c => (typeof c === 'string' && c && words(c) < 5 ? c : ''), known = x => !!x && !!NOUN[x.game];
+  if (whole(chain) && chain > 1) say('chain ' + chain, '', `I saw one small move, and the ${num(chain)} boards it knocked over.`);
+  if (known(back)) { const c = in_(back.cell), t = `I saw ${some(back.game, 'lost ')} get up again`; say(`back ${back.game} ${back.cell} ${back.by}`, back.game, NOUN[back.by] ? `${t}, because of ${some(back.by)}${c ? ' inside ' + c : ''}.` : t + '.', t + '.'); }
+  if (known(key)) { const c = in_(key.cell); say(`key ${key.game} ${key.cell} ${key.by}`, key.game, `I saw ${some(key.game)} locked from the inside, and you inside${c ? ' ' + c : ''}, opening it.`, 'I saw a board locked from the inside, and you inside.'); }
+  if (whole(mirror)) say('mirror ' + mirror, 'lights', `I saw you solve the board inside itself${mirror > 1 ? ', ' + times(mirror) : ''}. It was solved all the way down.`, 'I saw you solve the board inside itself, all the way down.');
+  return out;
+}
+
 const words = t => t.split(' ').length;
 /** A line takes as long as it takes to read. Seconds. */
 export const breath = t => .42 + .091 * words(t);
 
-/** Seven to ten lines, never the same: something old, something of theirs, and at the end the smallest true thing. */
-export function compose({ world, history, wins, minutes, visits, here, seen = [], one = false, few = false, budget = few ? 5.6 : 10.4, date = new Date(), rnd = Math.random }) {
+/** The board that holds itself is going by. Said once. */
+export const NEST = 'I saw a lamp, and in it a board, and on the board the lamp.';
+
+/** Seven to ten lines, never the same: something old, something of theirs, and at the end the smallest true thing. done: what happened between the floors. nest: the board that holds itself goes by for the first time. */
+export function compose({ world, history, wins, minutes, visits, here, done = null, nest = false, seen = [], one = false, few = false, budget = few ? 5.6 : 10.4, date = new Date(), rnd = Math.random }) {
   const pick = a => a[Math.floor(rnd() * a.length)], used = new Set(), out = [];
   const fresh = LINES.map((l, i) => i).filter(i => !seen.includes(i)), pool = fresh.length > 14 ? fresh : LINES.map((l, i) => i);
   const general = (test = () => true, max = 18) => { const a = pool.filter(i => !used.has(i) && words(LINES[i][1]) <= max && test(LINES[i], i)); if (!a.length) return null; const i = pick(a); used.add(i); return { i, game: LINES[i][0], text: LINES[i][1] }; };
@@ -139,12 +156,13 @@ export function compose({ world, history, wins, minutes, visits, here, seen = []
   const kinds = new Set(); for (const h of shuffled) { if (h.addr === here.addr || mine.length > 5) continue; const f = facts(world, h); if (!f.length) continue; const text = f[0], shape = text.split(/[.,] /).slice(1).join() || text.split(' ')[3]; if (kinds.has(shape)) continue; kinds.add(shape); mine.push({ text: f.length > 1 && rnd() < .25 ? pick(f) : text, history: h, game: h.type }); }
   mine.sort((a, b) => (/gave up|first line|made|left standing/.test(b.text) ? 1 : 0) - (/gave up|first line|made|left standing/.test(a.text) ? 1 : 0));
   const them = stats({ wins, minutes, visits, touched: history.length, boards: world.cores.size, date }).map(text => ({ text, game: '' }));
+  const news = deeds(done).filter(l => !seen.includes(l.key)).sort(() => rnd() - .5), itself = nest ? { key: 'nest', game: '', text: NEST } : null, told = l => { if (l.key) used.add(l.key); return l; };
   const last = { last: true, game: here.type, text: here.over === 'won' ? 'And this board was already yours.' : here.over ? 'And there was sand enough to begin again.' : 'And it was still your move.' };
-  if (one) { const own = mine.find(m => words(m.text) <= 12); return { lines: [visits % 3 === 1 && own ? own : general(undefined, 11) || last], used: [...used] }; }
+  if (one) { const own = mine.find(m => words(m.text) <= 12), it = itself || (news[0] && { ...news[0], text: news[0].brief }) || (visits % 3 === 1 && own) || general(undefined, 11) || last; told(it); return { lines: [it], used: [...used] }; }
   // the shape of it: far away and long ago, nearer, yours, nobody's, yours, now
-  const old = l => ['ur', 'maze', 'mancala', 'tictactoe', 'pegs'].includes(l[0]), some = l => l[0] && !old(l), soft = l => !l[0];
-  const them1 = pick(them), them2 = pick(them.filter(l => l !== them1)) || general(soft, 11), plan = (few ? [general(undefined, 11), mine[0] || them1, general(soft, 11)] : [general(old, 13), general(some, 13), mine[0] || them1, general(soft, 11), mine[1] || general(some, 11), general(some, 10), them2, general(soft, 9)]).filter(Boolean);
-  const texts = new Set(); let n = breath(last.text) * 1.35 + 1.15; for (const l of plan) { if (texts.has(l.text)) continue; const w = breath(l.text); if (n + w > budget && out.length >= (few ? 1 : 5)) continue; texts.add(l.text); n += w; out.push(l); }
+  const old = l => ['ur', 'maze', 'mancala', 'tictactoe', 'pegs'].includes(l[0]), late = l => l[0] && !old(l), soft = l => !l[0];
+  const them1 = pick(them), them2 = pick(them.filter(l => l !== them1)) || general(soft, 11), plan = (few ? [general(undefined, 11), ...(itself ? [itself] : [news[0] || mine[0] || them1, general(soft, 11)])] : [general(old, 15), general(late, 13), mine[0] || them1, general(soft, 11), news[0] || mine[1] || general(late, 11), general(late, 10), news[1] || them2, itself || general(soft, 9)]).filter(Boolean);
+  const texts = new Set(); let n = breath(last.text) * 1.35 + 1.15; for (const l of plan) { if (texts.has(l.text)) continue; const w = breath(l.text); if (n + w > budget && l !== itself && out.length >= (few ? 1 : 5)) continue; texts.add(l.text); n += w; out.push(told(l)); }
   // nobody has touched anything, or somebody just did: said at the moment it is true
   if (!few) out.push({ game: '', text: 'I saw how still you were keeping.', live: moved => (moved ? 'I saw your hand move, just now.' : 'I saw how still you were keeping.') });
   out.push(last);
