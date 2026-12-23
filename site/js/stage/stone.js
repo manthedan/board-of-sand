@@ -5,7 +5,8 @@
 // whatever octave the pixel can hold (the level of detail is worked out by hand, so nothing swims or pops).
 import * as THREE from 'three';
 import { fxUniforms, FX_HEAD } from './sand-shade.js';
-import { ROOM, LIT, lightUniforms } from './light.js';
+import { ROOM, LIT, lightUniforms, roomUniforms } from './light.js';
+import { WINDOW, winUniforms } from './window.js';
 import { ROW, HEAD } from './pool.js';
 
 /** Two volumes of noise that tile. a: slope (xyz) and height (w) of soft clouds. b: distance to the nearest
@@ -81,11 +82,11 @@ float grainOf(vec3 w, float seed, float veil) { vec3 p = w * 1.7 + fract(seed * 
 const FRAG = /* glsl */`
 precision highp sampler3D; precision highp sampler2DArray;
 varying vec3 vW, vP, vN, vX, vY, vO; varying vec4 vCol, vFx; varying vec2 vPic; varying float vAo;
-uniform sampler3D uN0, uN1; uniform vec4 uNs, uPool; uniform float uTime, uBump, uEmber, uN; uniform vec3 uFog; uniform float uAmb; uniform vec2 uRes; uniform sampler2D uAo, uSoft;
+uniform sampler3D uN0, uN1; uniform vec4 uNs, uPool; uniform float uTime, uBump, uEmber, uN, uBreath; uniform vec3 uFog, uHall; uniform float uAmb; uniform vec2 uRes; uniform sampler2D uAo, uSoft;
 #ifdef PICTURE
 uniform sampler2DArray uPics;
 #endif
-${SAND}${LIT}${ROOM}${FX_HEAD}
+${SAND}${LIT}${ROOM}${WINDOW}${FX_HEAD}
 
 float px, lod0, oct; vec3 P; vec4 fn;                    // pixel size in cells, level of detail at frequency 1, octave the eye can hold; where in the rock; fine grain
 vec3 A, G, SC, V, Vo; float R, M, CT, SS, FILM, FS;          // albedo, slope, colour of light inside; roughness, metal, polish, translucency, thin film
@@ -216,7 +217,7 @@ void main() {
 #endif
   R = clamp(R, .07, 1.);
   // the lamp
-  float rr = length(vW.xy - uPool.xy), pool = mix(1., .055, smoothstep(uPool.z, uPool.w, rr)) * mix(.42, 1., smoothstep(-1., -.02, vW.z)), nl = dot(N, uKey), ng = dot(Ng, uKey);
+  float rr = length(vW.xy - uPool.xy), pool = mix(1., uHall.z, smoothstep(uPool.z * uHall.x, uPool.w * uHall.y, rr)) * mix(.42, 1., smoothstep(-1., -.02, vW.z)), nl = dot(N, uKey), ng = dot(Ng, uKey);
   float th = ign(gl_FragCoord.xy) * 6.2831853;
 #ifdef LOW
   float sh = ng > -.1 ? shade(vW, Ng, th, 5, 6).x : 0.;
@@ -224,15 +225,15 @@ void main() {
   vec2 ss = texture2D(uSoft, gl_FragCoord.xy * uRes).rg; float pen = ss.y * 24., wide = smoothstep(3., 7., pen), sh = ng < -.25 ? 0. : ss.x; if (ng > -.25 && wide < .99) sh = mix(crisp(vW, Ng, th, clamp(pen, 1.2, 4.)), sh, wide);   // wide edges come ready made (post.js)
 #endif
   sh *= smoothstep(-.22, .06, ng);
-  vec3 key = uKeyC * pool, D = A * (1. - M), F0 = mix(vec3(kind == 0 ? .018 : .045), A, M);
+  vec3 win = windows(vW, vFx.w), key = uKeyC * pool * win, D = A * (1. - M), F0 = mix(vec3(kind == 0 ? .018 : .045), A, M);
   vec3 wrap = SS * SC * .55, dif = max(vec3(0.), (nl + wrap) / ((1. + wrap) * (1. + wrap))); vec3 sh3 = mix(vec3(sh), pow(vec3(sh + .001), 1. - .72 * SC), SS * .8);
-  vec3 lit = D * .3183 * key * dif * sh3;
+  win = .22 + .78 * min(win, vec3(1.35)); vec3 lit = D * .3183 * key * dif * sh3;      // what falls beside the window is dark, but the hall gives a little of it back
   float thin = clamp(worn * .7 + pow(1. - nc, 3.) * .8 + clamp(curve * .012, 0., .4), 0., 1.) * SS;                        // light that went in behind and comes out of the thin places
   lit += D * SC * key * thin * .22 * (.35 + .65 * sh) * mix(.5, 1., ao);
-  float nr = max(dot(N, uRim), 0.); lit += D * .3183 * uRimC * nr * mix(.35, 1., pool) * ao;
+  float nr = max(dot(N, uRim), 0.); lit += D * .3183 * uRimC * win * nr * mix(.35, 1., pool) * ao;
   // the room
-  vec3 am = mix(vec3(.066, .040, .025), mix(vec3(.080, .066, .060), vec3(.062, .082, .128), clamp(N.x * .5 + .5, 0., 1.)), N.z * .5 + .5); vec3 ao3 = max(vec3(ao), ((ao * (2.04 * D - .33) + (-4.795 * D + .642)) * ao + (2.755 * D + .69)) * ao);
-  lit += D * (am * ao3 * mix(.30, 1., pool) * 1.55 * uAmb + bounce);
+  vec3 am = mix(uRoom[7], mix(uRoom[8], uRoom[9], clamp(N.x * .5 + .5, 0., 1.)), N.z * .5 + .5); vec3 ao3 = max(vec3(ao), ((ao * (2.04 * D - .33) + (-4.795 * D + .642)) * ao + (2.755 * D + .69)) * ao);
+  lit += D * (am * win * ao3 * mix(.30, 1., pool) * 1.55 * uAmb + bounce);
   // polish
   float so = clamp(pow(nv + ao, exp2(-16. * R - 1.)) - 1. + ao, 0., 1.) * mix(.22, 1., smoothstep(-.9, .0, vW.z)) * mix(.3, 1., pool); vec3 r1 = reflect(-V, N), F = F0 + (max(vec3(1. - R), F0) - F0) * pow(1. - nv, 5.);
   float so1 = so * smoothstep(-.25, .25, dot(r1, Ng)); vec3 envc = room(r1, R) * mix(1., .72, M) * uAmb + bounce * (.8 * M);
@@ -241,7 +242,7 @@ void main() {
   vec3 spec = F * film * (key * sh * ggx(N, uKey, R, nv, .035) + uRimC * ggx(N, uRim, R, nv, .05) * so + envc * so1);
   if (CT > .01) { float f = (.045 + .955 * pow(1. - nc, 5.)) * CT; vec3 r2 = reflect(-V, Nc); spec = spec * (1. - f) + f * film * (key * sh * ggx(Nc, uKey, .16, nc, .02) + uRimC * ggx(Nc, uRim, .2, nc, .03) * so + room(r2, .07) * so * 2.2 * uAmb); lit *= 1. - f; }
   if (flash.w > .01) { vec3 nf = normalize(Ng + (X * flash.x + Y * flash.y + Z * flash.z) * .55), h = normalize(uKey + V); float k = pow(max(dot(nf, h), 0.), 90.); spec += mix(vec3(1.), A, M) * key * sh * k * flash.w * mix(.8, 2.6, M) + room(reflect(-V, nf), .12) * F0 * flash.w * so * .7; }
-  vec3 o = lit + spec;
+  vec3 o = lit + spec + max(key - uKeyC * pool, 0.) * sh * .012;      // and dust hangs in the light, or black stone would show no window at all
 #ifndef PICTURE
   o += vCol.rgb * vFx.y * (1. + pow(1. - nc, 3.)); o += vec3(3.4, 1.35, .32) * ember * 1.6;
 #endif
@@ -268,7 +269,7 @@ void main() {
   float veil = veilOf(vW, vF.x, vOwn); if (veil > .002 && grainOf(vW, vF.y, veil) < 0.) discard; float d = gl_FragCoord.z; vec4 v = fract(d * vec4(1., 255., 65025., 16581375.)); v -= v.yzww * vec4(1. / 255., 1. / 255., 1. / 255., 0.); gl_FragColor = v; }`;
 
 export function makeStone({ noise, pics, low = false }) {
-  const uniforms = { uStones: { value: null }, uN0: { value: noise.a }, uN1: { value: noise.b }, uN: { value: noise.N }, uNs: { value: new THREE.Vector4(...noise.enc) }, uTime: { value: 0 }, uClear: { value: 1 }, uEye: { value: new THREE.Vector3(0, -1, 2) }, uPool: { value: new THREE.Vector4(0, 0, .60, 1.8) }, uPics: { value: pics || null }, uFog: { value: new THREE.Color('#0b0d16') }, uBump: { value: 1 }, uEmber: { value: 0 }, uAmb: { value: 1 }, uAo: { value: null }, uSoft: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, ...lightUniforms(), ...fxUniforms };
+  const uniforms = { uStones: { value: null }, uN0: { value: noise.a }, uN1: { value: noise.b }, uN: { value: noise.N }, uNs: { value: new THREE.Vector4(...noise.enc) }, uTime: { value: 0 }, uClear: { value: 1 }, uEye: { value: new THREE.Vector3(0, -1, 2) }, uPool: { value: new THREE.Vector4(0, 0, .60, 1.8) }, uPics: { value: pics || null }, uFog: { value: new THREE.Color('#0b0d16') }, uBump: { value: 1 }, uEmber: { value: 0 }, uAmb: { value: 1 }, uHall: { value: new THREE.Vector3(1, 1, .055) }, uBreath: { value: 0 }, uAo: { value: null }, uSoft: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, ...lightUniforms(), ...roomUniforms(), ...winUniforms, ...fxUniforms };
   const make = picture => {
     const m = new THREE.ShaderMaterial({ uniforms: picture ? { ...uniforms, uStones: { value: null } } : uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(low ? { LOW: 1 } : {}), ...(picture ? { PICTURE: 1 } : {}) } });
     // the depth of every stone is laid down first (see post.js), so that only what is seen is ever shaded
