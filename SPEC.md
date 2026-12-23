@@ -115,6 +115,19 @@ What makes this a labyrinth and not eighteen toys: some things on a board can on
 - A sealed board has something to do first: the player can bring everything else in order, sees what will not go, and then understands.
 - Sealed boards sit only where the board around them is not sealed, and `init` still never deals one.
 
+What the page makes of it (`omens.js` finds the words, `engine.js` the way in, `stage.js` and `sand.js` the fire):
+- **The chain.** `engine.fuse(place)`: which boards around would fall with this one. Told ("Win here, and four boards fall, one after another."), shown (beads that burn on the thread,
+  coals in the rim: a `glow` of ten and more is fire under ash), and heard once on arrival. A chain of three or more ends with its gold coming down and a line that says how many fell.
+- **The way in.** `engine.door(core, 'wound' | 'shut')`: the cell the game names, unless it holds this very board or one already won; then the nearest that helps as well.
+  A hint on such a board leads inside, never to a move.
+- **Choosing a cell** lifts it out as a pane of glass with its board alive in it, and says what a win there would do. Cells that finish the board burn.
+- `tools/floors.mjs` holds all of these promises against what really happens. Run it after touching `boon`, `revive`, `shut` or `wound`.
+
+## The board inside itself
+`mirror.js`, `#mirror-0`: a world with one board per stage, whose every cell holds that same board. Falling through a cell is the move, climbing out takes it back, so
+the place you are in and the state of the board are one fact: `s.path` is both. `PLAYED` says how a game is played by falling: `plan, deal, fall, back, won, tells`, and
+`push` for keys and swipes. A new game there needs only that. `tools/mirror.mjs` holds the law under random hands, reloads and crashes.
+
 ## Words
 Plain, short, specific. Sentence case. No exclamation marks, no em dashes, no jargon.
 Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bishop".
