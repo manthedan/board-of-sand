@@ -116,4 +116,6 @@ The whole labyrinth:
   is a place, nothing is forgotten) on the real page with a pretended clock. 30 s; deep, 10 min. `tools/interrupt.mjs`: the same in a real browser.
 - `node tools/fit.mjs [folder]`: every game on 16 screens: words, buttons and board inside the window and clear of each other.
 - `node tools/keys.mjs`: the game from the first board on with a keyboard and nothing else.
+- `node --no-warnings --experimental-vm-modules tools/feel.mjs [reduced]`: how it feels in the hand, in numbers: presses that come before the camera
+  or the other side is ready, fingers that slip or miss, a flight hurried or turned round. `tools/grip.mjs [folder]`: the same hands in a real browser.
 - `node tools/chaos.mjs <seconds> <seed> [flat]`: a visitor with bad manners and worse luck.

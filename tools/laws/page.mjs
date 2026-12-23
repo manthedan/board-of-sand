@@ -69,6 +69,7 @@ export class Page {
   /* hands, through the page's own listeners */
   spot(slot) { const e = this.e, [a, b, c, d, x, y] = e.cellM(this.at, slot), F = e.frameM(), p = [a * 500 + c * 500 + x, b * 500 + d * 500 + y]; return [F[0] * p[0] + F[4], F[3] * p[1] + F[5]]; }
   tap(slot) { const [x, y] = typeof slot === 'string' ? this.spot(slot) : slot, e = { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: y }, c = this.el('world'); this.call(() => c.fire('pointerdown', e)); this.call(() => c.fire('pointerup', e)); }
+  finger(what, x, y, id = 1, kind = 'touch') { const type = { down: 'pointerdown', move: 'pointermove', up: 'pointerup', cancel: 'pointercancel' }[what]; this.call(() => this.el('world').fire(type, { pointerId: id, pointerType: kind, button: 0, clientX: x, clientY: y, timeStamp: this.t })); }
   key(key) { this.call(() => this.win.fire('keydown', { key })); } press(id) { this.call(() => this.el(id).click()); }
   wheel(dy, slot) { const [x, y] = slot ? this.spot(slot) : [this.e.frame.cx, this.e.frame.cy]; this.call(() => this.el('world').fire('wheel', { deltaY: dy, deltaMode: 0, clientX: x, clientY: y })); }
   go(hash) { this.location.hash = hash; this.call(() => this.win.fire('hashchange')); }
