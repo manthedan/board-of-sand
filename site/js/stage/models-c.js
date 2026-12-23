@@ -228,8 +228,8 @@ function span(low) {
 function post(low) { return { rim: shadeAo(place(block(.160, .160, OPEN, .012, 1, ['-x', '+x', '-y', '+y'])), .3, .42), color: merge(place(block(.196, .196, .062, .015, low ? 1 : 2), 0, 0, OPEN - .050), place(block(.120, .120, .040, .016, low ? 1 : 2), 0, 0, OPEN + .006)) }; }
 
 /** Ariadne's thread: two strands laid round each other. At the edge of a room one lies on the other, so every piece meets every other. */
-function rope(path, turns, low) {
-  const N = low ? 12 : 48, r0 = .026, r1 = .034, strand = k => { const pts = []; for (let i = 0; i <= N; i++) { const t = i / N, [x, y] = path(t), [a, b] = path(min(1, t + .01)), [c, d] = path(max(0, t - .01)), l = hypot(a - c, b - d), nx = -(b - d) / l, ny = (a - c) / l, q = Math.PI * (turns * t + k); pts.push([x + nx * sin(q) * r0, y + ny * sin(q) * r0, .058 + cos(q) * r0]); } return tube(pts, r1, low ? 4 : 7, N, true); };
+function rope(path, turns, low, [r0, r1, z0] = [.026, .034, .058]) {
+  const N = low ? 12 : 48, strand = k => { const pts = []; for (let i = 0; i <= N; i++) { const t = i / N, [x, y] = path(t), [a, b] = path(min(1, t + .01)), [c, d] = path(max(0, t - .01)), l = hypot(a - c, b - d), nx = -(b - d) / l, ny = (a - c) / l, q = Math.PI * (turns * t + k); pts.push([x + nx * sin(q) * r0, y + ny * sin(q) * r0, z0 + cos(q) * r0]); } return tube(pts, r1, low ? 4 : 7, N, true); };
   return { color: strand(0), rim: strand(1) };
 }
 // from the far side (+y) of a room: straight on, to its middle, or round to the right (+x)
@@ -264,9 +264,31 @@ function token(c, low) {
   const shaft = merge(bar(.54, .084, .084, .170, 0, 0, .030), bar(.082, .17, .070, .398, -.095, .006, .018), bar(.076, .145, .070, .245, -.085, .006, .018)), col = merge(...[.005, .06].map(x => bar(.030, .122, .112, x, 0, -.010, .014)), place(slab(ring(112, 24), [ring(86, 20)], 104, 10), -.24, 0, 0));
   return { color: merge(bow, shaft), [GOLD]: col };
 }
+/* Where a maze lies in a room of a maze: gates, and the thread of the great one. */
+const OLD = [.046, .062, -.042];      // its strands, and how deep they lie
+/** A gatepost: half as high again as the wall, leaning in on itself, with bronze about its neck. */
+function pylon(low) {
+  const H = .66, taper = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - .16 * p.getZ(i) / H; p.setXY(i, p.getX(i) * k, p.getY(i) * k); } return g; };
+  return { rim: shadeAo(taper(place(block(.236, .236, H, .016, low ? 1 : 2, ['-x', '+x', '-y', '+y']))), .3, .42), color: merge(place(block(.262, .262, .070, .018, low ? 1 : 2), 0, 0, H - .020), place(block(.170, .170, .050, .020, low ? 1 : 2), 0, 0, H + .046)), [BRONZE]: place(block(.218, .218, .044, .012, 1, ['-x', '+x', '-y', '+y', '+z']), 0, 0, H - .110) };
+}
+/** Steps from a gate (y = 0) down to the floor of the great maze, between two cheeks. One unit high: how far down it is depends on the maze. */
+function stair(low) {
+  const n = 5, run = .105, b = []; for (let i = 0; i < n; i++) { const top = -(i + 1) / (n + 1); b.push(place(block(.80, run * (i + 1) + .05, 1 + top, .010, low ? 1 : 2, ['+x', '-x', '+y', '+z']), 0, (run * (i + 1) - .05) / 2, -1)); }
+  const cheek = s => [place(block(.085, .36, 1.06, .014, low ? 1 : 2), s * .445, .13, -1), place(block(.085, run * n + .06, .62, .014, low ? 1 : 2), s * .445, (run * n + .06) / 2 - .04, -1)];
+  return { rim: merge(b), color: merge(...cheek(1), ...cheek(-1)) };
+}
+/** The great thread comes to a gate: a rope as thick as the passage is wide runs out to the thread that goes in. In board units, from the wall (y = .46) out to where the next room's rope begins. off: how far the gate is from the middle of the passage. r: radii of the thread inside. */
+export function ropeEnd(off, out, thick, [r0, r1, z0], z1) {
+  // it grows and turns by the same share at every step, like a horn or a shell: no matter how close you are, it looks the same
+  const N = 110, y0 = .455, R0 = r0 + r1, grow = Math.log(thick / R0), turns = 9, strand = k => {
+    const pts = []; for (let i = 0; i <= N; i++) { const t = i / N, f = exp(grow * t), w = (f - 1) / (exp(grow) - 1), q = Math.PI * (turns * (1 - exp(-grow * t)) / (1 - exp(-grow)) + k), r = lerp(r0 / R0, .43, t) * R0 * f; pts.push([off * (1 - ss(0, 1, t)) + sin(q) * r, y0 + (out - y0) * t, lerp(z0, z1, w) + cos(q) * r, lerp(r1 / R0, .57, t) * R0 * f]); }
+    return tube(pts, i => pts[min(N, Math.round(i * N))][3], 9, N, true); };
+  return [strand(0), strand(1)];
+}
 function labyrinth(pool) {
   const add = (name, f, ...a) => pool.model(name, f(...a, false), f(...a, true));
   add('span', span); add('post', post); for (const [n, p, t] of [['cord-run', CORD_RUN, 8], ['cord-bend', CORD_BEND, 6], ['cord-end', CORD_END, 4]]) add(n, rope, p, t);
+  for (const [n, p, t] of [['old-run', CORD_RUN, 6], ['old-bend', CORD_BEND, 4]]) add(n, (p, t, low) => rope(p, t, low, OLD), p, t); add('pylon', pylon); add('stair', stair);
   add('reel', reel); for (let i = 0; i < 5; i++) add('wound' + i, wound, i / 4); add('leaf', leaf); for (let c = 0; c < 3; c++) { add('boss' + c, boss, c); add('key' + c, token, c); }
 }
 

@@ -271,7 +271,7 @@ function sooner(a, p) {      // that press has ended, and we are not there yet
 }
 /** We are there: a finger that is still down has hold of this board now, and the mouse is over something new. */
 function greet() {
-  if (flying()) return; if (went) went.there = true;
+  if (flying()) return; if (went) went.there = true; if (grab?.held && engine.cam.place.core.game.into) Object.assign(grab, { held: false, moved: true, still: [grab.x, grab.y] });      // it has been swallowed, and may walk on in there
   if (early && fingers.has(early.id)) { const p = fingers.get(early.id), a = near(p, early.p, 16) && early.aim ? aimed(early.aim) : null; grab = { ...take({ pointerId: early.id, pointerType: early.touch ? 'touch' : 'mouse' }, p), ...(a && { slot: a.slot, cell: a.cell || a.slot, bx: a.bx, by: a.by, inside: true }), mute: !early.aim }; }
   early = null; if (mouse && !grab) hoverAt(mouse);
 }
@@ -297,6 +297,11 @@ function hold() {       // keep holding a cell and it swallows you
     if (c.goal < 1) requestAnimationFrame(pull);
   })();
 }
+/** A finger that has pulled something along and then stays where it is wants to go in there. */
+function rest(g, p) {
+  if (g.still && near(p, g.still, 5)) return; g.still = p; clearTimeout(g.hold);
+  g.hold = setTimeout(function wait() { if (grab !== g || !engine.settled) return; if (engine.busy(engine.cam.place.core)) { g.hold = setTimeout(wait, 200); return; } const slot = engine.inward({ type: 'rest' }); if (slot) { g.slot = slot; g.moved = false; hold(); } }, 900);
+}
 function drop() { if (!grab) return; clearTimeout(grab.hold); const g = grab; grab = null; if (g.touch) { engine.hover = null; engine.touch(60); } if (g.held) { engine.cam.pinch = false; engine.release(); } return g; }
 canvas.addEventListener('pointermove', e => {
   const p = at(e); engine.lean?.(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (e.pointerType === 'mouse') mouse = p;
@@ -307,14 +312,15 @@ canvas.addEventListener('pointermove', e => {
     pinch = d; return;
   }
   if (!grab) { if (e.pointerType === 'mouse' && !early) hoverAt(p); return; }
-  if (grab.held) return; if (engine.choosing && grab.inside) { over(p); return; }
+  if (grab.held) { if (!grab.still || near(p, grab.still, 14)) return; engine.cam.pinch = grab.held = false; grab.moved = true; engine.release(); }      // it was only thinking: it walks on
+  if (engine.choosing && grab.inside) { over(p); return; }
   const dx = p[0] - grab.x, dy = p[1] - grab.y, far = Math.hypot(dx, dy) / engine.dpr;
   const game = engine.cam.place.core.game, [bx, by] = spot(p), drag = game.drag && grab.inside;
   if (!grab.moved && far > (grab.touch ? 16 : 9)) {      // a fingertip rolls further than a mouse slips
     grab.moved = true; clearTimeout(grab.hold); if (grab.touch) { engine.hover = null; engine.touch(60); }
     if (drag) engine.play({ type: 'drag', phase: 'start', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
   }
-  if (grab.moved && drag) engine.play({ type: 'drag', phase: 'move', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
+  if (grab.moved && drag) { engine.play({ type: 'drag', phase: 'move', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot }); if (game.into) rest(grab, p); }
   else if (grab.moved && !grab.swiped && far > 26) { grab.swiped = true; flick(grab, dx, dy); }
 });
 const lift = e => {
@@ -373,7 +379,7 @@ function key(e, k) {
   const core = engine.cam.place.core, dir = ['left', 'right', 'up', 'down'].includes(k);
   if (dir || k === 'space') e.preventDefault();
   if (flying() && !['m', 'Escape', 'Shift', 'Tab'].includes(k)) { if (mem.begun && !e.repeat) { const to = engine.bound.core; engine.hurry(); if (!engine.lock) engine.later(to, () => key(e, k)); } return; }
-  if (!engine.choosing && !core.over && core.game.keys && core.game.keys.includes(k)) { act({ type: 'key', key: k }, e.repeat); return; }
+  if (!engine.choosing && !core.over && core.game.keys && core.game.keys.includes(k)) { const a = { type: 'key', key: k, again: e.repeat }, into = e.repeat && engine.inward(a); into ? engine.dive(into) : act(a, e.repeat); return; }
   if (!engine.choosing && core.over && core.over !== 'won' && (k === 'enter' || k === 'space' || core.game.undo?.({ type: 'key', key: k }))) { engine.play({ type: 'key', key: k }); return; }
   if (e.repeat && !dir) return;
   if (dir && engine.settled) { engine.cursor = engine.slotToward(engine.cursor, k); engine.touch(60); peek(engine.cursor); return; }
@@ -414,14 +420,14 @@ function turn(to, focus) {
 }
 /** Along the thread to a board, as soon as the one you are on is done with its own affairs. */
 function follow(addr) { $('book').close(); if (addr === engine.cam.place.core.addr && engine.settled) return; (function go() { engine.lock ? setTimeout(go, 120) : engine.travel(addr); })(); }
-$('atlas').onclick = () => { $('book').showModal(); rest(true); turn(leaf); };
+$('atlas').onclick = () => { $('book').showModal(); hush(true); turn(leaf); };
 $('book-close').onclick = () => $('book').close();
-$('book').addEventListener('close', () => { map?.close(); rest(false); });
+$('book').addEventListener('close', () => { map?.close(); hush(false); });
 $('book').addEventListener('click', e => { if (e.target === $('book')) $('book').close(); });
 for (const k in LEAVES) { $('leaf-' + k).onclick = () => { if (leaf !== k) turn(k, true); }; $('leaf-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turn(leaf === 'thread' ? 'games' : 'thread', true); } }); }
 /** Behind the book the board holds still, unless it is in the middle of something. */
 let stirred = 0; addEventListener('resize', () => { stirred = performance.now() + 600; });
-function rest(on) {
+function hush(on) {
   if (!on) { delete engine.step; engine.touch(200); return; } const step = engine.step;
   engine.step = function (t) { if (!this.settled || this.lock || this.waits.length || t < stirred) step.call(this, t); else this.now = t; };
 }

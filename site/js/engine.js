@@ -54,9 +54,9 @@ export class Engine {
     const v = core.v, now = this.now, game = core.game;
     const live = game.live && game.live(core.s, v, now);
     if (live) this.touch(60);
-    if (!v.map || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
+    if (!v.map || v.map.pass !== v.pass || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
       const list = game.slots(core.s, palette(tint), v, now), old = v.map, fresh = v.ver !== core.ver;
-      const map = new Map(), D = game.tween ?? 190;
+      const map = new Map(), D = game.tween ?? 190; map.pass = v.pass;
       for (const k of list) {
         const m = slotMatrix(k), o = old && old.get(k.id);
         let e = { k, m, from: null, t0: 0, a: 1 };
@@ -246,12 +246,19 @@ export class Engine {
       return false;
     }
     if (this.busy(core)) return false; if (this.world.falls) { const slot = this.world.meant(core, action); if (slot) this.dive(slot); return !!slot; }      // in there nothing is played but the falling (mirror.js)
-    this.hint = null;
+    this.hint = null; const out = core.game.leave?.(core.s, action, core.v); if (out) return this.outward(out, action);
     if (!core.game.act(core.s, action, this.ctx(core))) return false;
     core.v.run = true; core.v.hand = action.slot;
     this.changed(core);
     return true;
   }
+  /** Some boards go on outside: a step out through a gate takes the camera along, and the board around makes the same step if whoever walks there is in this cell. */
+  outward(dir, { type }) {
+    const p = this.cam.place, u = this.up(p).core;
+    this.climb().then(() => { if (this.settled && this.cam.place.core === u) this.play({ type: type === 'key' ? type : 'swipe', key: dir, dir, slot: p.slot, through: p.slot, held: type === 'drag' }); }); return true;
+  }
+  /** And inside: the cell that a hand which does not let go of its step is pressing into, if a board of the same game lies in it. */
+  inward(action) { const core = this.cam.place.core, to = this.settled && !this.lock && !core.over && core.game.into?.(core.s, action, core.v, this.now); return to && this.world.child(core, to).game === core.game ? to : null; }
   changed(core, quiet) {
     core.ver++; core.n++; core.touched = true; this.world.stamp(core);
     const st = core.game.status(core.s);
@@ -507,7 +514,7 @@ export class Engine {
     const up = this.up(p);
     const tint = this.cellOf(up.core, p.slot).tint || M.lapis;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = M.bitumen; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    this.paint(g, p.core, m, tint, 1, undefined, way.length - 1);
+    this.paint(g, p.core, m, tint, 1, this.cellOf(up.core, p.slot).pass, way.length - 1);
     this.shade(g);
     this.drawGrains(g);
     if (this.tick % 120 === 0) { this.tidy(); this.sweep(); }
@@ -535,11 +542,13 @@ export class Engine {
     return true;
   }
 
+  /** A board that lies in more than one cell (a loop) is drawn as each of them holds it. Afterwards it is again as it is held where we are: this one by the board around it, and the one in the cell on the way. */
+  held(core, pass, map, slot) { core.v.pass = pass; const kid = slot && core.kids.get(slot), k = kid && map.get(slot)?.k; if (k?.pass !== undefined) kid.v.pass = k.pass; }
   vector(g, core, m, tint, depth, kids, hop = -1) {
     const { game, s, v } = core, pal = palette(tint), W = this.canvas.width, H = this.canvas.height;
     const view = this.frame.size * 1.04, unit = scaleOf(m);
     const way = v.way = !kids ? null : hop >= 0 ? this.way[hop] : { slot: null, t: 0, size: this.frame.size };
-    const map = this.layout(core, tint);
+    const map = this.layout(core, tint), pass = v.pass;
     g.save();
     g.setTransform(...m); g.px = unit;
     if (kids) { g.beginPath(); g.rect(0, 0, B, B); g.clip(); }
@@ -571,7 +580,7 @@ export class Engine {
       if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => game.face?.(g, s, e.k, pal, v, this.now)); }
       g.globalAlpha = o;
     }
-    g.setTransform(...m); g.px = unit; v.way = way;
+    g.setTransform(...m); g.px = unit; v.way = way; if (kids) this.held(core, pass, map, way?.slot);
     if (unit * B < view * 3) game.over?.(g, s, pal, v, this.now);
     if (core.over === 'won') this.gild(g, 16);
     if (kids && g === this.g) this.effects(g, core, m, pal);
