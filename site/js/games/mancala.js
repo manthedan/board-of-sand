@@ -165,6 +165,17 @@ function steal(s, k, ctx) {                                // k seeds for you: f
   return pour(s, a, 1, ctx, k);
 }
 const seeds = k => (k === 1 ? 'one seed' : k + ' seeds');
+/** Their store runs over: seeds roll back into the pits, one for you, one for them, always where the fewest lie, until the race is open again. */
+function spill(s, ctx) {
+  const n = s.n, G = planOf(s), from = s.p[2 * n + 1], fair = Math.max(0, Math.min(s.p[n].length + 1, s.goal - 4)), fly = [], loose = s.hand.map(id => [id, ...mid(G.pit[s.at])]); s.hand = []; s.turn = 1;
+  const lost = () => { const c = new Int16Array(14); s.p.forEach((q, i) => { c[i] = q.length; }); return look(c, n, s.goal, 1, 5, -1e9, 1e9) <= -500; };
+  for (let k = 0; from.length && (from.length > fair || k < 4 || lost()) || loose.length; k++) {
+    const [id, x, y] = loose.pop() || [from[from.length - 1], ...cupOf(G, 2, from.length - 1)]; if (from[from.length - 1] === id) from.pop();
+    const to = pits(n, k & 1 ? 2 : 1).reduce((a, i) => (s.p[i].length < s.p[a].length ? i : a)), a = k * 2.4; s.p[to].push(id); const [u, v] = mid(G.pit[to]); fly.push([id, x, y, u + Math.cos(a) * G.d * .16, v + Math.sin(a) * G.d * .16]);
+  }
+  ctx.v.sown = null; ctx.v.fly = { t0: ctx.now, seeds: [...(ctx.v.fly && ctx.v.fly.t0 === ctx.now ? ctx.v.fly.seeds.filter(q => !fly.some(f => f[0] === q[0])) : []), ...fly] };
+  return fly.length;
+}
 
 const hole = (g, y, r) => { g.moveTo(500 + r, y); g.arc(500, y, r, 0, 2 * Math.PI); };
 const COOL = [M.turquoise, M.lapis, M.malachite], WARM = [M.carnelian, M.jasper, M.rose];
@@ -263,8 +274,9 @@ export default {
       const u = 1000 / slot.s, z = (BED + 1) * u, k = s.p[i].length, edge = mine ? pal.me : pal.foe, r = Math.min(G.seed * u, 128) * (k > 12 ? .86 : 1);
       g.solid('bowl', { x: 500, y: 500, s: 1000, z, kz: ((LID + 2) * u - z) / 237, color: shade(pal.cell, pal.dark ? -.04 : -.06), rim: side && !k ? mix(edge, pal.cell, .5) : edge }); g.top = LID * u;
       if (!side) { g.at(z, 46); text(g, String(k), 500, 500, 400, M.shell); return; }
+      const air = v.calm ? null : flying(g, v, now), lies = air ? s.p[i].filter(id => !air.has(id)) : s.p[i];      // what rolls back from a store is seen on its way
       const h = v.sown, t = h && s.at === i && !v.calm ? clamp((now - h.t0) / 170) : 1;       // the last one is still falling
-      pile(Math.min(k, 21)).forEach(([x, y, q], j) => seed3(g, 500 + x * r, 500 + y * r, r, s.p[i][j], z + q * r + (j === k - 1 ? (1 - t * t) * 620 : 0), Math.sin(j * 5.1 + i) * .16));
+      pile(Math.min(lies.length, 21)).forEach(([x, y, q], j) => seed3(g, 500 + x * r, 500 + y * r, r, lies[j], z + q * r + (j === k - 1 ? (1 - t * t) * 620 : 0), Math.sin(j * 5.1 + i) * .16));
       return;
     }
     const edge = mine ? pal.me : pal.foe, R = 440, ground = side ? pal.cell : mix(pal.tint, M.bitumen, .6), k = s.p[i].length;
@@ -328,6 +340,12 @@ export default {
       if (s.turn === 1 && bare(s, 1)) s.turn = 2; else if (s.turn === 2 && bare(s, 2)) s.turn = 1;
     }
     return msg[0].toUpperCase() + msg.slice(1);
+  },
+  /** The store that is full. */
+  wound: () => 'theirs',
+  revive(s, id, ctx) {
+    const say = id === 'theirs' ? '' : this.boon(s, id, ctx); if (over(s) === 'won') return say;
+    const k = spill(s, ctx); return say ? `${say.slice(0, -1)}, and ${seeds(k)} roll out of their store.` : `Their store spills. ${seeds(k)[0].toUpperCase() + seeds(k).slice(1)} roll back into the pits.`;
   },
   stake(s, id) {
     const n = s.n, i = pitOf(n, id), side = sideOf(n, i), k = side ? s.p[i].length : 0, x = side === 1 ? s.p[2 * n - i].length : 0;
