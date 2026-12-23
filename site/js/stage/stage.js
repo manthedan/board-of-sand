@@ -91,25 +91,54 @@ export class Stage extends Engine {
   /* ---------- carving ---------- */
   /** The stones of a board: re-cut when it changes, and for a moment after, while things move. */
   carving(core, tint = core.v.tint || M.lapis) {
-    const v = core.v, all = v.stones ||= new Map(); v.calm = this.reduced; let c = all.get(tint); const now = this.now;
+    const v = core.v, all = v.stones ||= new Map(); v.calm = this.reduced; let c = all.get(tint), n; const now = this.now;
     if (c && c.ver === core.ver && c.tint === tint && c.pass === v.pass && (c.at >= c.until || c.at === now)) return c;     // the last cut must come after everything has come to rest
-    const fresh = !c || c.ver !== core.ver, until = fresh && c ? now + 950 : c ? c.until : 0;
-    const { game, s } = core, R = this.relief(game), pal = palette(tint), C = this.carver, map = this.layout(core, tint);
-    const live = v.wasLive, n = { ver: core.ver, tint, pass: v.pass, at: now, until: live ? now + 60 : until, cells: new Map() };
-    if (n.until > now) this.touch(n.until - now + 20);
+    const map = this.layout(core, tint), j = v.ahead?.get(tint); if (j) v.ahead.delete(tint);
+    if (j && !c && !v.wasLive && this.suits(j, core)) { while (!j.step.next().done); n = j.n; n.at = now; }
+    else for (const _ of this.cut(core, tint, c, n = {}, map));
     all.set(tint, n); if (all.size > 3) all.delete(all.keys().next().value);
+    return n;
+  }
+  /** One cutting, a cell at a time: whoever has time to spare may stop between two of them. c: how the board was cut before. */
+  *cut(core, tint, c, n, map) {
+    const v = core.v, now = this.now, fresh = !c || c.ver !== core.ver, until = fresh && c ? now + 950 : c ? c.until : 0, { game, s } = core, R = this.relief(game), pal = palette(tint), C = this.carver;
+    Object.assign(n, { ver: core.ver, tint, pass: v.pass, at: now, until: v.wasLive ? now + 60 : until, cells: new Map() });
+    if (n.until > now) this.touch(n.until - now + 20);
     C.reset(1); game.base(C, s, pal, v, now); if (C.ops[0] && !C.ops[0].zh) C.ops[0].zh = [-TRAY * 1000, TRAY * 1000]; stack(C.ops, 0, R.base, R.base);
     n.base = this.flat(C.ops, pal.bg, R.bevel);
     const cut = e => {
       C.reset(1); game.cell?.(C, s, e.k, pal, v, now); const under = C.ops[0]?.color || pal.bg, h = stack(C.ops, 0, R.tile, R.tileStep), top = C.top ?? h, tile = this.flat(C.ops, under, R.bevel);
       C.reset(1); game.face?.(C, s, e.k, pal, v, now); const H = Math.max(stack(C.ops, top + 1, R.piece, R.pieceStep), C.top ?? 0); return { tile, top, face: this.flat(C.ops, under, R.bevel), h: C.ops.length ? H : top };
     };
-    for (const e of map.values()) if (!e.k.hide || game.slot3) n.cells.set(e.k.id, cut(e));      // in the round, what is hidden may still be on the way to you
-    n.ghosts = v.ghosts ? v.ghosts.map(e => [e, cut(e)]) : null;
+    for (const e of map.values()) if (!e.k.hide || game.slot3) { yield; n.cells.set(e.k.id, cut(e)); }      // in the round, what is hidden may still be on the way to you
+    yield; n.ghosts = v.ghosts ? v.ghosts.map(e => [e, cut(e)]) : null;
     C.reset(1); game.over?.(C, s, pal, v, now); if (core.over === 'won') { C.strokeStyle = M.gold; C.lineWidth = 16; C.strokeRect(8, 8, B - 16, B - 16); C.ops[C.ops.length - 1].zh = [0, 46]; }
     stack(C.ops, R.overAt, R.over, 12); n.over = this.flat(C.ops, pal.bg, R.bevel);
     n.where = fresh ? new Map([...map].map(([id, e]) => [id, e.m])) : c.where; if (fresh && c) this.sand.diff(core, c, n, map);
-    return n;
+  }
+  suits(j, core) { return j.n.ver === core.ver && j.n.pass === core.v.pass && j.calm === this.reduced; }
+  /** Cut a board nobody has seen yet, as far as this frame's time allows. True when it is ready to be laid. */
+  early(core, tint) {
+    const v = core.v; if (v.stones?.has(tint) || v.map && v.ver !== core.ver || v.wasLive || core.game.live?.(core.s, v, this.now)) return true;      // done, or on the move
+    let j = v.ahead?.get(tint); if (j && !this.suits(j, core)) j = null;
+    if (!j) {
+      const old = { map: v.map, ver: v.ver, tint: v.tint, D: v.D }, map = this.layout(core, tint); Object.assign(v, old);      // who comes next must find the board as if nobody had been here
+      j = { n: {}, calm: v.calm = this.reduced }; j.step = this.cut(core, tint, null, j.n, map); (v.ahead ||= new Map()).set(tint, j); if (v.ahead.size > 3) v.ahead.delete(v.ahead.keys().next().value);
+    }
+    return j.done ||= this.spend(() => { const t = performance.now(); let r; do r = j.step.next(); while (!r.done && performance.now() - t < this.budget); return r.done; });
+  }
+  /** While nothing moves: cut what the next flight will need in its first frames. That is the board under your hand, and the boards around this one in the colours they will have
+      once one or two more of them have come into view. */
+  ahead() {
+    const c = this.cam, id = this.cursor || this.hover, here = c.place.core, tone = (core, slot, tint) => core.game.slots(core.s, palette(tint), core.v, this.now).find(k => k.id === slot)?.tint || M.lapis;
+    if (id && here.kids.get(id) && !here.kids.get(id).game.board3 && !this.early(here.kids.get(id), this.cellOf(here, id).tint)) return;
+    if (this.readied === c.place && this.readiedTo === this.way.length) return;
+    const chain = [c.place]; while (chain.length < this.way.length + 2) chain.push(this.up(chain.at(-1)));
+    for (let h = this.way.length; h < chain.length; h++) {
+      const u = this.up(chain[h]); let tint = tone(u.core, chain[h].slot, u.core.v.tint || M.lapis);
+      for (let i = h; i >= 0; i--) { const { core } = chain[i]; if (!core.game.board3 && !this.early(core, tint)) return; if (i) tint = tone(core, chain[i - 1].slot, tint); }
+    }
+    this.readied = c.place; this.readiedTo = this.way.length;
   }
   /** ops -> [bucket, x, y, z, s, sz, r, g, b, mineral, glow, seedUnit, rot|null] */
   flat(ops, ground, bevel) {
@@ -148,7 +177,7 @@ export class Stage extends Engine {
     if (this.aleph.passage()) return;      // inside the Aleph nothing else is drawn
     const c = this.cam, now = this.now; this.tick++;
     // only the light is moving: the stones may stay where they lie
-    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); this.shoot(); return; }
+    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); this.shoot(); this.budget = 7; this.ahead(); return; }
     this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick;
     this.painter.mind(); while (this.wet.length && this.budget > 0) { const [t, ask, ...p] = this.wet.shift(); if (t.ask === ask) this.spend(() => this.hang(t, ...p)); }      // what the painter has finished
     // springs: the cell under your hand rises a little
@@ -157,7 +186,7 @@ export class Stage extends Engine {
     // the way in, from the board you are leaving (0) outwards. own: does it belong to the view, or merely stand around it?
     const way = this.way = [{ slot: c.slot, own: c.slot ? 1 - ss(.35, .92, t) : 1 }];
     let sc = M4.getMaxScaleOnAxis(); let hops = 0;
-    while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
+    while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); if (!u.core.v.stones) this.layout(u.core, this.cellOf(this.up(u).core, u.slot).tint); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
     const up = this.up(p), tint = this.cellOf(up.core, p.slot).tint || M.lapis;
     this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
     this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
@@ -199,7 +228,7 @@ export class Stage extends Engine {
         if (child) {
           child.seen = Math.max(child.seen, this.tick); if (en.k.pass !== undefined) child.v.pass = en.k.pass;
           const cube = child.game.board3 && cpx > 22; if (cube) child.v.under = p.face.length;
-          const solid = on || cube || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2));
+          const solid = on || cube || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2 && this.early(child, en.k.tint)));
           const top = p.top / 1000 * rise + (solid ? TRAY * q * (on ? 1 : ss(120, 300, cpx)) : 0);
           if (r > .04 && r < .6) this.visible.push(child);
           if (solid) {
