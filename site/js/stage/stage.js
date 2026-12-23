@@ -17,6 +17,7 @@ import { Aleph } from './aleph.js';
 import { sculpt } from './models.js';
 import { stand } from './cube3.js';
 
+let named = 0;      // boards get a number when their first picture is drawn: an address alone means another board in another world
 const PIC = 256, TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -235,7 +236,7 @@ export class Stage extends Engine {
 
   /* ---------- pictures: small boards are one tile each, drawn by the 2D painter ---------- */
   picture(core, tint, m4, alpha, own) {
-    const pass = core.v.pass ? (core.v.pass.key ?? '') : '', key = core.addr + tint + (typeof pass === 'string' ? pass : ''); let t = this.picOf.get(key);
+    const pass = core.v.pass ? (core.v.pass.key ?? '') : '', key = (core.id3 ||= ++named) + tint + (typeof pass === 'string' ? pass : ''); let t = this.picOf.get(key);
     if (!t || t.ver !== core.ver) {
       if (this.budget <= 0) { this.touch(60); if (!t) return; }
       else {
