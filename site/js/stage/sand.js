@@ -130,7 +130,7 @@ export class Sand {
   begin() { this.list.length = 0; this.motes?.begin(); this.drawn.clear(); this.lies = 0; }
   /** A board is about to be laid. */
   board(core, W4, hops) {
-    if (this.drawn.has(core)) return; const v = core.v, S = this.stage, now = S.now, L = this.list, mine = this.deal && this.deal.core === core; if (hops === 0) (S.boardM ||= new THREE.Matrix4()).copy(W4);
+    if (this.drawn.has(core) || this.stage.world.falls && hops) return; const v = core.v, S = this.stage, now = S.now, L = this.list, mine = this.deal && this.deal.core === core; if (hops === 0) (S.boardM ||= new THREE.Matrix4()).copy(W4);
     this.motes?.place(core, W4); if (mine) { this.lies = hops ? 1 : 2; this.dealM.copy(W4); }      // whatever is loose goes along with its board, also when you leave it
     if (hops < 0 && !v.wonAt && !v.flash && !mine) return; this.drawn.add(core);
     const put = (kind, x, y, front, a, b, c, d) => { const e = this.slots[L.length]; if (!e) return; e.m.copy(W4); e.kind = kind; e.x = x; e.y = y; e.front = front; e.a = a; e.b = b; e.c = c; e.d = d; L.push(e); };      // a copy: whoever lays the board may use its matrix again
