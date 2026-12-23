@@ -39,7 +39,7 @@ export function gather(world, here) {
     if (gap === 1) spine.push(node(String(f.floor - 1))); else if (gap) spine.push({ run: gap, from: last.floor + 1, to: f.floor - 1, floor: f.floor - 1, addr: null, d: 0, kids: [], won: 0, x: 0, y: 0 });
     spine.push(f);
   }
-  const count = n => { n.won = n.core?.over === 'won' ? 1 : 0; n.weight = 1; for (const k of n.kids) { count(k); n.won += k.won; n.weight += k.weight; } }; let sum = 0;
+  const count = n => { n.won = n.core?.over === 'won' ? 1 : 0; n.weight = 1; n.tall = 0; for (const k of n.kids) { count(k); n.won += k.won; n.weight += k.weight; n.tall = Math.max(n.tall, k.tall + 1); } }; let sum = 0;
   for (const n of spine) { count(n); n.won = sum += n.won; }
   for (let i = 0; i < spine.length; i++) { spine[i].out = spine[i + 1]; spine[i].in = spine[i - 1]; }
   return { spine, nodes, glass, all: [...nodes.values()] };
@@ -79,22 +79,25 @@ class Ground {
 
 const TRIES = []; for (const m of [1, 1.2, 1.45, 1.8, 2.2, 2.8, 3.6, 4.6, 6]) for (let i = 0; i <= 11; i++) for (const s of i ? [1, -1] : [1]) TRIES.push({ m, a: s * i * .15, cost: i * .15 + (m - 1) * 1.3 }); TRIES.sort((a, b) => a.cost - b.cost);
 
-/** What hangs from one floor, on its own: x along the cord, y into the coil. Every board looks for the nearest free place in the direction its cell points to. */
+/** What hangs from one floor, on its own: x along the cord, y into the coil. Every board looks for the nearest free place in the direction its cell points to.
+ *  A long fall winds itself up as an ammonite does: at every step it turns as a spiral would that has just room enough for all that is still to come. */
 function hang(root, inward, R) {
   R = Math.max(R, 40 * Math.sqrt(root.weight)); const top = (x, q) => S * .6 + q + Math.min(x * x / 2 / R, R * .8);      // the cord bends towards what hangs from it
   const g = new Ground(5), out = [], ix = Math.cos(inward), iy = Math.sin(inward); root.lx = root.ly = root.a = 0; g.add(0, 0, S * .66, root);
   for (const queue = [root]; queue.length;) {
     const p = queue.shift(), sp = sizeAt(p.d); if (!p.kids.length) continue;
     const kids = p.kids.map(n => { const [u, v] = n.at, lx = -(u * -iy + v * ix), ly = u * ix + v * iy, r = new Rng(hash(n.addr)); n.curl = p.curl || (r.chance(.5) ? 1 : -1); return { n, r, want: p.a * .82 + Math.atan2(lx, ly) * .55 * Math.min(1, 2.4 * Math.hypot(lx, ly)) + (p.d ? n.curl * .13 * Math.min(4, p.d) : 0) + (r.f() - .5) * .3 }; }).sort((a, b) => a.want - b.want);
-    const k = kids.length, gap = Math.min(.66, 2.5 / k), mean = kids.reduce((a, c) => a + c.want, 0) / k; kids.forEach((c, i) => { c.want = lerp(c.want, mean * .6 + (i - (k - 1) / 2) * gap, k > 1 ? .7 : 0); });
-    for (const { n, want, r } of kids.sort((a, b) => b.n.kids.length - a.n.kids.length || Math.abs(a.want) - Math.abs(b.want))) {
+    const main = p.wind || p.tall > 8 ? kids.reduce((a, c) => (c.n.tall > a.n.tall ? c : a)) : null;
+    if (main) { const n = main.n, room = Math.sqrt(n.weight * 8200 / Math.PI); n.wind = p.wind || n.curl; if (p.wind) main.want = p.wound === undefined ? -p.wind * 1.3 : p.wound + p.wind * Math.min(1.05, 84 / room); if (p.wind) n.wound = main.want; }
+    const k = kids.length, gap = Math.min(.66, 2.5 / k), mean = kids.reduce((a, c) => a + c.want, 0) / k; kids.forEach((c, i) => { if (c !== main) c.want = lerp(c.want, mean * .6 + (i - (k - 1) / 2) * gap, k > 1 ? .7 : 0); });
+    for (const { n, want, r } of kids.sort((a, b) => (b === main) - (a === main) || b.n.kids.length - a.n.kids.length || Math.abs(a.want) - Math.abs(b.want))) {
       const s = n.touched || n.here ? sizeAt(n.d) : 34, rad = s * .65, reach = (sp + s) / 2 + 16 + r.f() * 14; let best = null;
       for (const t of TRIES) {
         const a = want + t.a, x = p.lx + Math.sin(a) * reach * t.m, y = p.ly + Math.cos(a) * reach * t.m; if (y < top(x, rad) || g.hit(x, y, rad) >= 0) continue;
         const L = reach * t.m; let clear = true; for (let q = sp * .7; q < L - rad && clear; q += 18) if (g.hit(p.lx + Math.sin(a) * q, p.ly + Math.cos(a) * q, 6, p) >= 0) clear = false;
         if (clear) { best = { x, y, a }; break; }
       }
-      if (!best) for (let m = 1.2; !best; m += .35) for (const t of [0, .2, -.2, .4, -.4, .6, -.6, .85, -.85, 1.1, -1.1]) { const a = want + t, x = p.lx + Math.sin(a) * reach * m, y = p.ly + Math.cos(a) * reach * m; if (y >= top(x, rad) && g.hit(x, y, rad) < 0 || m > 24) { best = { x, y, a }; break; } }      // no clear way there: over the others
+      if (!best) for (let m = 1.2; !best; m += .35) for (const t of [0, .2, -.2, .4, -.4, .6, -.6, .85, -.85, 1.1, -1.1]) { const a = Math.atan2(Math.sin(want), Math.cos(want)) * Math.max(0, 1.3 - m * .25) + t, x = p.lx + Math.sin(a) * reach * m, y = p.ly + Math.cos(a) * reach * m; if (y >= top(x, rad) && g.hit(x, y, rad) < 0 || m > 24) { best = { x, y, a }; break; } }      // no clear way there: over the others, and the longer the way, the more straight inwards
       n.lx = best.x; n.ly = best.y; n.a = best.a; g.add(best.x, best.y, rad, n); out.push([best.x, best.y, rad]);
       const L = Math.hypot(best.x - p.lx, best.y - p.ly); for (let q = sp * .7; q < L - rad; q += 22) { const x = lerp(p.lx, best.x, q / L), y = lerp(p.ly, best.y, q / L); g.add(x, y, 7, p); out.push([x, y, 7]); }
       queue.push(n);
@@ -183,7 +186,7 @@ export class Thread {
     const lay = (pts, e) => { const p = new Path2D(); p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length - 2; i += 2) p.quadraticCurveTo(pts[i], pts[i + 1], (pts[i] + pts[i + 2]) / 2, (pts[i + 1] + pts[i + 3]) / 2); p.lineTo(pts[pts.length - 2], pts[pts.length - 1]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); } return Object.assign(e, { pts, path: p, box: [x0 - 20, y0 - 20, x1 + 20, y1 + 20] }); };
     const arc = (a, b) => { const out = [], n = Math.max(2, Math.ceil((b - a) * rad((a + b) / 2) / 16)); for (let i = 0; i <= n; i++) out.push(...at(lerp(a, b, i / n))); return out; };
     for (const n of spine) if (n.out) E.push(n.cord = lay(arc(n.th, n.out.th), { won: n.won, w: wide(n.won), main: true }));
-    this.tail = arc(end, this.path.tail);                          // the thread runs on, to floors where you have not been
+    this.tail = arc(end, this.path.tail); this.tailed = null;                          // the thread runs on, to floors where you have not been
     for (const n of this.tree.all) if (n.up) {
       const p = n.up, sp = sizeAt(p.d) * (p.touched || p.here ? 1 : 0), c = n.at, x0 = p.x + c[0] * sp * .92, y0 = p.y + c[1] * sp * .92, dx = n.x - p.x, dy = n.y - p.y, L = Math.hypot(dx, dy), r = new Rng(hash(n.addr + '/sway')), s = (r.f() - .5) * .34 * L, bend = [p.x + dx * .42 - dy / L * s + dx * .06, p.y + dy * .42 + dx / L * s], bend2 = [p.x + dx * .74 + dy / L * s * .5, p.y + dy * .74 - dx / L * s * .5];
       const pt = t => { const u = 1 - t; return [u * u * u * x0 + 3 * u * u * t * bend[0] + 3 * u * t * t * bend2[0] + t * t * t * n.x, u * u * u * y0 + 3 * u * u * t * bend[1] + 3 * u * t * t * bend2[1] + t * t * t * n.y]; }, half = sp * .47; let cut = 0; if (sp) while (cut < .8) { const [x, y] = pt(cut); if (Math.abs(x - p.x) > half || Math.abs(y - p.y) > half) break; cut += .02; }
@@ -256,7 +259,7 @@ export class Thread {
   }
   /** The picture of a board at the size it is seen. What is not painted yet is asked for, and the best there is stands in. */
   pic(n, px) {
-    const want = px > 250 ? 512 : px > 72 ? 224 : px > 20 ? 72 : 20, P = n.pics ||= {}; if (!P[want]) this.asks.push(n, want); else P[want].used = this.tick; const p = P[want] || P[72] || P[224] || P[20] || P[512]; return p;
+    const want = px > 250 ? 512 : px > 72 ? 224 : px > 20 ? 72 : 20, P = n.pics ||= {}, p = P[want] || P[72] || P[224] || P[20] || P[512]; if (P[want]) p.used = this.tick; else if (!p || !this.hurry) this.asks.push(n, want); return p;      // in motion a rougher picture will do
   }
   /** Paint what was asked for, the nearest to the middle first, for no longer than this. */
   paint(ms) {
@@ -342,12 +345,13 @@ export class Thread {
     if (P && moving && K < P.K * 2 && K > P.K / 2.8) return P;
     let L = this.all.k * this.dpr * 1.02, top = 0; while (L * wide < 2300 && L < .56) { top = L; if (L >= K * .999) break; L *= 1.6; } if (!top || top < K * (moving ? .5 : .999)) return null; if (P && P.K === top) return P; if (passing) return null;
     const w = Math.ceil((x1 - x0 + 2 * m) * top), h = Math.ceil((y1 - y0 + 2 * m) * top), Q = this.print = { K: top, x: x0 - m, y: y0 - m, under: P?.under || canvas(1), over: P?.over || canvas(1), todo: [] };
-    const all = this.tree.all.filter(n => n.touched || n.here), on = c => { c.width = w; c.height = h; const g = c.getContext('2d'); g.setTransform(top, 0, 0, top, -Q.x * top, -Q.y * top); return g; }, asks = this.asks; this.asks = [];
+    const all = this.tree.all.filter(n => n.touched || n.here), on = c => { c.width = w; c.height = h; const g = c.getContext('2d'); g.setTransform(top, 0, 0, top, -Q.x * top, -Q.y * top); return g; }, asks = this.asks; this.asks = []; this.hurry = false;
     this.strings(on(Q.under), top, () => true, this.edges, all); const g = Q.g = on(Q.over); for (const n of all) this.board(g, n, top); for (let i = 0; i < this.asks.length; i += 2) Q.todo.push(this.asks[i]); this.asks = asks; const { x, y } = this.view; Q.todo.sort((a, b) => (b.x - x) ** 2 + (b.y - y) ** 2 - (a.x - x) ** 2 - (a.y - y) ** 2); return Q;
   }
   /** Beyond the last floor the thread runs on and is lost in the dark. */
   loose(g, K) {
-    const P = this.tail, n = P.length / 2; g.lineCap = 'round'; for (const [c, w] of [[0, 5.6], [2, 3.2]]) for (let i = 0; i < n - 1; i += 2) { g.globalAlpha = (1 - i / n) ** 1.6; g.strokeStyle = RED[c]; g.lineWidth = Math.max(w, 1 / K) * (1 - .4 * i / n); g.beginPath(); g.moveTo(P[i * 2], P[i * 2 + 1]); for (let j = i + 1; j <= Math.min(i + 2, n - 1); j++) g.lineTo(P[j * 2], P[j * 2 + 1]); g.stroke(); } g.globalAlpha = 1;
+    const P = this.tail, z = P.length, p = this.tailed ||= (() => { const p = new Path2D(); p.moveTo(P[0], P[1]); for (let i = 2; i < z - 2; i += 2) p.quadraticCurveTo(P[i], P[i + 1], (P[i] + P[i + 2]) / 2, (P[i + 1] + P[i + 3]) / 2); return p; })(); g.lineCap = 'butt';
+    for (const [c, w] of [['44 12 6', 5.6], ['207 74 48', 3.2]]) { const l = g.createLinearGradient(P[0], P[1], P[z - 2], P[z - 1]); for (let i = 0; i <= 8; i++) l.addColorStop(i / 8, `rgb(${c} / ${((1 - i / 8) ** 1.7).toFixed(3)})`); g.strokeStyle = l; g.lineWidth = Math.max(w, 1 / K); g.stroke(p); }
   }
   /** The cords from here to there, in order. */
   route(to) {
@@ -377,7 +381,7 @@ export class Thread {
       if (this.zoom) { const z = this.zoom, k = v.k * Math.exp((Math.log(z.k) - Math.log(v.k)) * (1 - Math.exp(-dt / 70))); this.about(k, z.x, z.y); if (Math.abs(Math.log(z.k / v.k)) < .002) { this.about(z.k, z.x, z.y); this.zoom = null; } moving = true; }
       if (!this.fingers.size) { const [a, b] = this.v; if (Math.hypot(a, b) > .012) { v.x -= a * dt / v.k; v.y -= b * dt / v.k; const s = Math.exp(-dt / 330); this.v = [a * s, b * s]; moving = true; } else this.v = [0, 0]; const h = this.hold(v), s = 1 - Math.exp(-dt / 110); if (Math.hypot(h.x - v.x, h.y - v.y) * v.k > .3) { v.x += (h.x - v.x) * s; v.y += (h.y - v.y) * s; moving = true; } }
     }
-    const coals = this.draw(t, moving); this.signs(); if (!moving) this.lie(); if (!this.rest && !this.rested) { this.rested = this.tree; const x = this.me.x, y = this.me.y; this.rest = this.tree.all.filter(n => n.touched || n.here).sort((a, b) => (b.x - x) ** 2 + (b.y - y) ** 2 - (a.x - x) ** 2 - (a.y - y) ** 2); }
+    this.hurry = moving; const coals = this.draw(t, moving); this.hurry = false; this.signs(); if (!moving) this.lie(); if (!this.rest && !this.rested) { this.rested = this.tree; const x = this.me.x, y = this.me.y; this.rest = this.tree.all.filter(n => n.touched || n.here).sort((a, b) => (b.x - x) ** 2 + (b.y - y) ** 2 - (a.x - x) ** 2 - (a.y - y) ** 2); }
     if (moving && (dt > 21 || !this.shown) && !this.waited) this.waited = this.more = this.shown = true; else { this.waited = false; if (this.paint(moving ? 2.5 : 9)) this.more = true; }      // a late frame does not paint as well, nor does the first
     if (moving || this.more) requestAnimationFrame(q => this.frame(q)); else if (coals && !this.calm) setTimeout(() => requestAnimationFrame(q => this.frame(q)), 34); else this.running = false;
   }
