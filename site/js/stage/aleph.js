@@ -188,7 +188,7 @@ export class Aleph {
     const s = this.stage, [A, I, E] = this.plan(brief), T = A + I + E, at = x => (x < A ? IN * (x / A) ** 1.7 : x < A + I ? IN + (OUT - IN) * (x - A) / I : OUT + (1 - OUT) * (1 - (1 - (x - A - I) / E) ** 2.2)), inv = t => (t <= 0 ? 0 : t >= 1 ? T : t < IN ? A * (t / IN) ** (1 / 1.7) : t < OUT ? A + I * (t - IN) / (OUT - IN) : T - E * (1 - (t - OUT) / (1 - OUT)) ** (1 / 2.2));
     const x0 = inv(a), x1 = inv(b), dur = Math.max(60, Math.abs(x1 - x0) * 1000), legs = [{ place: s.cam.place, slot, a, b }], L = s.legLength(s.cam.place, slot) * Math.abs(b - a); legs[0].at = 0; legs[0].len = L;
     const ease = p => clamp((at(lerp(x0, x1, p)) - a) / (b - a || 1)); if (!s.reduced) { s.hooks.travel?.(b > a ? 1 : -1, (b > a ? A : dur / 1000) * 1000, b > a ? 3 : 4); }
-    return new Promise(done => { s.flight = { legs, L, dur, t0: s.now, done, ease, aleph: true }; s.touch(dur + 50); });
+    return new Promise(done => { s.flight = { legs, L, dur, t0: s.now, done, ease, leg: legs[0], aleph: true }; s.touch(dur + 50); });
   }
   dive(slot) {
     const s = this.stage, c = s.cam; if (!this.loopAt(c.place.core, slot) || (c.slot && c.slot !== slot)) return null; const a = c.slot ? c.t : 0;

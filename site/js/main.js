@@ -200,15 +200,56 @@ $('begin').onclick = begin;
 /* ---------- hands ---------- */
 addEventListener('pointerdown', () => document.body.classList.remove('keys'), true); addEventListener('keydown', () => document.body.classList.add('keys'), true);      // the ring of light is for people who find their way by keyboard
 const at = e => [e.clientX * engine.dpr, e.clientY * engine.dpr];
-const fingers = new Map(); let grab = null, pinch = 0;
+const fingers = new Map(), flying = () => !engine.settled || engine.lock; let grab = null, early = null, pair = null, pinch = 0, pinching = false, mouse = null, last1 = { t: -1e9 }, went = null;
+const span = () => { const [a, b] = [...fingers.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }, near = (a, b, px) => Math.hypot(a[0] - b[0], a[1] - b[1]) < px * engine.dpr, spot = p => engine.toBoard(...p);
+const within = ([x, y], d = 0) => x >= -d && y >= -d && x <= 1000 + d && y <= 1000 + d;
+/** The cell under a point, or the one it just misses. The lit cell keeps its light until the pointer is clearly on another, so the edge between two does not flicker. */
+function cellAt(p, reach) {
+  const h = engine.hover, d = 3 * engine.dpr; let slot = engine.slotAt(...p);
+  if (h && slot !== h && [[d, 0], [-d, 0], [0, d], [0, -d]].some(([x, y]) => engine.slotAt(p[0] + x, p[1] + y) === h)) slot = h;
+  return { slot, cell: slot || engine.slotBy(...p, reach, h) };
+}
+/** What a hand has hold of. A little beside the board is still the board: only a tap well clear of it means out. */
+function take(e, p) {
+  const touch = e.pointerType !== 'mouse', reach = (touch ? 16 : 6) * engine.dpr, [bx, by] = spot(p);
+  return { id: e.pointerId, touch, x: p[0], y: p[1], bx, by, ...cellAt(p, reach), inside: within([bx, by], reach / engine.frame.size * 1000), moved: false, t: engine.now };
+}
+const mid = (slot, m = engine.cellM(engine.cam.place.core, slot)) => ({ x: m[0] * 500 + m[2] * 500 + m[4], y: m[1] * 500 + m[3] * 500 + m[5], slot });
+/** Play this, or, while the other side is still thinking, as soon as it has moved. */
+function act(a, again) { const core = engine.cam.place.core; if (core.over || !engine.busy(core)) return engine.play(a); if (!again) engine.later(core, () => act(a)); return true; }
+function tap(g) {
+  const core = engine.cam.place.core, id = g.slot || g.cell; if (engine.choosing) { if (id) { went = { x: g.x, y: g.y, t: engine.now }; fall(id); } return true; }
+  if (!core.over && engine.busy(core)) { if (!(near([g.x, g.y], [last1.x, last1.y], 24) && engine.now - last1.t < 350)) engine.later(core, () => tap(g)); return true; }      // a double click is one move, not two
+  const done = engine.play({ type: 'tap', x: g.bx, y: g.by, slot: g.slot }) || (!g.slot && !!g.cell && engine.play({ type: 'tap', ...mid(g.cell) })); if (done) last1 = { x: g.x, y: g.y, t: engine.now }; return done;
+}
+const fall = id => { if (world.has(engine.cam.place.core, id)) engine.setChoosing(false); engine.dive(id); };
+const flick = (g, dx, dy) => act({ type: 'swipe', dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up', x: g.bx, y: g.by, slot: g.slot });
+
+/** A press while the camera is still moving: it hurries, and what was pressed is done on arrival. */
+function ahead(e, p) {
+  if (!mem.begun || engine.cam.pinch) return; const again = went && !went.there && near(p, [went.x, went.y], 24);      // the same spot again is the same wish again, not a move on whatever has come under it
+  if (again && went.out && engine.now - went.t > 300) { went.t = engine.now; engine.out(); return; } engine.hurry(); if (engine.lock) return;
+  early = { id: e.pointerId, touch: e.pointerType !== 'mouse', p, t: engine.now, core: engine.bound.core, aim: again ? null : engine.meant(...p) };
+}
+const aimed = (a, e = early) => (a.slot ? { ...e, ...(m => ({ bx: m.x, by: m.y }))(mid(a.slot)), x: e.p[0], y: e.p[1], slot: a.slot } : take({ pointerId: e.id, pointerType: e.touch ? 'touch' : 'mouse' }, engine.toScreen(...a.at)));
+function sooner(a, p) {      // that press has ended, and we are not there yet
+  const dx = p[0] - a.p[0], dy = p[1] - a.p[1], far = Math.hypot(dx, dy) / engine.dpr, dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+  if (far > 26 && a.core.game.keys?.includes(dir)) engine.later(a.core, () => act({ type: 'key', key: dir })); else if (a.aim && far < 26) engine.later(a.core, () => tap(aimed(a.aim, a)));
+}
+/** We are there: a finger that is still down has hold of this board now, and the mouse is over something new. */
+function greet() {
+  if (flying()) return; if (went) went.there = true;
+  if (early && fingers.has(early.id)) { const p = fingers.get(early.id), a = near(p, early.p, 16) && early.aim ? aimed(early.aim) : null; grab = { ...take({ pointerId: early.id, pointerType: early.touch ? 'touch' : 'mouse' }, p), ...(a && { slot: a.slot, cell: a.cell || a.slot, bx: a.bx, by: a.by, inside: true }), mute: !early.aim }; }
+  early = null; if (mouse && !grab) hoverAt(mouse);
+}
+
 canvas.addEventListener('pointerdown', e => {
-  sound.unlock(); if (document.body.classList.contains('dark')) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e));
+  sound.unlock(); if (document.body.classList.contains('dark')) return; canvas.setPointerCapture(e.pointerId); const p = at(e); if (e.isPrimary) { fingers.clear(); pair = null; pinch = 0; } fingers.set(e.pointerId, p);      // the first finger on the glass: no other can still be down, whatever we were not told
   if (e.pointerType !== 'mouse') engine.cursor = null;
-  if (fingers.size === 2) { drop(); const [a, b] = [...fingers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
-  if (e.button === 2 || !engine.settled || engine.lock) return;
-  const [x, y] = at(e), slot = engine.slotAt(x, y), [bx, by] = engine.toBoard(x, y);
-  grab = { id: e.pointerId, x, y, bx, by, slot, inside: bx >= 0 && by >= 0 && bx <= 1000 && by <= 1000, moved: false, last: [x, y] };
-  if (slot && grab.inside && mem.begun) grab.hold = setTimeout(hold, 340);
+  if (fingers.size === 2) { const g = drop(); early = null; pair = g && !g.moved && !g.held && !flying() && engine.now - g.t < 300 ? [g, take(e, p)] : null; pinch = span()[0]; pinching = false; return; }
+  if (e.button === 2) return; if (flying()) return ahead(e, p); if (went && engine.now - went.t < 350 && near(p, [went.x, went.y], 24)) return;      // the second half of a double tap that has already brought us here
+  grab = take(e, p); if (grab.touch && grab.inside) { engine.hover = grab.cell; engine.touch(60); }      // the stone answers the finger at once
+  if (grab.slot && grab.inside && mem.begun) grab.hold = setTimeout(hold, 340);
 });
 function hold() {       // keep holding a cell and it swallows you
   if (!grab || grab.moved || !engine.settled || !world.has(engine.cam.place.core, grab.slot)) return;
@@ -221,102 +262,103 @@ function hold() {       // keep holding a cell and it swallows you
     if (c.goal < 1) requestAnimationFrame(pull);
   })();
 }
-function drop() { if (!grab) return; clearTimeout(grab.hold); const g = grab; grab = null; if (g.held) { engine.cam.pinch = false; engine.release(); } return g; }
+function drop() { if (!grab) return; clearTimeout(grab.hold); const g = grab; grab = null; if (g.touch) { engine.hover = null; engine.touch(60); } if (g.held) { engine.cam.pinch = false; engine.release(); } return g; }
 canvas.addEventListener('pointermove', e => {
-  const p = at(e); engine.lean?.(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
+  const p = at(e); engine.lean?.(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (e.pointerType === 'mouse') mouse = p;
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, p);
   if (fingers.size === 2) {
-    const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (pinch) engine.scrub(Math.log(d / pinch) * 1.5, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    const [d, x, y] = span(); if (!pinching) { if (Math.abs(d - pinch) < 10 * engine.dpr) return; pinching = true; pair = null; pinch = d; engine.grasp(0); return; }      // two fingers that only tremble are two taps
+    if (pinch) engine.scrub(Math.log(d / pinch) * 1.5, x, y);
     pinch = d; return;
   }
-  if (!grab) { if (e.pointerType === 'mouse') hoverAt(p); return; }
+  if (!grab) { if (e.pointerType === 'mouse' && !early) hoverAt(p); return; }
   if (grab.held) return;
   const dx = p[0] - grab.x, dy = p[1] - grab.y, far = Math.hypot(dx, dy) / engine.dpr;
-  const game = engine.cam.place.core.game, [bx, by] = engine.toBoard(...p);
-  if (!grab.moved && far > 9) {
-    grab.moved = true; clearTimeout(grab.hold);
-    if (game.drag && grab.inside) engine.play({ type: 'drag', phase: 'start', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
+  const game = engine.cam.place.core.game, [bx, by] = spot(p), drag = game.drag && grab.inside;
+  if (!grab.moved && far > (grab.touch ? 16 : 9)) {      // a fingertip rolls further than a mouse slips
+    grab.moved = true; clearTimeout(grab.hold); if (grab.touch) { engine.hover = null; engine.touch(60); }
+    if (drag) engine.play({ type: 'drag', phase: 'start', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
   }
-  if (grab.moved && game.drag && grab.inside) engine.play({ type: 'drag', phase: 'move', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
-  else if (grab.moved && !grab.swiped && far > 26) {
-    grab.swiped = true;
-    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-    engine.play({ type: 'swipe', dir, x: grab.bx, y: grab.by, slot: grab.slot });
-  }
+  if (grab.moved && drag) engine.play({ type: 'drag', phase: 'move', x: bx, y: by, x0: grab.bx, y0: grab.by, slot: grab.slot });
+  else if (grab.moved && !grab.swiped && far > 26) { grab.swiped = true; flick(grab, dx, dy); }
 });
 const lift = e => {
-  fingers.delete(e.pointerId);
+  const p = at(e), off = e.type === 'pointercancel'; fingers.delete(e.pointerId);
+  const two = pair?.find(g => g.id === e.pointerId); if (two && !off && !flying()) tap(two); if (!fingers.size) pair = null;
   if (fingers.size < 2 && pinch) { pinch = 0; engine.release(); }
+  if (early?.id === e.pointerId) { const a = early; early = null; if (!off) sooner(a, p); return; }
   if (!grab || grab.id !== e.pointerId) return;
-  const g = drop(), [x, y] = at(e), [bx, by] = engine.toBoard(x, y);
-  if (g.held || e.type === 'pointercancel') return;
-  if (g.moved) { if (engine.cam.place.core.game.drag && g.inside) engine.play({ type: 'drag', phase: 'end', x: bx, y: by, x0: g.bx, y0: g.by, slot: g.slot }); return; }
-  if (!g.inside) { if (mem.begun && engine.settled && !engine.lock) engine.climb(); return; }
-  if (engine.choosing) { if (g.slot) engine.dive(g.slot); return; }
-  engine.play({ type: 'tap', x: g.bx, y: g.by, slot: g.slot });
-  if (e.pointerType === 'mouse') hoverAt([x, y]);
+  const g = drop(), dx = p[0] - g.x, dy = p[1] - g.y, far = Math.hypot(dx, dy) / engine.dpr;
+  if (g.held || g.swiped || off || g.mute && !g.moved) return;
+  if (g.moved && g.inside && engine.cam.place.core.game.drag) { const [bx, by] = spot(p); engine.play({ type: 'drag', phase: 'end', x: bx, y: by, x0: g.bx, y0: g.by, slot: g.slot }); return; }
+  if (!g.inside) { if (mem.begun && !flying() && far < 26) { went = { x: g.x, y: g.y, out: true, t: engine.now }; engine.climb(); } return; }
+  if (!(far > 8 && far / (engine.now - g.t + 1) > .25 && flick(g, dx, dy))) tap(g) || (far > 8 && flick(g, dx, dy));      // short and quick is a flick, short and slow is a tap that slipped; whichever the game can use
+  if (!g.touch) hoverAt(p);
 };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
-canvas.addEventListener('pointerleave', () => { engine.hover = null; peek(null); engine.touch(50); });
+canvas.addEventListener('pointerleave', () => { mouse = null; engine.hover = null; peek(null); engine.touch(50); });
 canvas.addEventListener('contextmenu', e => {
-  e.preventDefault(); if (!mem.begun || engine.lock || !engine.settled) return;
-  const [bx, by] = engine.toBoard(...at(e)), id = bx >= 0 && by >= 0 && bx <= 1000 && by <= 1000 ? engine.slotNear(...at(e)) : null; id ? engine.dive(id) : engine.climb();
+  e.preventDefault(); if (!mem.begun || engine.lock || grab?.held || engine.cam.pinch) return; const p = at(e), dive = (q, id = within(spot(q)) && engine.slotNear(...q)) => (id ? engine.dive(id) : engine.climb());
+  if (engine.settled) return dive(p); const a = engine.meant(...p); engine.hurry(); if (a) engine.later(engine.bound.core, () => (a.slot ? engine.dive(a.slot) : dive(engine.toScreen(...a.at))));
 });
 function hoverAt(p) {
-  if (!engine.settled) return;
-  const [bx, by] = engine.toBoard(...p), inside = bx >= 0 && by >= 0 && bx <= 1000 && by <= 1000, id = inside ? engine.slotAt(...p) : null;
+  if (flying()) return; const inside = within(spot(p), 6 * engine.dpr / engine.frame.size * 1000), id = inside ? cellAt(p, 6 * engine.dpr).cell : null;
   canvas.classList.toggle('out', !inside && mem.begun); canvas.classList.toggle('point', !!id && !engine.choosing);
   if (id !== engine.hover) { engine.hover = id; engine.cursor = null; engine.touch(60); peek(id); }
 }
-let quietUntil = 0;
+let quietUntil = 0, wheelAt = -1e9, turning = 0;
 canvas.addEventListener('wheel', e => {
-  e.preventDefault(); sound.unlock();
+  e.preventDefault(); sound.unlock(); const now = performance.now(); if (now - wheelAt > 160) turning = now; wheelAt = now;
   if (!mem.begun || engine.lock) return;
-  if (engine.settled && performance.now() < quietUntil) return;   // a pause at each board
+  if (engine.settled && now < quietUntil) return;   // a pause at each board
   const z = -e.deltaY * (e.deltaMode === 1 ? 24 : 1) * (e.ctrlKey ? .012 : .0032);
+  if (engine.flight && !(turning > engine.flight.t0 && engine.grasp(Math.sign(z)))) return;      // a turn of the wheel begun since then takes the camera back; the last of an older one does not
   engine.scrub(z, ...at(e));
   wheeled = true;
 }, { passive: false });
 let wheeled = false;
-const arrive0 = engine.hooks.arrive;
-engine.hooks.arrive = p => { if (wheeled) { quietUntil = performance.now() + 260; wheeled = false; } arrive0(p); };
+const arrive0 = engine.hooks.arrive, settled0 = engine.hooks.settled;
+engine.hooks.arrive = p => { if (wheeled) { quietUntil = performance.now() + 260; wheeled = false; } arrive0(p); greet(); };
+engine.hooks.settled = (p, k) => { settled0(p, k); greet(); };
 
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'space', Enter: 'enter' };
 addEventListener('keydown', e => {
   if ($('book').open || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$('title').hidden) return;
+  key(e, KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : e.key));
+});
+function key(e, k) {
   const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
-  const k = KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : e.key);
   if (onButton && (k === 'enter' || k === 'space')) {
-    if (engine.choosing && engine.cursor && document.activeElement === $('fall')) { e.preventDefault(); engine.dive(engine.cursor); }      // a cell has been chosen with the arrows: this goes in, it does not call it off
+    if (engine.choosing && engine.cursor && document.activeElement === $('fall')) { e.preventDefault(); fall(engine.cursor); }      // a cell has been chosen with the arrows: this goes in, it does not call it off
     return;
   }
   sound.unlock();
   const core = engine.cam.place.core, dir = ['left', 'right', 'up', 'down'].includes(k);
   if (dir || k === 'space') e.preventDefault();
-  if (!engine.choosing && !core.over && core.game.keys && core.game.keys.includes(k)) { engine.play({ type: 'key', key: k }); return; }
+  if (flying() && !['m', 'Escape', 'Shift', 'Tab'].includes(k)) { if (mem.begun && !e.repeat) { const to = engine.bound.core; engine.hurry(); if (!engine.lock) engine.later(to, () => key(e, k)); } return; }
+  if (!engine.choosing && !core.over && core.game.keys && core.game.keys.includes(k)) { act({ type: 'key', key: k }, e.repeat); return; }
   if (!engine.choosing && core.over && core.over !== 'won' && (k === 'enter' || k === 'space' || core.game.undo?.({ type: 'key', key: k }))) { engine.play({ type: 'key', key: k }); return; }
   if (e.repeat && !dir) return;
   if (dir && engine.settled) { engine.cursor = engine.slotToward(engine.cursor, k); engine.touch(60); peek(engine.cursor); return; }
   if (!mem.begun && k !== 'enter' && k !== 'space') return;
   if ((k === 'enter' || k === 'space') && engine.cursor) {
-    if (engine.choosing || e.shiftKey) engine.dive(engine.cursor);
-    else {
-      const m = engine.cellM(core, engine.cursor), keep = engine.cursor;
-      engine.play({ type: 'tap', slot: keep, x: m[0] * 500 + m[2] * 500 + m[4], y: m[1] * 500 + m[3] * 500 + m[5] });
-    }
+    if (engine.choosing || e.shiftKey) fall(engine.cursor);
+    else act({ type: 'tap', ...mid(engine.cursor) });
     return;
   }
   if (k === 'Escape') engine.choosing ? engine.setChoosing(false) : $('climb').click();
   else if (k === 'e') $('fall').click(); else if (k === 'h') $('hint').click();
   else if (k === 'r') $('deal').click(); else if (k === 'm') $('sound').click();
-});
+}
 
-$('climb').onclick = () => { sound.unlock(); if (!engine.lock && !engine.flight) engine.climb(); };
-$('fall').onclick = () => { sound.unlock(); if (engine.settled && !engine.lock) { engine.setChoosing(!engine.choosing); if (engine.choosing && document.activeElement !== $('fall')) engine.cursor ||= engine.slotToward(null, 'up'); } };
-$('hint').onclick = () => { if (!engine.lock && engine.settled && !engine.cam.place.core.over && !engine.askHint()) say('No hint for this position. Try winning inside a cell.'); };
-$('deal').onclick = () => engine.redeal();
+/** A button pressed while the camera moves is pressed again when it is there. */
+const ready = f => () => { sound.unlock(); if (!flying()) return f(); const to = engine.bound.core; if (mem.begun) engine.hurry(); if (!engine.lock) engine.later(to, f); };
+$('climb').onclick = () => { sound.unlock(); engine.lock ? mem.begun && engine.hurry() : engine.out(); };
+$('fall').onclick = ready(() => { engine.setChoosing(!engine.choosing); if (engine.choosing && document.activeElement !== $('fall')) engine.cursor ||= engine.slotToward(null, 'up'); });
+const hint = ready(() => { const core = engine.cam.place.core; if (core.over) return; if (engine.busy(core)) engine.later(core, hint); else if (!engine.askHint()) say('No hint for this position. Try winning inside a cell.'); });
+$('hint').onclick = hint;
+$('deal').onclick = ready(() => engine.redeal());
 $('sound').onclick = () => { sound.on = mem.sound = !sound.on; $('sound').setAttribute('aria-pressed', sound.on); if (!sound.on) sound.hush?.(); saveSoon(); };
 $('sound').setAttribute('aria-pressed', sound.on);
 

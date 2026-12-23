@@ -311,6 +311,10 @@ export class Stage extends Engine {
     if (!this.focal) return [-1, -1]; const core = this.cam.place.core, at = core.game.toBoard3 && core.game.toBoard3(this, core, x, y); if (at) return at; const c = this.carving(core), W = this.rail3(this.cam.place, this.cam.slot, this.cam.t), first = c.cells.values().next().value, k = first ? scaleOf(this.layout(core, core.v.tint).values().next().value.m) : 0;
     const p = this.onPlane(this.ray(x, y), W.multiply(new THREE.Matrix4().makeTranslation(0, 0, first ? first.top / 1000 * k : 0))); return p ? [(p[0] + .5) * 1000, (.5 - p[1]) * 1000] : [-1, -1];
   }
+  toScreen(x, y) {
+    const core = this.cam.place.core, c = this.carving(core), first = c.cells.values().next().value, k = first ? scaleOf(this.layout(core, core.v.tint).values().next().value.m) : 0, p = v1.set(x / 1000 - .5, .5 - y / 1000, first ? first.top / 1000 * k : 0).applyMatrix4(this.rail3(this.cam.place, null, 0)).project(this.eye);
+    return [(p.x + 1) / 2 * this.W, (1 - p.y) / 2 * this.H];
+  }
   slotAt(x, y) {
     if (!this.focal) return null; const core = this.cam.place.core; if (core.game.pick3) return core.game.pick3(this, core, x, y); const W = this.rail3(this.cam.place, this.cam.slot, this.cam.t), ray = this.ray(x, y), c = this.carving(core), list = [...this.layout(core, core.v.tint).values()]; let best = null, d = 1e9;
     for (const e of list) {

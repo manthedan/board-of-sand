@@ -9,6 +9,8 @@ const slotMatrix = k => k.m || [k.s / B, 0, 0, k.s / B, k.x, k.y];
 const LOST = { id: '?', x: 400, y: 400, s: 200, tint: M.slate, label: 'a cell that is gone' };
 const childAlpha = r => .58 * ss(.03, .1, r) + .42 * ss(.2, .55, r);
 const faceAlpha = r => 1 - ss(.36, .74, r);
+/** From x to 1, setting out at slope m (less than nought: it runs on a little before it turns) and coming to rest. */
+const glide = (x, m) => p => x * (2 * p ** 3 - 3 * p * p + 1) + m * (p ** 3 - 2 * p * p + p) + 3 * p * p - 2 * p ** 3;
 
 export class Engine {
   constructor(canvas, world, hooks = {}) {
@@ -20,7 +22,7 @@ export class Engine {
     this.tick = 0; this.visible = [];
     this.hover = null; this.cursor = null; this.choosing = false; this.hint = null; this.grains = null;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.waits = [];
+    this.waits = []; this.soon = [];
     const loop = t => { this.step(t); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
@@ -42,7 +44,7 @@ export class Engine {
   get settled() { return !this.cam.slot && !this.flight; }
 
   goTo(addr) {
-    this.trip = (this.trip || 0) + 1; this.lock = false; this.flight?.done();      // whatever was under way ends here, and must not go on in the new place
+    this.trip = (this.trip || 0) + 1; this.lock = this.brisk = false; this.soon = []; this.flight?.done();      // whatever was under way ends here, and must not go on in the new place
     this.cam = { place: { core: this.world.core(addr), up: null }, slot: null, t: 0, goal: 0 };
     this.flight = null; this.arrive();
   }
@@ -120,9 +122,46 @@ export class Engine {
     for (const l of legs) { l.at = L; l.len = Math.abs(l.b - l.a) * this.legLength(l.place, l.slot); L += l.len; }
     dur ??= clamp((380 + 210 * L) * Math.max(...legs.map(l => l.place.core.game.unhurried?.(l.place.core.s) || 1)), 480, 5200);
     if (this.reduced) dur = 1;
-    this.hooks.travel?.(legs[0].b > legs[0].a ? 1 : -1, dur, L);
-    return new Promise(done => { this.flight = { legs, L, dur, t0: this.now, done }; this.touch(dur + 50); });
+    const o = this.flight, a = legs[0], was = o && !o.aleph && o.leg.place === a.place && o.leg.slot === a.slot && L ? this.speed(o) * o.L * (o.leg.b > o.leg.a === a.b > a.a ? 1 : -1) : 0;      // on the same rail already: the speed it has is kept, not dropped
+    this.hooks.travel?.(a.b > a.a ? 1 : -1, dur, L); o?.done();
+    return new Promise(done => { this.flight = { legs, L, dur, t0: this.now, done, leg: a, ease: was ? glide(0, clamp(was * dur / L, -3, 3)) : easeInOut }; this.touch(dur + 50); });
   }
+  /** How fast it goes: parts of the whole way, per millisecond. */
+  speed(f) { const p = clamp((this.now - f.t0) / f.dur, .01, .99); return (f.ease(p + .01) - f.ease(p - .01)) / .02 / f.dur; }
+
+  /* ---------- a hand that is ahead of the camera ---------- */
+  /** Someone cannot wait: what is left of the way takes less than half its time. Not at once, for a second tap often comes of its own accord. */
+  hurry() {
+    if (this.lock) { if (this.brisk || this.now - this.lockedAt < 900) return; this.brisk = true; for (const w of this.waits) w.at = this.now + (w.at - this.now) * .4; }
+    const f = this.flight; if (f && !f.aleph) f.hurry ??= Math.max(this.now, f.t0 + 250);
+  }
+  /** Out by one from wherever the camera is: on its way in it turns round, on its way out it goes one further. */
+  out() {
+    const f = this.flight, c = this.cam; if (this.lock || f?.aleph) return; if (!f) return this.climb();
+    const l = f.leg, legs = [{ place: l.place, slot: l.slot, a: c.slot === l.slot && c.place === l.place ? c.t : l.a, b: 0 }];
+    if (l.b > l.a) return this.fly(legs, clamp((380 + 210 * legs[0].a * this.legLength(l.place, l.slot)) * .6, 220, 500));
+    let p = l.place; for (const k of f.legs.slice(f.legs.indexOf(l) + 1)) { if (k.b > k.a) break; legs.push(k); p = k.place; }
+    const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); return this.fly(legs);
+  }
+  /** A hand takes hold of the camera in flight; dir: which way it pulls (the way it goes already needs no hand), 0 for simply holding it. */
+  grasp(dir) {
+    const f = this.flight; if (!f || f.aleph || this.lock || !this.cam.slot) return false; const way = f.leg.b > f.leg.a ? 1 : -1; if (way === dir) return false;
+    this.flight = null; f.done(); Object.assign(this.cam, { goal: this.cam.t, dir: dir || way, last: this.now, held: true }); this.touch(500); return true;
+  }
+  /** Where the camera will come to rest: the board, whether that is inwards, and whether nothing else lies between. */
+  get bound() {
+    const c = this.cam, f = this.flight, l = f ? f.legs[f.legs.length - 1] : c.slot && { place: c.place, slot: c.slot, b: c.dir > 0 ? (c.goal > .16 ? 1 : 0) : c.goal < .84 ? 0 : 1 };
+    return l ? { core: l.b ? this.world.child(l.place.core, l.slot) : l.place.core, inward: !!l.b, next: !f || f.leg === l } : { core: c.place.core };
+  }
+  /** What someone means who presses (x, y) while the camera moves: a cell of the board it is going to, or (at) a point of that board. Not the cell you are coming out of: that one still fills the view. */
+  meant(x, y) {
+    const c = this.cam, b = this.bound; if (!b.next || !c.slot) return null;
+    if (!b.inward) { const slot = this.slotAt(x, y); return slot && slot !== c.slot ? { slot } : null; }
+    const S = this.cellM(c.place.core, c.slot), F = this.frameM(), p = apply(inv(S), ...this.toBoard(x, y)); if (scaleOf(mul(this.railM(c.place, c.slot, c.t), S)) < scaleOf(F) * .6 || p.some(k => k < 0 || k > B)) return null;
+    return { at: p };
+  }
+  /** Do this on that board as soon as it can be done: when the camera is there, and the other side has made its move. Two such things are kept, and not for long. */
+  later(core, f) { this.soon.push({ core, f, t: this.now }); if (this.soon.length > 2) this.soon.shift(); }
   tidy() { const here = []; for (let p = this.cam.place; p; p = p.up) here.push(p.core); if (this.cam.child) here.push(this.cam.child.core); this.world.prune(here); }
   leave() {     // finish or undo a half-made move along the current rail
     const c = this.cam;
@@ -238,7 +277,7 @@ export class Engine {
     return a;
   }
 
-  wait(ms) { return new Promise(done => { this.waits.push({ at: this.now + (this.reduced ? Math.min(ms, 250) : ms), done }); this.touch(ms + 50); }); }
+  wait(ms) { if (this.brisk) ms *= .4; return new Promise(done => { this.waits.push({ at: this.now + (this.reduced ? Math.min(ms, 250) : ms), done }); this.touch(ms + 50); }); }
 
   // moments of a win, for whoever paints them
   crown(core, k) { core.v.wonAt = this.now; core.v.wonK = k; }
@@ -248,7 +287,7 @@ export class Engine {
   /** A win climbs out and becomes a move on the board around it, for as long as that keeps winning. after: a promise to wait for first. */
   async cascade(after) {
     const trip = this.trip, away = () => trip !== this.trip;      // gone elsewhere: the rest is still owed, and is made when you come back
-    this.lock = true; await after; if (away()) return;
+    this.lock = true; this.brisk = false; this.lockedAt = this.now; this.soon = []; await after; if (away()) return;
     let p = this.cam.place, k = 0;
     try {
       for (;;) {
@@ -256,7 +295,7 @@ export class Engine {
         this.hooks.sound?.('win', p.core.level, { k });
         const u = this.up(p), slot = p.slot, run = k ? Math.max(260, 640 - 95 * k) : 860;
         await this.wait(run * .45); if (away()) return; this.carry(u.core, slot, k); await this.wait(run * .55); if (away()) return;     // the gold runs; the slab works loose; we leave while it still runs
-        await this.climb(1, Math.max(640, 1160 - 115 * k)); if (away()) return;
+        await this.climb(1, Math.max(640, 1160 - 115 * k) * (this.brisk ? .5 : 1)); if (away()) return;
         k++;
         if (u.core === p.core) { p = u; continue; }       // a board inside itself: keep going out
         p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
@@ -269,7 +308,7 @@ export class Engine {
         await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;
         p = u;
       }
-    } finally { if (!away()) { this.lock = false; this.hooks.settled?.(this.cam.place, k); } }
+    } finally { if (!away()) { this.lock = this.brisk = false; this.hooks.settled?.(this.cam.place, k); } }
   }
   /** The same without the show, for a win that was cut short in a place you have left since. */
   settle(core) {
@@ -309,6 +348,7 @@ export class Engine {
   }
 
   /* ---------- pointing ---------- */
+  toScreen(x, y) { return apply(this.frameM(), x, y); }      // of the board at rest
   toBoard(x, y) { return apply(inv(this.railM(this.cam.place, this.cam.slot, this.cam.t)), x, y); }
   slotAt(x, y) {
     const [bx, by] = this.toBoard(x, y), core = this.cam.place.core;
@@ -328,6 +368,15 @@ export class Engine {
       if (e.k.hide) continue;
       const [cx, cy] = apply(this.cur(e, core.v.D), 500, 500), q = (cx - bx) ** 2 + (cy - by) ** 2;
       if (q < d) { d = q; best = e.k.id; }
+    }
+    return best;
+  }
+  /** The cell nearest to a point beside all cells, if its edge is no more than reach (device px) away. keep: the one that is lit, which does not let go for a hair's breadth. */
+  slotBy(x, y, reach, keep) {
+    const [bx, by] = this.toBoard(x, y), core = this.cam.place.core, k = scaleOf(this.frameM()); let best = null, d = reach;
+    for (const e of this.layout(core, core.v.tint).values()) {
+      if (e.k.hide) continue; const m = this.cur(e, core.v.D), [u, v] = apply(inv(m), bx, by), q = Math.hypot(Math.max(0, -u, u - B), Math.max(0, -v, v - B)) * scaleOf(m) * k - (e.k.id === keep ? reach / 2 : 0);
+      if (q <= d) { d = q; best = e.k.id; }
     }
     return best;
   }
@@ -355,10 +404,14 @@ export class Engine {
     if (this.waits.length) { const due = this.waits.filter(w => t >= w.at); if (due.length) { this.waits = this.waits.filter(w => t < w.at); due.forEach(w => w.done()); } }
     const f = this.flight;
     if (f) {
-      const p = clamp((t - f.t0) / f.dur), x = (f.ease || easeInOut)(p) * f.L;
+      if (t >= f.hurry) {      // the same speed, a nearer end
+        const x = f.ease(clamp((t - f.t0) / f.dur)), rest = Math.max(120, (f.dur - t + f.t0) * .4); if (rest < f.dur - t + f.t0) { Object.assign(f, { ease: glide(x, Math.min(this.speed(f) * rest, 3 * (1 - x))), t0: t, dur: rest }); this.hooks.travel?.(f.leg.b > f.leg.a ? 1 : -1, rest, (1 - x) * f.L); }
+        f.hurry = Infinity;
+      }
+      const p = clamp((t - f.t0) / f.dur), x = f.ease(p) * f.L;
       let l = f.legs[0]; for (const k of f.legs) if (x >= k.at) l = k;
-      const q = l.len ? clamp((x - l.at) / l.len) : 1;
-      this.cam = { place: l.place, slot: l.slot, t: lerp(l.a, l.b, q), goal: 0, child: this.cam.child };
+      const q = l.len ? Math.min(1, (x - l.at) / l.len) : 1; f.leg = l;
+      this.cam = { place: l.place, slot: l.slot, t: clamp(lerp(l.a, l.b, q)), goal: 0, child: this.cam.child };
       if (p >= 1) {
         const e = f.legs[f.legs.length - 1], place = e.b === 1 ? this.target() : e.place;
         this.cam = { place, slot: null, t: 0, goal: 0 }; this.flight = null; this.arrive(); f.done();
@@ -381,6 +434,7 @@ export class Engine {
       if (c.over || !this.busy(c)) continue;
       c.game.step(c.s, this.ctx(c)); this.changed(c);
     }
+    if (this.soon.length && this.settled) { const all = this.soon; this.soon = []; for (const s of all) if (!this.lock && this.settled && s.core === this.cam.place.core && t - s.t < 1500) !s.core.over && this.busy(s.core) ? this.soon.push(s) : s.f(); }
     const core = this.cam.place && this.cam.place.core;
     if (core && core.game.tick && core.v.run && this.settled && !this.lock && !core.over && !document.hidden) {
       if (core.game.tick(core.s, dt, this.ctx(core))) this.changed(core);
