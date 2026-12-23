@@ -35,7 +35,7 @@ export class Stage extends Engine {
   constructor(...a) {
     super(...a); this.sand = new Sand(this); this.aleph = new Aleph(this); this.dust = new Dust(this); this.fx = [this.sand, this.aleph, this.dust];
     stand(this);
-    this.ready = sculpt(this.pool).then(() => { this.recarve(); }).catch(e => console.error(e));
+    this.ready = sculpt(this.pool).then(() => { this.recarve(); });
   }
   /** Something changed: lay the stones again. (Setting `dirty` alone only asks for the light to be drawn once more.) */
   touch(ms) { this.fresh = true; super.touch(ms); }

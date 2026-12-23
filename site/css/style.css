@@ -58,7 +58,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #fall[aria-pressed="true"] { background: var(--gold); }
 #sound[aria-pressed="false"] { color: var(--quiet); text-decoration: line-through; }
 
-#inside, #say { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 9px 16px 10px; border-radius: 4px; background: var(--bitumen); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .2s; }
+#inside, #say { position: fixed; left: var(--cx, 50%); bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(560px, calc(2 * var(--half, 50vw) - 32px)); padding: 9px 16px 10px; border-radius: 4px; background: var(--bitumen); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .2s; }
 #inside { color: var(--quiet); font-size: 15px; }
 #inside b { color: var(--shell); font-weight: 650; }
 #inside.on, #say.on { opacity: 1; }
@@ -67,7 +67,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .opening .controls, .opening #thread, .opening .here { opacity: 0; visibility: hidden; }
 /* the first thing anybody sees: a board and a sentence */
 .opening .mark, .opening .veil { opacity: 0; }
-.opening #say { bottom: auto; top: var(--under, 90vh); transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 24px); padding: .5em min(2.2em, 5vw) .6em; background: radial-gradient(closest-side, rgb(12 7 4 / .74), rgb(12 7 4 / .5) 55%, transparent); box-shadow: none; font-size: clamp(23px, 3.6vmin, 38px); line-height: 1.15; font-weight: 600; letter-spacing: -.012em; color: #fbeed6; text-shadow: 0 1px 2px rgb(10 5 2 / .9), 0 0 .9em rgb(10 5 2 / .8); transition: opacity .35s; }
+.opening #say { left: 50%; bottom: auto; top: var(--under, 90vh); transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 24px); padding: .5em min(2.2em, 5vw) .6em; background: radial-gradient(closest-side, rgb(12 7 4 / .74), rgb(12 7 4 / .5) 55%, transparent); box-shadow: none; font-size: clamp(23px, 3.6vmin, 38px); line-height: 1.15; font-weight: 600; letter-spacing: -.012em; color: #fbeed6; text-shadow: 0 1px 2px rgb(10 5 2 / .9), 0 0 .9em rgb(10 5 2 / .8); transition: opacity .35s; }
 
 /* while the stones are fetched: a board falling into a board, for ever */
 #curtain { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: var(--bitumen); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 1.1s, visibility 0s 1.1s; perspective: 900px; }
@@ -78,6 +78,10 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 @keyframes fall { 0% { transform: rotateX(28deg) scale(.018); opacity: 0; } 25% { transform: rotateX(28deg) scale(.0657); opacity: .5; } 50% { transform: rotateX(28deg) scale(.24); opacity: .75; } 75% { transform: rotateX(28deg) scale(.876); opacity: .5; } 100% { transform: rotateX(28deg) scale(3.2); opacity: 0; } }
 .dark #say { visibility: hidden; }
 
+#late { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; background: var(--bitumen); }
+#late[hidden], body:not(.dark) #late { display: none; }
+#late p { font-size: 20px; max-width: 24em; text-wrap: balance; }
+
 #title { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 0 max(24px, calc(50vw - 330px)); background: rgb(23 18 15 / .84); animation: rise 1.1s both; z-index: 3; }
 #title[hidden] { display: none; }
 #title h2 { font-size: clamp(58px, 12vw, 132px); line-height: .84; font-weight: 800; letter-spacing: -.03em; word-spacing: .05em; }
@@ -87,8 +91,8 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #title.sand p { text-shadow: 0 0 .8em rgb(8 5 3 / .8); }
 #title p { font-size: 20px; max-width: 30em; text-wrap: pretty; }
 #title .how { color: var(--quiet); font-size: 16px; }
-#begin { margin-top: 8px; padding: 13px 26px 14px; border-radius: 4px; background: var(--carnelian); color: #fff6e6; font-weight: 700; font-size: 18px; }
-#begin:hover { background: #e2563a; }
+#begin, #late button { margin-top: 8px; padding: 13px 26px 14px; border-radius: 4px; background: var(--carnelian); color: #fff6e6; font-weight: 700; font-size: 18px; }
+#begin:hover, #late button:hover { background: #e2563a; }
 .finger { display: none; }
 @media (pointer: coarse) { .finger { display: inline; } .mouse { display: none; } }
 @keyframes rise { from { opacity: 0; } }
@@ -99,7 +103,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .book-head h2 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
 #book-close { min-height: 40px; padding: 0 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; }
 #book-intro { max-width: 42em; margin-bottom: 24px; }
-#cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 30px 26px; }
+#cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 30px 26px; }
 #cards li { display: grid; grid-template-columns: 108px 1fr; gap: 4px 16px; align-content: start; }
 #cards canvas { width: 108px; height: 108px; border-radius: 3px; grid-row: 1 / 3; }
 #cards h3 { font-size: 21px; line-height: 1.1; font-weight: 700; }
@@ -110,31 +114,57 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #cards .go button { min-height: 36px; padding: 0 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; font-size: 14.5px; }
 #cards .go button:hover { background: var(--lapis); box-shadow: none; }
 
-@media (max-width: 860px), (max-aspect-ratio: 1/1) {
-  .veil { display: none; }
-  .where::before { content: ""; position: absolute; z-index: -1; inset: -60px -16px -44px; background: linear-gradient(rgb(23 18 15 / .92), rgb(23 18 15 / .84) calc(100% - 46px), rgb(23 18 15 / 0)); transition: opacity .8s; }
-  .opening .where::before { opacity: 0; }
-  .where { right: 16px; left: 16px; width: auto; top: max(12px, env(safe-area-inset-top)); }
-  .mark { font-size: 14px; color: var(--quiet); }
-  #thread { padding: 0; margin: 2px 0 0; -webkit-mask: none; mask: none; }
-  #thread li { display: none; }
-  #thread li:last-child { display: block; padding: 0; font-size: 14px; }
-  #thread li:last-child::before, #thread li:last-child::after, .here::before, .here::after { display: none; }
-  #thread small { display: inline; }
-  .here { padding: 0; }
-  h1 { font-size: 27px; }
-  #rule { margin-top: 3px; font-size: 15px; line-height: 1.3; }
-  #stake { margin-top: 3px; font-size: 15px; line-height: 1.3; }
-  #law { margin-top: 3px; font-size: 13.5px; }
-  .controls { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; grid-template-columns: repeat(4, 1fr); }
-  .controls .main { grid-column: span 2; }
-  .controls button { padding: 0 4px; }
-  #inside { display: none; }
-  #say { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 112px); }
-  #title p { font-size: 18px; }
-  #book { width: 100vw; height: 100dvh; border-radius: 0; padding: 0 18px 32px; }
+/* tall, low and wings are chosen in main.js, plan(): whichever leaves the largest board */
+.tall #thread, .low #thread { padding: 0; margin: 2px 0 0; -webkit-mask: none; mask: none; }
+.tall #thread li, .low #thread li { display: none; }
+.tall #thread li:last-child, .low #thread li:last-child { display: block; padding: 0; font-size: 14px; }
+.tall #thread li:last-child::before, .tall #thread li:last-child::after, .tall .here::before, .tall .here::after, .low #thread li:last-child::before, .low #thread li:last-child::after, .low .here::before, .low .here::after { display: none; }
+.tall #thread small, .low #thread small { display: inline; }
+.tall .here, .low .here { padding: 0; }
+.tall .mark, .low .mark { font-size: 14px; color: var(--quiet); }
+
+/* tall: words above the board, buttons below it */
+.tall .veil { display: none; }
+.tall .where::before { content: ""; position: absolute; z-index: -1; inset: -60px -16px -44px; background: linear-gradient(rgb(23 18 15 / .92), rgb(23 18 15 / .84) calc(100% - 46px), rgb(23 18 15 / 0)); transition: opacity .8s; }
+.tall.opening .where::before { opacity: 0; }
+.tall .where { right: 16px; left: 16px; width: auto; top: max(12px, env(safe-area-inset-top)); }
+.tall h1 { font-size: 27px; }
+.tall #rule, .tall #stake { margin-top: 3px; font-size: 15px; line-height: 1.3; }
+.tall #law { margin-top: 3px; font-size: 13.5px; }
+.tall .controls { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; grid-template-columns: repeat(4, 1fr); }
+.tall .controls .main { grid-column: span 2; }
+.tall .controls button { padding: 0 4px; }
+.tall #inside { display: none; }
+.tall #say { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 112px); }
+
+/* low: a phone on its side. Everything in one column, or, with wings, words to the left of the board and buttons to the right */
+.low { --edge: max(12px, env(safe-area-inset-left)); }
+.low .veil { width: calc(var(--col) + 40px); }
+.low .where, .low .controls { width: min(256px, calc(var(--col) - var(--edge) - 10px)); }
+.low .where { top: 10px; }
+.low h1 { font-size: 22px; letter-spacing: -.008em; }
+.low #rule, .low #stake { margin-top: 3px; font-size: 14px; line-height: 1.22; }
+.low #law { margin-top: 4px; font-size: 13px; line-height: 1.22; }
+.low .controls { bottom: max(10px, env(safe-area-inset-bottom)); gap: 5px; }
+.low .controls button { min-height: 36px; padding: 0 4px; font-size: 14.5px; }
+.low .controls .main { min-height: 44px; gap: 6px; }
+.wings .controls { --edge: max(12px, env(safe-area-inset-right)); left: auto; right: var(--edge); }
+.low #inside, .low #say { bottom: 10px; }
+
+@media (max-height: 560px) and (min-width: 520px) {      /* the name beside the words, not above them */
+  #title { grid-template-columns: auto minmax(0, 26em); justify-content: center; column-gap: clamp(24px, 6vw, 64px); row-gap: 10px; padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
+  #title h2 { grid-row: 1 / span 4; align-self: center; font-size: clamp(44px, min(9.5vw, 24vh), 110px); }
+  #title > :not(h2) { grid-column: 2; }
 }
-@media (max-height: 760px) and (min-width: 861px) { #thread li:nth-last-child(n+3) { display: none; } h1 { font-size: 29px; } }
+@media (max-width: 860px), (max-height: 560px) {
+  #title p { font-size: 18px; }
+  #book { width: 100vw; height: 100dvh; border-radius: 0; padding: 0 max(18px, env(safe-area-inset-right)) 32px max(18px, env(safe-area-inset-left)); }
+}
+@media (max-height: 760px) { body:not(.tall) #thread li:nth-last-child(n+3) { display: none; } body:not(.tall, .low) h1 { font-size: 29px; } }
+@media (max-height: 359px) { .low .mark, .low #law span { display: none; } .low #rule, .low #stake { font-size: 13px; line-height: 1.2; } .low .controls .main { min-height: 40px; } }
+@media (max-width: 380px) { .tall .controls button { padding: 0; font-size: 14px; } }
+@media (max-width: 350px) { .tall .controls button { font-size: 13.5px; } .tall #rule, .tall #stake { font-size: 13.5px; line-height: 1.2; } }
+@media (max-height: 700px) { .tall .mark, .tall #law span { display: none; } .tall h1 { font-size: 23px; } .tall #thread li:last-child { font-size: 13px; } .tall #rule, .tall #stake { margin-top: 2px; line-height: 1.22; } .tall #law { font-size: 12.5px; line-height: 1.2; margin-top: 2px; } .tall .controls .main { min-height: 46px; } .tall .controls button { min-height: 38px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #curtain i:nth-child(3) { opacity: .6; transform: rotateX(28deg) scale(.5); } }
 
 /* ---------- the Aleph: inside it there is nothing but the light and the words ---------- */

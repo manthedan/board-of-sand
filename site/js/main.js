@@ -90,7 +90,7 @@ function describe() {
   $('law').textContent = '';
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
-    $('law').append(`Nothing but ${core.game.name}, for ever. `, b);
+    const s = document.createElement('span'); s.textContent = `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
   }
   document.title = 'The Board of Sand';
 }
@@ -125,7 +125,7 @@ load();
 sound.on = mem.sound;
 const canvas = $('world');
 world = makeWorld('mixed');
-const flat = /[?&]flat\b/.test(location.search) || !document.createElement('canvas').getContext('webgl2');
+const flat = /[?&]flat\b/.test(location.search) || !window.DecompressionStream || !document.createElement('canvas').getContext('webgl2');      // the sculptures come packed
 engine = new (flat ? Engine : Stage)(canvas, world, {
   arrive(p) { describe(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
@@ -138,18 +138,28 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
 });
 /* the curtain goes up when every stone is standing (or, on a very slow line, when we have waited long enough) */
 const frames = n => new Promise(ok => { const f = () => n-- > 0 ? requestAnimationFrame(f) : ok(); f(); });
-const lit = Promise.race([Promise.resolve(engine.ready).then(() => { engine.touch(3000); return frames(14); }), new Promise(ok => setTimeout(ok, 15000))]).then(() => { document.body.classList.remove('dark'); });
+let missing = false;
+const lit = new Promise(up => {
+  Promise.resolve(engine.ready).then(() => { engine.touch(3000); return frames(14); }).then(up, e => { console.error(e); missing = true; window.late?.(); });      // no pieces, no game: say so (index.html)
+  setTimeout(() => missing || up(), 15000);
+}).then(() => { document.body.classList.remove('dark'); });
 let ownHash = '';
 function setHash() { ownHash = '#' + world.law + '-' + engine.cam.place.core.addr; try { if (mem.begun && location.hash !== ownHash) location.replace(ownHash); } catch {} }
 addEventListener('hashchange', () => { if (location.hash === ownHash) return; const h = fromHash(); if (h) enter(h.law, h.addr); });
 
 let gliding = 0;
+/** Where the board goes, and with it the words and buttons: above and below it (tall), in a column at its left, or on either side of it in a low window (low, wings). Whichever leaves the largest board. */
+function plan(w, h) {
+  const low = h < 560, small = h < 700, top = small ? 158 : 172, bot = small ? 112 : 124, col = low ? Math.min(256, w * .44) : 292, gap = low ? 16 : 44;
+  const tall = { is: 'tall', size: Math.min(w - 16, h - top - bot), cx: w / 2, cy: top + (h - top - bot) / 2 };
+  let side = { is: low ? 'low wings' : '', size: Math.min(h - gap, w - 2 * (low ? 184 : col)), cx: w / 2, cy: h / 2 };
+  if (side.size < (h - gap) * (low ? 1 : .76)) side = { is: low ? 'low' : '', size: Math.min(h - gap, w - col - (low ? 8 : 40)), cx: col + (w - col) / 2, cy: h / 2 };
+  return tall.size >= side.size ? tall : side;
+}
 function resize() {
-  const d = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, narrow = w <= 860 || w <= h;
-  let size, cx = w / 2, cy = h / 2;
-  if (narrow) {
-    const top = 172, bot = 124; size = Math.min(w - 16, h - top - bot); cy = top + (h - top - bot) / 2;
-  } else { size = Math.min(h - 44, w - 2 * 292); if (size < h * .72) { size = Math.min(h - 44, w - 292 - 40); cx = 292 + (w - 292) / 2; } }
+  const d = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, put = plan(w, h), body = document.body; let { size, cx, cy } = put;
+  for (const c of ['tall', 'low', 'wings']) body.classList.toggle(c, put.is.split(' ').includes(c));
+  body.style.setProperty('--cx', cx + 'px'); body.style.setProperty('--half', Math.min(cx, w - cx) + 'px'); body.style.setProperty('--col', cx - size / 2 + 'px');
   if (document.body.classList.contains('opening')) {      // one board, and room for one sentence under it
     const foot = Math.max(92, Math.min(150, h * .15)); size = Math.min(h - foot - 26, w - Math.max(32, w * .1)); cx = w / 2; cy = (h - foot) / 2 + 6;
     const low = cy + size * .47; document.body.style.setProperty('--under', Math.round(Math.min((low + h) / 2, low + 74)) + 'px');
@@ -278,7 +288,10 @@ addEventListener('keydown', e => {
   if (!$('title').hidden) return;
   const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
   const k = KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : e.key);
-  if (onButton && (k === 'enter' || k === 'space')) return;
+  if (onButton && (k === 'enter' || k === 'space')) {
+    if (engine.choosing && engine.cursor && document.activeElement === $('fall')) { e.preventDefault(); engine.dive(engine.cursor); }      // a cell has been chosen with the arrows: this goes in, it does not call it off
+    return;
+  }
   sound.unlock();
   const core = engine.cam.place.core, dir = ['left', 'right', 'up', 'down'].includes(k);
   if (dir || k === 'space') e.preventDefault();

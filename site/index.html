@@ -110,6 +110,17 @@
   <ul id="cards"></ul>
 </dialog>
 
-<script type="module" src="js/main.js"></script>
+<section id="late" role="alert" hidden>
+  <p>Part of the labyrinth did not load. Check your connection, then try again.</p>
+  <button>Try again</button>
+</section>
+
+<script>
+  // if any of the game cannot be fetched, none of it runs: say so, and offer the way back
+  addEventListener('error', e => { if (e instanceof ErrorEvent || e.target.id === 'main') setTimeout(() => { if (document.body.classList.contains('dark')) late(); }, 800); }, true);
+  function late() { document.body.classList.add('dark'); document.getElementById('late').hidden = false; document.querySelector('#late button').focus(); }
+  document.querySelector('#late button').onclick = () => location.reload();
+</script>
+<script type="module" id="main" src="js/main.js"></script>
 </body>
 </html>
