@@ -45,50 +45,53 @@ export function gather(world, here) {
   return { spine, nodes, glass, all: [...nodes.values()] };
 }
 
-/** The cell a board sits in: its place on the board around it, its colour, its name. Outermost boards first, for each colour comes from the one outside. */
-export function cells({ spine, glass }) {
+const look = (glass, n, tint) => { const c = n.core || glass.core(n.addr); try { return c.game.slots(c.s, palette(tint), {}, 0); } catch { return []; } };
+/** Where on the board around it each board lies that you fell into: its thread comes out there. */
+export function places({ nodes, glass }) {
   const mid = k => (k.m ? [k.m[0] * .5 + k.m[2] * .5 + k.m[4] / 1000 - .5, k.m[1] * .5 + k.m[3] * .5 + k.m[5] / 1000 - .5] : [(k.x + k.s / 2) / 1000 - .5, (k.y + k.s / 2) / 1000 - .5]);
-  const look = (n, tint) => { const c = n.core || glass.core(n.addr); try { return c.game.slots(c.s, palette(tint), {}, 0); } catch { return []; } };
-  const set = (n, k) => { n.cell = k ? { at: mid(k), tint: k.tint || M.lapis, label: k.label } : { at: [0, 0], tint: M.slate, label: 'a cell that is gone', gone: true }; };
-  const inner = n => { if (!n.kids.length) return; const all = look(n, n.cell.tint); for (const k of n.kids) { set(k, all.find(x => x.id === k.slot)); inner(k); } };
-  for (let i = spine.length; i--;) {
-    const n = spine[i]; if (n.run) continue; const o = n.out && !n.out.run ? n.out : { addr: String(n.floor + 1), core: null, cell: { tint: M.lapis } }, all = look(o, o.cell.tint);
-    if (!glass.homes.has(n.floor + 1)) glass.core(o.addr); let id = glass.homes.get(n.floor + 1);
-    if (!all.some(k => k.id === id)) id = glass.parent(glass.core(n.addr)).slot;      // the cell it sat in has gone, and the world has moved it to another
-    set(n, all.find(k => k.id === id)); inner(n);
-  }
+  for (const p of nodes.values()) if (p.kids.length) { const all = look(glass, p, M.slate); for (const n of p.kids) { const k = all.find(k => k.id === n.slot); n.at = k ? mid(k) : [0, 0]; n.gone = !k; } }
+}
+/** The cell a board sits in: its colour, for that comes from the board outside, and its name. Asked for only when the board is painted or named, since for a floor you never saw it takes dealing out that floor. */
+function cellOf({ glass }, n) {
+  if (n.cell) return n.cell; const lost = { tint: M.slate, label: 'a cell that is gone' }, set = k => (n.cell = k ? { tint: k.tint || M.lapis, label: k.label } : lost);
+  if (n.up) return set((n.up.looks ||= look(glass, n.up, cellOf({ glass }, n.up).tint)).find(k => k.id === n.slot));
+  const o = n.out && !n.out.run ? n.out : { addr: String(n.floor + 1), core: null, cell: { tint: M.lapis } }, all = o.looks ||= look(glass, o, cellOf({ glass }, o).tint);
+  if (!glass.homes.has(n.floor + 1)) glass.core(o.addr); let id = glass.homes.get(n.floor + 1);
+  if (!all.some(k => k.id === id)) id = glass.parent(glass.core(n.addr)).slot;      // the cell it sat in has gone, and the world has moved it to another
+  return set(all.find(k => k.id === id));
 }
 
 /* ---------- where it lies ---------- */
 /** Round things on a plane, quickly: who is in the way here? */
 class Ground {
-  constructor() { this.map = new Map(); this.x = []; this.y = []; this.r = []; this.tag = []; }
+  constructor(bits) { this.bits = bits; this.mask = (1 << bits) - 1; this.map = Array(1 << 2 * bits).fill(null); this.x = []; this.y = []; this.r = []; this.tag = []; }      // the squares wrap around: far things may share one, and the distance tells them apart
   add(x, y, r, tag) {
-    const i = this.x.length; this.x.push(x); this.y.push(y); this.r.push(r); this.tag.push(tag);
-    for (let u = Math.floor((x - r) / 128); u <= Math.floor((x + r) / 128); u++) for (let v = Math.floor((y - r) / 128); v <= Math.floor((y + r) / 128); v++) { const k = u * 65536 + v; let a = this.map.get(k); if (!a) this.map.set(k, a = []); a.push(i); }
+    const i = this.x.length, { bits, mask, map } = this; this.x.push(x); this.y.push(y); this.r.push(r); this.tag.push(tag);
+    for (let u = Math.floor((x - r) / 128), U = Math.floor((x + r) / 128); u <= U; u++) for (let v = Math.floor((y - r) / 128), V = Math.floor((y + r) / 128); v <= V; v++) { const k = (u & mask) << bits | v & mask; map[k] ? map[k].push(i) : map[k] = [i]; }
   }
-  /** The index of something that touches this disc, or -1. */
+  /** The index of something that touches this disc, or -1. Things with this tag do not count. */
   hit(x, y, r, but) {
-    for (let u = Math.floor((x - r) / 128); u <= Math.floor((x + r) / 128); u++) for (let v = Math.floor((y - r) / 128); v <= Math.floor((y + r) / 128); v++) { const a = this.map.get(u * 65536 + v); if (a) for (const i of a) { const dx = this.x[i] - x, dy = this.y[i] - y, q = this.r[i] + r; if (dx * dx + dy * dy < q * q && !(but && but(this.tag[i], i))) return i; } }
+    const { bits, mask, map, x: X, y: Y, r: R } = this, U = Math.floor((x + r) / 128), V = Math.floor((y + r) / 128), v0 = Math.floor((y - r) / 128);
+    for (let u = Math.floor((x - r) / 128); u <= U; u++) for (let v = v0; v <= V; v++) { const a = map[(u & mask) << bits | v & mask]; if (a) for (let j = 0; j < a.length; j++) { const i = a[j], dx = X[i] - x, dy = Y[i] - y, q = R[i] + r; if (dx * dx + dy * dy < q * q && (but === undefined || this.tag[i] !== but)) return i; } }
     return -1;
   }
-  }
+}
 
 const TRIES = []; for (const m of [1, 1.2, 1.45, 1.8, 2.2, 2.8, 3.6, 4.6, 6]) for (let i = 0; i <= 11; i++) for (const s of i ? [1, -1] : [1]) TRIES.push({ m, a: s * i * .15, cost: i * .15 + (m - 1) * 1.3 }); TRIES.sort((a, b) => a.cost - b.cost);
 
 /** What hangs from one floor, on its own: x along the cord, y into the coil. Every board looks for the nearest free place in the direction its cell points to. */
 function hang(root, inward, R) {
   R = Math.max(R, 40 * Math.sqrt(root.weight)); const top = (x, q) => S * .6 + q + Math.min(x * x / 2 / R, R * .8);      // the cord bends towards what hangs from it
-  const g = new Ground(), out = [], ix = Math.cos(inward), iy = Math.sin(inward); root.lx = root.ly = root.a = 0; g.add(0, 0, S * .66, root);
+  const g = new Ground(5), out = [], ix = Math.cos(inward), iy = Math.sin(inward); root.lx = root.ly = root.a = 0; g.add(0, 0, S * .66, root);
   for (const queue = [root]; queue.length;) {
     const p = queue.shift(), sp = sizeAt(p.d); if (!p.kids.length) continue;
-    const kids = p.kids.map(n => { const [u, v] = n.cell.at, lx = -(u * -iy + v * ix), ly = u * ix + v * iy, r = new Rng(hash(n.addr)); n.curl = p.curl || (r.chance(.5) ? 1 : -1); return { n, r, want: p.a * .82 + Math.atan2(lx, ly) * .55 * Math.min(1, 2.4 * Math.hypot(lx, ly)) + (p.d ? n.curl * .13 * Math.min(4, p.d) : 0) + (r.f() - .5) * .3 }; }).sort((a, b) => a.want - b.want);
+    const kids = p.kids.map(n => { const [u, v] = n.at, lx = -(u * -iy + v * ix), ly = u * ix + v * iy, r = new Rng(hash(n.addr)); n.curl = p.curl || (r.chance(.5) ? 1 : -1); return { n, r, want: p.a * .82 + Math.atan2(lx, ly) * .55 * Math.min(1, 2.4 * Math.hypot(lx, ly)) + (p.d ? n.curl * .13 * Math.min(4, p.d) : 0) + (r.f() - .5) * .3 }; }).sort((a, b) => a.want - b.want);
     const k = kids.length, gap = Math.min(.66, 2.5 / k), mean = kids.reduce((a, c) => a + c.want, 0) / k; kids.forEach((c, i) => { c.want = lerp(c.want, mean * .6 + (i - (k - 1) / 2) * gap, k > 1 ? .7 : 0); });
     for (const { n, want, r } of kids.sort((a, b) => b.n.kids.length - a.n.kids.length || Math.abs(a.want) - Math.abs(b.want))) {
       const s = n.touched || n.here ? sizeAt(n.d) : 34, rad = s * .65, reach = (sp + s) / 2 + 16 + r.f() * 14; let best = null;
       for (const t of TRIES) {
         const a = want + t.a, x = p.lx + Math.sin(a) * reach * t.m, y = p.ly + Math.cos(a) * reach * t.m; if (y < top(x, rad) || g.hit(x, y, rad) >= 0) continue;
-        const L = reach * t.m; let clear = true; for (let q = sp * .7; q < L - rad && clear; q += 18) if (g.hit(p.lx + Math.sin(a) * q, p.ly + Math.cos(a) * q, 6, o => o === p) >= 0) clear = false;
+        const L = reach * t.m; let clear = true; for (let q = sp * .7; q < L - rad && clear; q += 18) if (g.hit(p.lx + Math.sin(a) * q, p.ly + Math.cos(a) * q, 6, p) >= 0) clear = false;
         if (clear) { best = { x, y, a }; break; }
       }
       if (!best) for (let m = 1.2; !best; m += .35) for (const t of [0, .2, -.2, .4, -.4, .6, -.6, .85, -.85, 1.1, -1.1]) { const a = want + t, x = p.lx + Math.sin(a) * reach * m, y = p.ly + Math.cos(a) * reach * m; if (y >= top(x, rad) && g.hit(x, y, rad) < 0 || m > 24) { best = { x, y, a }; break; } }      // no clear way there: over the others
@@ -103,27 +106,28 @@ function hang(root, inward, R) {
 /** Lay the cord in a coil that keeps clear of itself and of all that hangs from it. It gives way where much hangs, as rings in agate do around a stone,
  *  but never more steeply than a cord would: where it has to climb far, it takes a longer way. */
 export function coil(spine) {
-  const g = new Ground(), P = [], turn = -1.9, air = 15, deep = n => (n.hung || []).reduce((m, [, y, q]) => Math.max(m, y + q), 0);
+  const g = new Ground(6), P = [], turn = -1.9, air = 15, deep = n => (n.hung || []).reduce((m, [, y, q]) => Math.max(m, y + q), 0);
   const between = (a, b, th) => { const h = b.th - a.th, t = (th - a.th) / h, u = 1 - t; return (a.r * (1 + 2 * t) + a.m * h * t) * u * u + (b.r * (3 - 2 * t) - b.m * h * u) * t * t; };
   const rad = th => { if (th <= 0) return P[0].r; let a = 0, b = P.length - 1; if (th >= P[b].th) return P[b].r + P[b].m * (th - P[b].th); while (b - a > 1) { const c = (a + b) >> 1; if (P[c].th <= th) a = c; else b = c; } return between(P[a], P[b], th); };
   const at = th => { const r = rad(th), a = th + turn; return [Math.cos(a) * r, Math.sin(a) * r]; }, under = th => (th < TAU ? P[0].r + 24 * th : rad(th - TAU) + 132);
+  let last = 0;
   /** How far out from here would a floor have to go to lie free? 0: it does. */
   const clash = (th, r, half, D) => {
     const a = th + turn, c = Math.cos(a), t = Math.sin(a), push = (x, y, q) => { const h = g.hit(x, y, q); if (h < 0) return 0; const dx = x - g.x[h], dy = y - g.y[h], along = dx * c + dy * t, R = q + g.r[h]; return Math.max(2, Math.sqrt(Math.max(0, R * R - (dx * dx + dy * dy - along * along))) - along + 1); };
-    let up = push(c * r, t * r, half * 1.14 + air); if (!up) for (const [x, y, q] of D) if ((up = push(c * (r - y) - t * x, t * (r - y) + c * x, q + air))) break; return up;
+    let up = push(c * r, t * r, half * 1.14 + air); if (!up) for (let j = -1; j < D.length && !up; j++) { const e = D[j < 0 ? last : j]; if (e && (up = push(c * (r - e[1]) - t * e[0], t * (r - e[1]) + c * e[0], e[2] + air)) && j >= 0) last = j; } return up;      // what was in the way a moment ago is likely in the way still
   };
   for (let i = 0; i < spine.length; i++) {
     const n = spine[i], prev = P[i - 1], half = n.run ? 34 + knots(n.run).length * 9 : S / 2; let th = 0, r = 0, m = 0;
     if (!prev) { if (n.kids.length) n.hung = hang(n, turn + Math.PI, 118); const heavy = Math.max(...spine.slice(1, 9).map(q => Math.sqrt(q.weight || 0))); r = Math.max(118, deep(n) * .8, heavy * 46); }
     else {
       let best = null, cost = 1e9; const D = n.kids.length ? (n.hung ||= hang(n, prev.th + 150 / prev.r + turn + Math.PI, prev.r)) : [];
-      for (const steep of [.6, 1.4, 50]) for (let s = prev.half + half + 40, most = best ? 0 : Math.max(700, prev.r * 2); s < cost && s < most; s += 16 + s * .05) {      // further along, or further out? Out costs more: every later turn has to go around it
+      for (const steep of [.6, 1.4, 50]) for (let s = prev.half + half + 40, most = best ? 0 : Math.max(700, prev.r * 2); s < cost && s < most; s += 20 + s * .07) {      // further along, or further out? Out costs more: every later turn has to go around it
         const high = prev.r + steep * s - 20; let q = 0, u = prev.th + s / prev.r, base = 0;
         for (let k = 0; k < 40; k++) {
           const low = Math.max(prev.r - .34 * s, under(u)); if (!k) base = low; if (q < low) q = low; if (q > high || s + (q - base) * 1.6 > cost) break; u = prev.th + 2 * s / (prev.r + q);
           const up = clash(u, q, half, D); if (up) { q += up; continue; }
           const here = { th: u, r: q, m: .5 * (q - prev.r) / (u - prev.th) }; let free = true;
-          for (let z = prev.half + 20; z < s - half && free; z += 30) { const b = lerp(prev.th, u, z / s), y = between(prev, here, b), a = b + turn; const px = Math.cos(a) * y, py = Math.sin(a) * y; if (g.hit(px, py, 13 + air, o => o === i - 1) >= 0) free = false;
+          for (let z = prev.half + 20; z < s - half && free; z += 30) { const b = lerp(prev.th, u, z / s), y = between(prev, here, b), a = b + turn; const px = Math.cos(a) * y, py = Math.sin(a) * y; if (g.hit(px, py, 13 + air, i - 1) >= 0) free = false;
             const v = u + turn, c = Math.cos(v), t = Math.sin(v), lx = c * py - t * px, ly = q - c * px - t * py; for (const [x, y, w] of D) if ((x - lx) ** 2 + (y - ly) ** 2 < (w + 12) ** 2) { free = false; break; } }
           const c = s + (q - base) * 1.6 + (free ? 0 : 420); if (c < cost) { cost = c; best = here; } if (!free && k < 6) { q += 24; continue; } break;
         }
@@ -156,11 +160,11 @@ export class Thread {
 
   open() {
     const e = this.engine(), here = e.cam.place.core.addr; this.pics.clear(); this.world = e.world; this.on = true;
-    const T = this.tree = gather(e.world, here); cells(T); this.path = coil(T.spine); this.me = T.nodes.get(here); this.cords(); this.order = null; this.at = this.ring = this.rest = this.rested = this.lit = this.trip = this.zoom = null; this.fingers.clear(); this.sizeNow(); this.string();
+    const T = this.tree = gather(e.world, here); places(T); this.path = coil(T.spine); this.me = T.nodes.get(here); this.cords(); this.shown = false; this.order = this.print = null; this.at = this.ring = this.rest = this.rested = this.lit = this.trip = this.zoom = null; this.fingers.clear(); this.sizeNow(); this.string();
     const start = this.near(); this.view = this.calm ? start : { ...start, k: Math.max(this.least, start.k * .5) }; this.goal = null; this.v = [0, 0]; this.born = performance.now(); if (!this.calm) this.fly(start, 1100); this.tell(this.me); this.wake();
-    const knit = () => { if (this.tree !== T) return; this.knit(); this.buttonOf(this.me).focus({ preventScroll: true }); }; T.all.length < 160 ? knit() : requestAnimationFrame(() => setTimeout(knit));      // the picture first; a long list can wait for one frame
+    requestAnimationFrame(() => setTimeout(() => { if (this.tree === T) this.knit(); }));      // the picture first
   }
-  close() { this.on = false; this.tree = this.path = this.me = this.at = null; this.pics.clear(); this.list.textContent = ''; this.cv.width = this.cv.height = 1; }
+  close() { this.on = false; this.tree = this.path = this.me = this.at = this.print = null; this.pics.clear(); this.list.textContent = ''; this.cv.width = this.cv.height = 1; }
 
   /** The view that shows where you are: close enough to know the boards, and never emptier than all of it. */
   near() { const k = Math.max(this.all.k, Math.min(this.w, this.h) < 520 ? .74 : 1.02); return k <= this.all.k * 1.12 ? { ...this.all } : this.hold({ x: this.me.x, y: this.me.y, k }); }
@@ -170,7 +174,7 @@ export class Thread {
     for (const n of [...this.tree.all, ...this.tree.spine]) see(n.x, n.y, 75); this.box = { x0, y0, x1, y1 };
     const top = h > 500 ? 92 : 58, foot = h > 500 ? 70 : 50; this.top = top; this.foot = foot; const k = Math.min((w - 24) / (x1 - x0), (h - top - foot) / (y1 - y0), Math.min(w, h) < 520 ? 1.05 : 1.5); this.all = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - (top - foot) / 2 / k, k }; this.least = k * .8; this.most = Math.max(3.4, k * 1.4);
   }
-  size() { const v = this.view; this.sizeNow(); v.k = clamp(v.k, this.least, this.most); this.wake(); }
+  size() { const v = this.view; this.print = null; this.sizeNow(); v.k = clamp(v.k, this.least, this.most); this.wake(); }
 
   /* ---------- cords ---------- */
   /** Every cord once, as a curve in the plane of the cloth. */
@@ -181,13 +185,17 @@ export class Thread {
     for (const n of spine) if (n.out) E.push(n.cord = lay(arc(n.th, n.out.th), { won: n.won, w: wide(n.won), main: true }));
     this.tail = arc(end, this.path.tail);                          // the thread runs on, to floors where you have not been
     for (const n of this.tree.all) if (n.up) {
-      const p = n.up, sp = sizeAt(p.d) * (p.touched || p.here ? 1 : 0), c = n.cell.gone ? [0, 0] : n.cell.at, x0 = p.x + c[0] * sp * .92, y0 = p.y + c[1] * sp * .92, dx = n.x - p.x, dy = n.y - p.y, L = Math.hypot(dx, dy), r = new Rng(hash(n.addr + '/sway')), s = (r.f() - .5) * .34 * L, bend = [p.x + dx * .42 - dy / L * s + dx * .06, p.y + dy * .42 + dx / L * s], bend2 = [p.x + dx * .74 + dy / L * s * .5, p.y + dy * .74 - dx / L * s * .5];
+      const p = n.up, sp = sizeAt(p.d) * (p.touched || p.here ? 1 : 0), c = n.at, x0 = p.x + c[0] * sp * .92, y0 = p.y + c[1] * sp * .92, dx = n.x - p.x, dy = n.y - p.y, L = Math.hypot(dx, dy), r = new Rng(hash(n.addr + '/sway')), s = (r.f() - .5) * .34 * L, bend = [p.x + dx * .42 - dy / L * s + dx * .06, p.y + dy * .42 + dx / L * s], bend2 = [p.x + dx * .74 + dy / L * s * .5, p.y + dy * .74 - dx / L * s * .5];
       const pt = t => { const u = 1 - t; return [u * u * u * x0 + 3 * u * u * t * bend[0] + 3 * u * t * t * bend2[0] + t * t * t * n.x, u * u * u * y0 + 3 * u * u * t * bend[1] + 3 * u * t * t * bend2[1] + t * t * t * n.y]; }, half = sp * .47; let cut = 0; if (sp) while (cut < .8) { const [x, y] = pt(cut); if (Math.abs(x - p.x) > half || Math.abs(y - p.y) > half) break; cut += .02; }
       const run = (a, b, m) => { const o = []; for (let i = 0; i <= m; i++) o.push(...pt(lerp(a, b, i / m))); return o; };
-      E.push(n.cord = lay(run(Math.max(0, cut - .03), 1, 10), { won: n.won, w: wide(n.won), gone: n.cell.gone })); if (cut && !n.cell.gone) n.stitch = lay(run(0, cut, 5), {});
+      E.push(n.cord = lay(run(Math.max(0, cut - .03), 1, 10), { won: n.won, w: wide(n.won), gone: n.gone })); if (cut && !n.gone) { const m = Math.max(3, Math.ceil(cut * L / 9)), w = Math.min(n.cord.w, 9) * clamp(9 / p.kids.length, .66, 1) * sp / S; n.stitch = lay(run(0, cut, m), { won: n.won, w }); }
     }
-    // all of it at once, for the far view: one curve for each thickness
-    const far = new Map(); for (const e of E) { const k = e.won ? Math.round(e.w) : 0; if (!far.has(k)) far.set(k, { won: e.won, w: e.won ? k : e.w, path: new Path2D() }); far.get(k).path.addPath(e.path); } this.far = [...far.values()].sort((a, b) => a.w - b.w);
+    this.bundle = null;
+  }
+  /** All cords at once, for the far view: one curve for each thickness. */
+  get far() {
+    if (this.bundle) return this.bundle; const far = new Map(); for (const e of this.edges) { const k = e.won ? Math.round(e.w) : 0; if (!far.has(k)) far.set(k, { won: e.won, w: e.won ? k : e.w, path: new Path2D() }); far.get(k).path.addPath(e.path); }
+    return (this.bundle = [...far.values()].sort((a, b) => a.w - b.w));
   }
   /** The turns of the twine along a cord. */
   twine(e, w) {
@@ -199,18 +207,25 @@ export class Thread {
   /* ---------- the list: what the picture says, for whoever reads or listens ---------- */
   /** All knots in the order they are read: outermost floor first, and what hangs from each. */
   string() { const all = this.order = [], add = n => { n.i = all.push(n) - 1; n.kids.forEach(add); }; for (let i = this.tree.spine.length; i--;) add(this.tree.spine[i]); }
+  /** The list, floor by floor and a little at a time, for there may be hundreds; the floor you are on is the first. */
   knit() {
-    const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'), item = n => {
-      const i = n.i, s = n.run ? 60 : n.touched || n.here ? sizeAt(n.d) : 40;
-      return `<li><button type="button" tabindex="${n.here ? 0 : -1}" data-i="${i}"${n.here ? ' aria-current="location"' : ''} style="left:${(n.x - s / 2).toFixed(1)}px;top:${(n.y - s / 2).toFixed(1)}px;width:${s.toFixed(0)}px;height:${s.toFixed(0)}px">${esc(this.words(n).join(''))}</button>${n.kids.length ? `<ol>${n.kids.map(item).join('')}</ol>` : ''}</li>`;
-    };
-    this.list.innerHTML = this.tree.spine.slice().reverse().map(item).join('');
+    const T = this.tree; this.list.replaceChildren(...T.spine.slice().reverse().map(n => (n.li = document.createElement('li')))); this.buttonOf(this.me).focus({ preventScroll: true }); let i = T.spine.length;
+    const more = () => { if (this.tree !== T) return; const t = performance.now(); while (i && performance.now() - t < 5) this.fill(T.spine[--i]); if (i) setTimeout(more, 4); }; more();
   }
-  buttonOf(n) { return n && (n.button ||= this.list.querySelector(`[data-i="${n.i}"]`)); }
+  fill(floor) {
+    if (!floor.li || floor.filled) return; floor.filled = true;
+    const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'), item = n => {
+      const s = n.run ? 60 : n.touched || n.here ? sizeAt(n.d) : 40;
+      return `<button type="button" tabindex="${n.here ? 0 : -1}" data-i="${n.i}"${n.here ? ' aria-current="location"' : ''} style="left:${(n.x - s / 2).toFixed(1)}px;top:${(n.y - s / 2).toFixed(1)}px;width:${s.toFixed(0)}px;height:${s.toFixed(0)}px">${esc(this.spoken(n))}</button>${n.kids.length ? `<ol>${n.kids.map(k => `<li>${item(k)}</li>`).join('')}</ol>` : ''}`;
+    };
+    floor.li.innerHTML = item(floor);
+  }
+  buttonOf(n) { if (!n) return null; if (!n.button) { let f = n; while (f.up) f = f.up; this.fill(f); n.button = f.li?.querySelector(`[data-i="${n.i}"]`); } return n.button; }
+  spoken(n) { return (n.d || n.run ? '' : `Floor ${n.floor}. `) + this.words(n).join(''); }
   words(n) {
     if (n.run) return [`${n.run} floors`, `, ${n.from} to ${n.to}, where you never stopped.`];
     const o = n.core?.over, s = !n.touched ? 'You passed through.' : o === 'won' ? 'Won.' : o === 'lost' ? 'Lost.' : o ? 'Nobody won.' : n.coal ? 'One win inside finishes it.' : !DUEL.has(n.type) ? 'Unfinished.' : n.game.pending?.(n.core.s) ? 'Their move.' : 'Your move.';
-    return [n.game.name, `, in ${n.cell.label}. ${n.here ? 'You are here.' + (n.touched ? ' ' + s : '') : s}`];
+    return [n.game.name, `, in ${cellOf(this.tree, n).label}. ${n.here ? 'You are here.' + (n.touched ? ' ' + s : '') : s}`];
   }
   tell(n) { const b = document.createElement('b'), [a, c] = this.words(n); b.textContent = a; this.says.replaceChildren(b, c); }
 
@@ -218,13 +233,13 @@ export class Thread {
   /** Is it a coal? One win inside, on the way you would come, and it is done. Asked once, when it comes into view. */
   learn(n) {
     if (n.known) return; n.known = true; if (!n.touched) return; const c = n.core, g = this.tree.glass;
-    if (!c.over) { const ways = n.kids.map(k => k.slot); if (!n.d && n.floor > 0) ways.push(g.homes.get(n.floor)); n.coal = ways.some(s => s && g.loaded(c, s)); if (n.coal) { const b = this.buttonOf(n); if (b) b.textContent = this.words(n).join(''); if (this.at === n) this.tell(n); } }
+    if (!c.over) { const ways = n.kids.map(k => k.slot); if (!n.d && n.floor > 0) ways.push(g.homes.get(n.floor)); n.coal = ways.some(s => s && g.loaded(c, s)); if (n.coal) { let f = n; while (f.up) f = f.up; if (f.filled) this.buttonOf(n).textContent = this.spoken(n); if (this.at === n) this.tell(n); } }
   }
   /** One tile: the board as it stands, in its frame. px: how large. */
   tile(n, px) {
-    const e = this.engine(), c = canvas(px), g = c.getContext('2d'), won = n.core?.over === 'won', dead = n.core?.over && !won, core = n.core || this.tree.glass.core(n.addr), m = px * .02, f = px * (won ? .062 : .034), q = px - 2 * m - 2 * f, r = px * .085;
+    const e = this.engine(), c = canvas(px), g = c.getContext('2d'), won = n.core?.over === 'won', dead = n.core?.over && !won, core = n.core || this.tree.glass.core(n.addr), m = px * .02, f = px * (won ? .062 : .034), q = px - 2 * m - 2 * f, r = px * .085, tint = cellOf(this.tree, n).tint;
     const b = this.scratch ||= canvas(1); if (b.width < q) b.width = b.height = Math.ceil(q); const bg = b.getContext('2d'); bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalAlpha = 1; bg.clearRect(0, 0, b.width, b.height);
-    try { e.vector(bg, { ...core, over: null, v: {}, kids: new Map() }, [q / 1000, 0, 0, q / 1000, 0, 0], n.cell.tint, 1, false); } catch { bg.setTransform(1, 0, 0, 1, 0, 0); bg.fillStyle = n.cell.tint; bg.fillRect(0, 0, q, q); }
+    try { e.vector(bg, { ...core, over: null, v: {}, kids: new Map() }, [q / 1000, 0, 0, q / 1000, 0, 0], tint, 1, false); } catch { bg.setTransform(1, 0, 0, 1, 0, 0); bg.fillStyle = tint; bg.fillRect(0, 0, q, q); }
     const frame = g.createLinearGradient(0, 0, px, px); if (won) [[0, '#fff0bd'], [.22, '#e6b04a'], [.5, '#c98f2c'], [.78, '#8a5a18'], [1, '#d9a13c']].forEach(s => frame.addColorStop(...s)); else if (n.coal) [[0, '#ffb06a'], [.5, '#e2622a'], [1, '#a3340f']].forEach(s => frame.addColorStop(...s)); else [[0, '#8f8069'], [.3, '#5b4c3e'], [1, '#2b211b']].forEach(s => frame.addColorStop(...s));
     const slab = (dx = 0, dy = 0) => { g.fillStyle = frame; g.beginPath(); g.roundRect(m, m, px - 2 * m, px - 2 * m, r); g.fill(); g.save(); g.beginPath(); g.roundRect(m + f, m + f, q, q, r * .55); g.clip(); g.drawImage(b, 0, 0, q, q, m + f, m + f, q, q); if (dead) { g.fillStyle = 'rgb(23 18 15 / .42)'; g.fillRect(0, 0, px, px); } g.restore(); g.strokeStyle = 'rgb(12 7 4 / .75)'; g.lineWidth = Math.max(1, px * .008); g.beginPath(); g.roundRect(m + f, m + f, q, q, r * .55); g.stroke(); g.strokeStyle = won ? 'rgb(255 244 208 / .75)' : 'rgb(236 228 211 / .28)'; g.lineWidth = Math.max(.8, px * .009); g.beginPath(); g.moveTo(m + r * .3, px - m - r); g.lineTo(m + g.lineWidth / 2, m + r); g.quadraticCurveTo(m, m, m + r, m + g.lineWidth / 2); g.lineTo(px - m - r, m + g.lineWidth / 2); g.stroke(); };
     if (!dead) slab(); else {      // broken in two, or in three
@@ -233,7 +248,7 @@ export class Thread {
       if (lost) { const [x, y] = line[3]; g.strokeStyle = 'rgb(8 4 2 / .85)'; g.lineWidth = px * .012; g.beginPath(); g.moveTo(x, y); let u = x, v = y; for (let i = 0; i < 4; i++) g.lineTo(u += px * .13 * (z > .55 ? -1 : 1), v += (rg.f() - .35) * px * .16); g.stroke(); }
     }
     // a cell that holds this very board is a pearl
-    if (px > 40) { let all = []; try { all = core.game.slots(core.s, palette(n.cell.tint), {}, 0); } catch {} for (const k of all) if (!k.hide && this.tree.glass.loopAt(core, k.id) === 1) { const s = (k.m ? Math.sqrt(Math.abs(k.m[0] * k.m[3] - k.m[1] * k.m[2])) : k.s / 1000), x = m + f + (k.m ? (k.m[0] + k.m[2]) * .5 + k.m[4] / 1000 : k.x / 1000 + s / 2) * q, y = m + f + (k.m ? (k.m[1] + k.m[3]) * .5 + k.m[5] / 1000 : k.y / 1000 + s / 2) * q; this.pearl(g, x, y, Math.max(px * .042, s * q * .42)); } }
+    if (px > 40) { let all = []; try { all = core.game.slots(core.s, palette(tint), {}, 0); } catch {} for (const k of all) if (!k.hide && this.tree.glass.loopAt(core, k.id) === 1) { const s = (k.m ? Math.sqrt(Math.abs(k.m[0] * k.m[3] - k.m[1] * k.m[2])) : k.s / 1000), x = m + f + (k.m ? (k.m[0] + k.m[2]) * .5 + k.m[4] / 1000 : k.x / 1000 + s / 2) * q, y = m + f + (k.m ? (k.m[1] + k.m[3]) * .5 + k.m[5] / 1000 : k.y / 1000 + s / 2) * q; this.pearl(g, x, y, Math.max(px * .042, s * q * .42)); } }
     return c;
   }
   pearl(g, x, y, r) {
@@ -247,6 +262,7 @@ export class Thread {
   paint(ms) {
     const t0 = performance.now(); let did = 0; const A = this.asks; this.asks = [];
     if (A.length) { const v = this.view, jobs = []; for (let i = 0; i < A.length; i += 2) jobs.push([A[i], A[i + 1], (A[i].x - v.x) ** 2 + (A[i].y - v.y) ** 2]); jobs.sort((a, b) => a[2] - b[2]); for (const [n, px] of jobs) { if (did && performance.now() - t0 > ms) return true; this.make(n, px); did++; } }
+    const Q = this.print; if (!did && Q?.todo.length) { const g = Q.g, asks = this.asks; while (Q.todo.length && (!did || performance.now() - t0 < ms)) { const n = Q.todo.pop(), s = sizeAt(n.d) * 1.25; this.asks = []; this.board(g, n, Q.K); if (this.asks.length) this.make(n, this.asks[1]); g.clearRect(n.x - s / 2, n.y - s / 2, s, s); this.board(g, n, Q.K); did++; } this.asks = asks; return true; }
     if (!did && this.rest) { while (this.rest.length && performance.now() - t0 < ms) { const n = this.rest.pop(); if (!n.pics?.[72]) this.make(n, 72); if (!n.pics[20]) this.make(n, 20); this.learn(n); } if (!this.rest.length) this.rest = null; return !!this.rest; }
     return did > 0;
   }
@@ -268,50 +284,66 @@ export class Thread {
     this.ember = glow([[0, 'rgb(255 150 70 / .95)'], [.45, 'rgb(255 104 34 / .6)'], [.7, 'rgb(214 60 14 / .22)'], [1, 'rgb(180 40 8 / 0)']]); this.halo = glow([[0, 'rgb(255 236 200 / .5)'], [.4, 'rgb(255 214 150 / .2)'], [1, 'rgb(255 200 120 / 0)']]);
     const s = canvas(128), k = s.getContext('2d'); k.shadowColor = 'rgb(4 2 1 / .95)'; k.shadowBlur = 16; k.shadowOffsetX = 200; k.fillRect(-200 + 24, 24, 80, 80); this.shade = s;
   }
-  rope(e, k) {
-    const g = this.g, w = e.w, c = e.won ? GOLD : RED, px = w * k; g.lineCap = 'butt';
+  rope(g, e, k) {
+    const w = e.w, c = e.won ? GOLD : RED, px = w * k; g.lineCap = 'butt';
     g.strokeStyle = c[0]; g.lineWidth = w; g.stroke(e.path); g.strokeStyle = c[1]; g.lineWidth = w * .82; g.stroke(e.path); if (px < 2) return;
     g.save(); g.translate(-w * .07, -w * .1); g.strokeStyle = c[2]; g.lineWidth = w * .56; g.stroke(e.path); if (px > 3.4) { g.translate(-w * .08, -w * .1); g.strokeStyle = c[3]; g.globalAlpha = e.won ? .8 : .45; g.lineWidth = w * .16; g.stroke(e.path); } g.restore();
     if (px > 3) { g.save(); g.globalAlpha = ss(3, 6, px) * .75; g.strokeStyle = c[0]; g.lineWidth = w * .13; g.stroke(this.twine(e, w)); g.restore(); }
   }
   /** A run of floors, or a board you only passed through: knots in the cord. */
-  knot(n, k) {
-    const g = this.g, e = n.cord || n.in?.cord, w = Math.max(6.5, e?.w || 5), c = n.won ? GOLD : RED, turns = n.run ? knots(n.run) : [1], len = t => (t > 0 ? t * w * .62 : w * 1.35) + w * .5; let at = -turns.reduce((a, t) => a + len(t), 0) / 2 + w * .25;
+  knot(g, n) {
+    const e = n.cord || n.in?.cord, w = Math.max(6.5, e?.w || 5), c = n.won ? GOLD : RED, turns = n.run ? knots(n.run) : [1], len = t => (t > 0 ? t * w * .62 : w * 1.35) + w * .5; let at = -turns.reduce((a, t) => a + len(t), 0) / 2 + w * .25;
     const one = (x, h, b) => { for (const [i, s, o] of [[0, 1, 0], [1, .8, 0], [2, .5, -.12], [3, .17, -.24]]) { g.strokeStyle = c[i]; g.lineWidth = b * s; g.beginPath(); g.moveTo(x - b * .28 + o * b, -h + o * b); g.quadraticCurveTo(x + b * .1 + o * b, 0, x + b * .28 + o * b, h + o * b); g.stroke(); } };
     g.save(); g.translate(n.x, n.y); g.rotate(n.run || !n.d ? n.dir : Math.atan2(n.y - n.up.y, n.x - n.up.x)); g.lineCap = 'round';
     for (const t of turns) { if (t > 0) for (let i = 0; i < t; i++) one(at + (i + .5) * w * .62, w * .62, w * .62); else { one(at + w * .5, w * .74, w * .9); one(at + w * .9, w * .5, w * .7); if (t < 0) one(at + w * .2, w * .5, w * .7); } at += len(t); } g.restore();
   }
-  draw(now) {
+  draw(now, moving) {
     const g = this.g, d = this.dpr, { x, y, k } = this.view, W = this.cv.width, H = this.cv.height, K = k * d, tx = W / 2 - x * K, ty = H / 2 - y * K, T = this.tree, set = () => g.setTransform(K, 0, 0, K, tx, ty); this.tick = (this.tick || 0) + 1; this.asks = []; this.cloth();
     const X0 = x - W / 2 / K, X1 = x + W / 2 / K, Y0 = y - H / 2 / K, Y1 = y + H / 2 / K, sees = (n, q) => n.x + q > X0 && n.x - q < X1 && n.y + q > Y0 && n.y - q < Y1;
     /* the cloth */
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1411'; g.fillRect(0, 0, W, H); const fine = ss(.3, .75, K); set(); const M4 = new DOMMatrix([.42, 0, 0, .42, 0, 0]);
     if (fine > 0) { this.weave.setTransform(M4); g.globalAlpha = fine; g.fillStyle = this.weave; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } const old = ss(.22, .8, K); if (old > 0) { g.globalAlpha = old; this.mottle.setTransform(new DOMMatrix([5, 0, 0, 5, 0, 0])); g.fillStyle = this.mottle; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } g.globalAlpha = 1;
-    /* cords */
-    const near = K > .34, E = near ? this.edges.filter(e => e.box[2] > X0 && e.box[0] < X1 && e.box[3] > Y0 && e.box[1] < Y1) : null, min = 1.1 / K; g.lineJoin = 'round';
-    this.loose(g, K);
-    if (near) {
-      g.save(); g.translate(3.2, 5); g.strokeStyle = 'rgb(5 2 1 / .5)'; g.lineCap = 'round'; for (const e of E) { g.lineWidth = e.w * 1.3 + 2; g.stroke(e.path); } g.restore();
-      for (const e of E) if (!e.main) this.rope(e, K); for (const e of E) if (e.main) this.rope(e, K);
-    } else for (const [c, s] of [[0, 1.5], [1, 1], [2, .6]]) for (const e of this.far) { const px = e.w * K; if (c === 2 && px < 1.6) continue; g.strokeStyle = (e.won ? GOLD : RED)[e.won && px < 1.6 ? c + 1 : px < 1.6 && c ? 2 : c]; g.globalAlpha = c ? 1 : .8; g.lineWidth = Math.max(e.w, min) * s; g.stroke(e.path); } g.globalAlpha = 1;
-    for (const n of T.spine) if (n.run && sees(n, 90)) this.knot(n, K);
+    const show = T.all.filter(n => (n.touched || n.here) && sees(n, 80)), P = this.sheet(K, moving, this.trip && this.trip.b.k * d > .56), lay = c => { g.imageSmoothingQuality = 'high'; g.drawImage(c, P.x, P.y, c.width / P.K, c.height / P.K); };
+    if (P) lay(P.under); else this.strings(g, K, sees, this.edges.filter(e => e.box[2] > X0 && e.box[0] < X1 && e.box[3] > Y0 && e.box[1] < Y1), show);
     if (this.at && this.at !== this.me) this.way(now, K);
-    /* boards */
-    const hot = this.calm ? .8 : .74 + .2 * Math.sin(now / 760), show = [], far = 1.2 - .2 * ss(.14, .5, K); let coals = false;
-    for (const n of T.all) { if (!n.touched && !n.here) { if (sees(n, 40)) this.knot(n, K); continue; } if (sees(n, 80)) show.push(n); }
-    if (K > .2) for (const n of show) { const s = sizeAt(n.d) * 1.6; g.drawImage(this.shade, n.x - s / 2 + 3, n.y - s / 2 + 5, s, s); }
+    const hot = this.calm ? .8 : .74 + .2 * Math.sin(now / 760); let coals = false;
     g.globalCompositeOperation = 'lighter'; for (const n of show) if (n.coal) { coals = true; const s = sizeAt(n.d) * (2.15 + .12 * hot); g.globalAlpha = hot * .9; g.drawImage(this.ember, n.x - s / 2, n.y - s / 2, s, s); } g.globalAlpha = 1;
     { const s = Math.max(260, 74 / K * d); g.drawImage(this.halo, this.me.x - s / 2, this.me.y - s / 2, s, s); } g.globalCompositeOperation = 'source-over';
-    for (const n of show) {
-      const up = n === this.at && n !== this.me ? 1.09 : 1, s = Math.max(sizeAt(n.d) * up * far, 3.4 / K * d), p = this.pic(n, s * K); if (!p || now - p.born < 220 && !this.calm) { g.fillStyle = n.core?.over === 'won' ? '#6b4d1d' : '#3a2f27'; g.fillRect(n.x - s * .48, n.y - s * .48, s * .96, s * .96); g.fillStyle = mix(n.cell.tint, M.bitumen, .72); g.fillRect(n.x - s * .42, n.y - s * .42, s * .84, s * .84); }
-      if (p) { const a = this.calm ? 1 : clamp((now - p.born) / 220); g.globalAlpha = a; g.drawImage(p.c, n.x - s / 2, n.y - s / 2, s, s); g.globalAlpha = 1; if (a < 1) this.wake(); }
-    }
+    if (P) { lay(P.over); if (this.at?.addr && this.at !== this.me && this.at.touched) this.board(g, this.at, K, now, true); } else for (const n of show) this.board(g, n, K, now, n === this.at && n !== this.me);
     /* each thread comes out of the cell you fell into */
-    if (K > .55) { g.lineCap = 'round'; for (const [c, w, o] of [['rgb(5 2 1 / .55)', 5.4, 1.2], [0, 3.6, 0], [2, 2.4, 0]]) for (const n of show) for (const q of n.kids) if (q.stitch) { g.strokeStyle = typeof c === 'string' ? c : (q.won ? GOLD : RED)[c]; g.lineWidth = w; g.save(); g.translate(o, o * 1.4); g.stroke(q.stitch.path); g.restore(); } }
+    if (K > .55) for (const n of show) for (const q of n.kids) if (q.stitch) {
+      const e = q.stitch, [x, y, u, v] = e.pts; g.fillStyle = 'rgb(5 2 1 / .85)'; g.beginPath(); g.ellipse(x, y, e.w * .85, e.w * .62, Math.atan2(v - y, u - x), 0, 7); g.fill();
+      g.save(); g.translate(e.w * .3, e.w * .45); g.strokeStyle = 'rgb(5 2 1 / .42)'; g.lineWidth = e.w * 1.25; g.lineCap = 'butt'; g.stroke(e.path); g.restore(); this.rope(g, e, K);
+    }
     if (k > .5) { g.fillStyle = '#b3a994'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `500 ${13 / k * Math.min(1, k)}px Piazzolla, Georgia, serif`; g.globalAlpha = ss(.5, .62, k) * .8; for (const n of T.spine) if (!n.run && sees(n, 80)) { const c = Math.cos(n.oa), s = Math.sin(n.oa), r = 50 / Math.max(Math.abs(c), Math.abs(s)) + 13; g.fillText(n.floor, n.x + c * r, n.y + s * r); } g.globalAlpha = 1; }
     this.needle(K, d);
     if (this.ring && document.body.classList.contains('keys')) { const n = this.ring, s = (n.run ? 50 : n.touched || n.here ? sizeAt(n.d) : 34) + 14 / Math.max(k, .4), w = 2.5 / k; g.lineWidth = w * 2.4; g.strokeStyle = '#17120f'; g.beginPath(); g.roundRect(n.x - s / 2, n.y - s / 2, s, s, s * .12); g.stroke(); g.lineWidth = w; g.strokeStyle = '#fff6e6'; g.stroke(); }
-    this.list.style.transform = `matrix(${k},0,0,${k},${this.w / 2 - x * k},${this.h / 2 - y * k})`; return coals;
+    return coals;
+  }
+  /** All that lies under the boards: the cords, the knots in them, and the shade of the boards themselves. */
+  strings(g, K, sees, E, show) {
+    const min = 1.1 / K; g.lineJoin = 'round'; this.loose(g, K);
+    if (K > .34) {
+      g.save(); g.translate(3.2, 5); g.strokeStyle = 'rgb(5 2 1 / .5)'; g.lineCap = 'round'; for (const e of E) { g.lineWidth = e.w * 1.3 + 2; g.stroke(e.path); } g.restore();
+      for (const e of E) if (!e.main) this.rope(g, e, K); for (const e of E) if (e.main) this.rope(g, e, K);
+    } else for (const [c, s] of [[0, 1.5], [1, 1], [2, .6]]) for (const e of this.far) { const px = e.w * K; if (c === 2 && px < 1.6) continue; g.strokeStyle = (e.won ? GOLD : RED)[e.won && px < 1.6 ? c + 1 : px < 1.6 && c ? 2 : c]; g.globalAlpha = c ? 1 : .8; g.lineWidth = Math.max(e.w, min) * s; g.stroke(e.path); } g.globalAlpha = 1;
+    for (const n of this.tree.spine) if (n.run && sees(n, 90)) this.knot(g, n); for (const n of this.tree.all) if (!n.touched && !n.here && sees(n, 40)) this.knot(g, n);
+    if (K > .2) for (const n of show) { const s = sizeAt(n.d) * 1.6; g.drawImage(this.shade, n.x - s / 2 + 3, n.y - s / 2 + 5, s, s); }
+  }
+  /** One board in its frame; unlit until it has been painted. */
+  board(g, n, K, now, up) {
+    const s = Math.max(sizeAt(n.d) * (up ? 1.09 : 1) * (1.2 - .2 * ss(.14, .5, K)), 3.4 / K * this.dpr), p = this.pic(n, s * K), a = !p ? 0 : this.calm || !now ? 1 : clamp((now - p.born) / 220);
+    if (a < 1) { g.fillStyle = n.core?.over === 'won' ? '#6b4d1d' : '#3a2f27'; g.fillRect(n.x - s * .48, n.y - s * .48, s * .96, s * .96); g.fillStyle = n.cell ? mix(n.cell.tint, M.bitumen, .72) : '#241b16'; g.fillRect(n.x - s * .42, n.y - s * .42, s * .84, s * .84); this.wake(); }
+    if (p) { g.globalAlpha = a; g.drawImage(p.c, n.x - s / 2, n.y - s / 2, s, s); g.globalAlpha = 1; }
+  }
+  /** Seen from far off there are too many to draw in every frame: they are printed once, at about this size, and the print is moved about. In motion one of nearly the right size will do. */
+  sheet(K, moving, passing) {
+    const { x0, y0, x1, y1 } = this.box, m = 60, wide = Math.max(x1 - x0, y1 - y0) + 2 * m, P = this.print; if (this.tree.all.length < 80) return null;
+    if (P && moving && K < P.K * 2 && K > P.K / 2.8) return P;
+    let L = this.all.k * this.dpr * 1.02, top = 0; while (L * wide < 2300 && L < .56) { top = L; if (L >= K * .999) break; L *= 1.6; } if (!top || top < K * (moving ? .5 : .999)) return null; if (P && P.K === top) return P; if (passing) return null;
+    const w = Math.ceil((x1 - x0 + 2 * m) * top), h = Math.ceil((y1 - y0 + 2 * m) * top), Q = this.print = { K: top, x: x0 - m, y: y0 - m, under: P?.under || canvas(1), over: P?.over || canvas(1), todo: [] };
+    const all = this.tree.all.filter(n => n.touched || n.here), on = c => { c.width = w; c.height = h; const g = c.getContext('2d'); g.setTransform(top, 0, 0, top, -Q.x * top, -Q.y * top); return g; }, asks = this.asks; this.asks = [];
+    this.strings(on(Q.under), top, () => true, this.edges, all); const g = Q.g = on(Q.over); for (const n of all) this.board(g, n, top); for (let i = 0; i < this.asks.length; i += 2) Q.todo.push(this.asks[i]); this.asks = asks; const { x, y } = this.view; Q.todo.sort((a, b) => (b.x - x) ** 2 + (b.y - y) ** 2 - (a.x - x) ** 2 - (a.y - y) ** 2); return Q;
   }
   /** Beyond the last floor the thread runs on and is lost in the dark. */
   loose(g, K) {
@@ -345,17 +377,19 @@ export class Thread {
       if (this.zoom) { const z = this.zoom, k = v.k * Math.exp((Math.log(z.k) - Math.log(v.k)) * (1 - Math.exp(-dt / 70))); this.about(k, z.x, z.y); if (Math.abs(Math.log(z.k / v.k)) < .002) { this.about(z.k, z.x, z.y); this.zoom = null; } moving = true; }
       if (!this.fingers.size) { const [a, b] = this.v; if (Math.hypot(a, b) > .012) { v.x -= a * dt / v.k; v.y -= b * dt / v.k; const s = Math.exp(-dt / 330); this.v = [a * s, b * s]; moving = true; } else this.v = [0, 0]; const h = this.hold(v), s = 1 - Math.exp(-dt / 110); if (Math.hypot(h.x - v.x, h.y - v.y) * v.k > .3) { v.x += (h.x - v.x) * s; v.y += (h.y - v.y) * s; moving = true; } }
     }
-    const coals = this.draw(t); this.signs(); if (!this.rest && !this.rested) { this.rested = this.tree; const x = this.me.x, y = this.me.y; this.rest = this.tree.all.filter(n => n.touched || n.here).sort((a, b) => (b.x - x) ** 2 + (b.y - y) ** 2 - (a.x - x) ** 2 - (a.y - y) ** 2); }
-    if (this.paint(moving ? 2.5 : 9)) this.more = true;
+    const coals = this.draw(t, moving); this.signs(); if (!moving) this.lie(); if (!this.rest && !this.rested) { this.rested = this.tree; const x = this.me.x, y = this.me.y; this.rest = this.tree.all.filter(n => n.touched || n.here).sort((a, b) => (b.x - x) ** 2 + (b.y - y) ** 2 - (a.x - x) ** 2 - (a.y - y) ** 2); }
+    if (moving && (dt > 21 || !this.shown) && !this.waited) this.waited = this.more = this.shown = true; else { this.waited = false; if (this.paint(moving ? 2.5 : 9)) this.more = true; }      // a late frame does not paint as well, nor does the first
     if (moving || this.more) requestAnimationFrame(q => this.frame(q)); else if (coals && !this.calm) setTimeout(() => requestAnimationFrame(q => this.frame(q)), 34); else this.running = false;
   }
+  /** The real buttons lie over the picture of theirs. They follow when it has come to rest: to move hundreds of them in every frame would cost more than all the drawing. */
+  lie() { const { x, y, k } = this.view, m = `matrix(${k},0,0,${k},${this.w / 2 - x * k},${this.h / 2 - y * k})`; if (this.lies !== m) this.list.style.transform = this.lies = m; }
   /** Keep some of it in sight. */
   hold(v) { const b = this.box, mx = Math.max(0, this.w / 2 / v.k - 150), my = Math.max(0, this.h / 2 / v.k - 150), c = (x, a, z) => (a > z ? (a + z) / 2 : clamp(x, a, z)); return { k: v.k, x: c(v.x, Math.min(b.x0 + mx, (b.x0 + b.x1) / 2), Math.max(b.x1 - mx, (b.x0 + b.x1) / 2)), y: c(v.y, Math.min(b.y0 + my, (b.y0 + b.y1) / 2), Math.max(b.y1 - my, (b.y0 + b.y1) / 2)) }; }
   about(k, x, y) { const v = this.view; k = clamp(k, this.least, this.most); const wx = v.x + (x - this.w / 2) / v.k, wy = v.y + (y - this.h / 2) / v.k; v.k = k; v.x = wx - (x - this.w / 2) / k; v.y = wy - (y - this.h / 2) / k; }
   fly(to, ms = 700) { this.zoom = null; this.v = [0, 0]; if (this.calm) { this.view = { ...to }; this.trip = null; } else this.trip = { a: { ...this.view }, b: to, ms, t0: null }; this.wake(); }
   /** The way back is offered when you have lost sight of the needle. */
   signs() {
-    const v = this.view, n = this.me, x = this.w / 2 + (n.x - v.x) * v.k, y = this.h / 2 + (n.y - v.y) * v.k, lost = x < 10 || y < 60 || x > this.w - 10 || y > this.h - 20, whole = v.k > this.all.k * 1.25; if (this.homeB.hidden === lost) this.homeB.hidden = !lost; if (this.wholeB.hidden === whole) this.wholeB.hidden = !whole;
+    const v = this.view, n = this.me, x = this.w / 2 + (n.x - v.x) * v.k, y = this.h / 2 + (n.y - v.y) * v.k, lost = x < 10 || y < 60 || x > this.w - 10 || y > this.h - 20, whole = v.k > this.all.k * 1.25; if (this.homeB.hidden === lost) this.homeB.hidden = !lost; this.says.classList.toggle('off', lost && !this.at); if (this.wholeB.hidden === whole) this.wholeB.hidden = !whole;
   }
 
   /* ---------- hands ---------- */
@@ -389,7 +423,7 @@ export class Thread {
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => { if (!this.fingers.size) this.point(this.ring && document.body.classList.contains('keys') ? this.ring : null); });
     cv.addEventListener('wheel', e => { e.preventDefault(); this.trip = null; this.v = [0, 0]; const z = -e.deltaY * (e.deltaMode === 1 ? 24 : 1) * (e.ctrlKey ? .012 : .0021), [x, y] = xy(e); this.zoom = { k: clamp((this.zoom?.k || this.view.k) * Math.exp(z), this.least, this.most), x, y }; if (this.calm) { this.about(this.zoom.k, x, y); this.zoom = null; } this.wake(); }, { passive: false });
-    this.homeB.onclick = () => { this.fly(this.near()); this.buttonOf(this.me).focus({ preventScroll: true }); }; this.wholeB.onclick = () => { this.fly({ ...this.all }, 900); this.buttonOf(this.me).focus({ preventScroll: true }); };
+    this.homeB.onclick = () => { this.fly(this.near()); this.buttonOf(this.me)?.focus({ preventScroll: true }); }; this.wholeB.onclick = () => { this.fly({ ...this.all }, 900); this.buttonOf(this.me).focus({ preventScroll: true }); };
     this.list.addEventListener('click', e => { const i = e.target.dataset?.i; if (i !== undefined) this.choose(this.order[i]); });
     this.list.addEventListener('focusin', e => { const n = this.order[e.target.dataset.i]; if (!n) return; if (this.ring) this.buttonOf(this.ring).tabIndex = -1; e.target.tabIndex = 0; this.ring = n; if (document.body.classList.contains('keys')) { this.point(n); this.show(n); } this.wake(); });
     this.list.addEventListener('focusout', () => { this.wake(); });
@@ -401,7 +435,7 @@ export class Thread {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const n = this.ring || this.me, D = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; let to = null;
     if (e.key === '+' || e.key === '=') this.fly(this.hold({ x: n.x, y: n.y, k: Math.min(this.most, this.view.k * 1.5) }), 260); else if (e.key === '-') this.fly(this.hold({ x: n.x, y: n.y, k: Math.max(this.least, this.view.k / 1.5) }), 260);
     else if (e.key === 'Home') to = this.me; else if (e.key === 'End') to = this.tree.spine[this.tree.spine.length - 1]; else if (e.key === 'PageUp') to = n.up || n.out; else if (e.key === 'PageDown') to = n.kids[0] || (n.d ? null : n.in); else if (D) to = this.toward(n, D); else return;
-    e.preventDefault(); if (to) this.buttonOf(to).focus({ preventScroll: true });
+    e.preventDefault(); if (to) this.buttonOf(to)?.focus({ preventScroll: true });
   }
   toward(n, [dx, dy]) {
     let best = null, s = 1e12; for (const o of this.order) { const x = o.x - n.x, y = o.y - n.y, along = x * dx + y * dy, off = Math.abs(x * dy - y * dx); if (along < 12 || off > along * 2.2) continue; const kin = o.up === n || n.up === o || o === n.in || o === n.out ? .7 : 1, q = (along + off * 1.9) * kin; if (q < s) { s = q; best = o; } } return best;
