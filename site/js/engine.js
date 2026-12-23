@@ -184,16 +184,18 @@ export class Engine {
   travel(addr) {
     const legs = this.leave();
     let p = this.cam.place;
-    const chain = a => { const out = [a]; for (let i = 0; i < 60; i++) { const j = a.lastIndexOf('-'); a = j < 0 ? String(+a + 1) : a.slice(0, j); out.push(a); } return out; };
+    const far = 60 + Math.abs(parseInt(addr) - parseInt(p.core.addr)) + addr.split('-').length + p.core.addr.split('-').length;
+    const chain = a => { const out = [a]; for (let i = 0; i < far; i++) { const j = a.lastIndexOf('-'); a = j < 0 ? String(+a + 1) : a.slice(0, j); out.push(a); } return out; };
     const want = chain(addr);
     let guard = 0;
-    while (!want.includes(p.core.addr) && guard++ < 60) { const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); p = u; }
+    while (!want.includes(p.core.addr) && guard++ < far) { const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); p = u; }
     const down = want.slice(0, want.indexOf(p.core.addr)).reverse();
     for (const a of down) {
       const c = this.world.core(a), { slot } = this.world.parent(c);
       legs.push({ place: p, slot, a: 0, b: 1 });
       p = { core: c, up: p, slot };
     }
+    if (legs.length > 24) legs.splice(12, legs.length - 24);      // a very long way: the middle, at full speed, would only flicker, so it is left out
     return this.fly(legs);
   }
 
@@ -254,7 +256,7 @@ export class Engine {
     core.ver++; core.n++; core.touched = true; this.world.stamp(core);
     const st = core.game.status(core.s);
     if (st && !core.over) {
-      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core);
+      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core, quiet);
       if (!quiet) st === 'won' ? this.cascade() : (this.hooks.sound?.('lose', core.level), this.hooks.lost?.(core, st));
     }
     this.wake(core); this.touch(500); this.hooks.change?.(core);
