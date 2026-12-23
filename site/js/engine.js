@@ -243,7 +243,7 @@ export class Engine {
       if ((action.type === 'tap' || action.key === 'space' || action.key === 'enter')) { this.redeal(); return true; }
       return false;
     }
-    if (this.busy(core)) return false; if (this.world.falls) { if (action.type !== 'tap' || !action.slot) return false; this.dive(action.slot); return true; }      // in there nothing is played but the falling (mirror.js)
+    if (this.busy(core)) return false; if (this.world.falls) { const slot = this.world.meant(core, action); if (slot) this.dive(slot); return !!slot; }      // in there nothing is played but the falling (mirror.js)
     this.hint = null;
     if (!core.game.act(core.s, action, this.ctx(core))) return false;
     core.v.run = true; core.v.hand = action.slot;

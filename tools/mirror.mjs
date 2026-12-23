@@ -1,7 +1,7 @@
 // node --no-warnings --experimental-vm-modules tools/mirror.mjs [runs]
 // The board inside itself has one law: where you are and what the board looks like are the same fact. Checked with random hands on the real page:
 // falls, climbs, wheels both ways, keys, hints, pinches let go half way, reloads and crashes. After every one of them that comes to rest:
-//   the lamps are the starting lamps, flipped once for each lamp in the path;   you are as many boards deep as the path is long, through the same lamps;
+//   the board is the starting board, moved once for each cell in the path;   you are as many boards deep as the path is long, through the same lamps;
 //   what is stored is what is on the board;   nothing is locked, nothing threw.
 // And: following the hints always finishes, and lands on the next stage;  climbing out of the outermost board leaves for the labyrinth you came from.
 import { Page } from './laws/page.mjs';
@@ -9,22 +9,24 @@ const N = +process.argv[2] || 60, around = (n, i) => { const r = i / n | 0, c = 
 let seen = 0, wins = 0, leaves = 0, reloads = 0, most = 0; const bad = [];
 const starts = new Map();
 /** The lamps a stage begins with, asked of a page that has never played it. */
-async function start(k, deal) { const id = k + '/' + deal; if (!starts.has(id)) { const p = await Page.open({ hash: '#mirror-' + k }); await p.run(300); const w = p.world, c = w.core(String(k)); if (deal) { c.deal = deal; w.deal(c); } starts.set(id, [...c.s.on]); p.close(); } return starts.get(id); }
+async function start(k, deal) { const id = k + '/' + deal; if (!starts.has(id)) { const p = await Page.open({ hash: '#mirror-' + k }); await p.run(300); const w = p.world, c = w.core(String(k)); if (deal) { c.deal = deal; w.deal(c); } starts.set(id, structuredClone(c.s.on || c.s.p)); p.close(); } return starts.get(id); }
+/** The tiles between a place and the gap move up, one at a time, if they are in one line. (Not the way the game does it.) */
+function push(p, n, from) { const z = p.indexOf(0), row = (from / n | 0) === (z / n | 0), col = from % n === z % n; if (from < 0 || from === z || !row && !col) return; for (const d = (row ? 1 : n) * Math.sign(from - z); p.indexOf(0) !== from;) { const g = p.indexOf(0); p[g] = p[g + d]; p[g + d] = 0; } }
 async function law(p, what) {
-  if (p.world.law !== 'mirror' || p.at.over) return; seen++; const c = p.at, s = c.s, want = [...(await start(+c.addr, c.deal))]; for (const x of s.path) for (const j of around(s.n, +x.slice(1))) want[j] ^= 1;
+  if (p.world.law !== 'mirror' || p.at.over) return; seen++; const c = p.at, s = c.s, want = [...(await start(+c.addr, c.deal))]; for (const x of s.path) if (s.on) for (const j of around(s.n, +x.slice(1))) want[j] ^= 1; else push(want, s.n, want.indexOf(+x.slice(1)));
   const say = t => bad.push(`${what}: ${t} (stage ${c.addr}, path ${s.path.join(' ')})`);
-  if (String(want) !== String(s.on)) say(`the lamps are ${s.on} and the way in says ${want}`);
+  if (String(want) !== String(s.on || s.p)) say(`the board is ${s.on || s.p} and the way in says ${want}`);
   const way = []; for (let q = p.e.cam.place; way.length < s.path.length && q.up; q = q.up) way.unshift(q.slot); if (String(way) !== String(s.path)) say(`you are in ${way.join(' ') || 'the outermost board'}`);
   if (p.e.lock) say('locked at rest'); if (p.errors.length) say('threw ' + p.errors.splice(0)[0].slice(0, 300)); most = Math.max(most, s.path.length);
 }
 for (let run = 0; run < N; run++) {
-  let r = run * 7919 + 13; const rnd = n => (r = (r * 48271) % 2147483647) % n, k = run % 7, did = []; let p = await Page.open({ hash: '#mirror-' + k, random: run + 3, ...(run % 3 === 2 ? { w: 390, h: 844 } : {}), reduced: run % 5 === 4 }); await p.run(400); await law(p, `run ${run}: the start`);
+  let r = run * 7919 + 13; const rnd = n => (r = (r * 48271) % 2147483647) % n, k = run % 14, did = []; let p = await Page.open({ hash: '#mirror-' + k, random: run + 3, ...(run % 3 === 2 ? { w: 390, h: 844 } : {}), reduced: run % 5 === 4 }); await p.run(400); await law(p, `run ${run}: the start`);
   for (let i = 0; i < 26 && p.world.law === 'mirror'; i++) {
-    const c = p.at, n = c.s.n, slot = 'c' + rnd(n * n), dt = rnd(4) ? 25 : 400, what = ['fall', 'fall', 'fall', 'wheel in', 'wheel in', 'wheel out', 'climb', 'key out', 'hint', 'half way', 'back and forth', 'reload', 'crash', 'again'][rnd(14)]; did.push(what + (/(fall|in|way|forth)$/.test(what) ? ' ' + slot : ''));
+    const c = p.at, n = c.s.n, any = () => { const x = rnd(n * n); return c.s.on ? 'c' + x : x ? 't' + x : 'gap'; }, slot = any(), dt = rnd(4) ? 25 : 400, what = ['fall', 'fall', 'fall', 'wheel in', 'wheel in', 'wheel out', 'climb', 'key out', 'hint', 'half way', 'back and forth', 'reload', 'crash', 'again'][rnd(14)]; did.push(what + (/(fall|in|way|forth)$/.test(what) ? ' ' + slot : ''));
     if (what === 'fall') p.tap(slot); else if (what === 'hint') { p.press('hint'); await p.run(300); p.hint(); }
     else if (what === 'wheel in') for (let j = 0; j < 14; j++) { p.wheel(-120, slot); await p.run(20 + rnd(50), dt); } else if (what === 'wheel out') for (let j = 0; j < 10; j++) { p.wheel(120); await p.run(20 + rnd(50), dt); }
     else if (what === 'climb') p.press('climb'); else if (what === 'key out') p.key('Escape'); else if (what === 'again') p.press('deal');
-    else if (what === 'half way') { p.tap(slot); await p.run(rnd(500)); p.wheel(rnd(2) ? 120 : -120); } else if (what === 'back and forth') { p.tap(slot); await p.run(rnd(900)); p.press('climb'); await p.run(rnd(300)); p.tap('c' + rnd(n * n)); }
+    else if (what === 'half way') { p.tap(slot); await p.run(rnd(500)); p.wheel(rnd(2) ? 120 : -120); } else if (what === 'back and forth') { p.tap(slot); await p.run(rnd(900)); p.press('climb'); await p.run(rnd(300)); p.tap(any()); }
     else { const calm = p.quiet && rnd(2); await p.run(calm ? 1500 : rnd(700)); const st = p.close(what === 'reload'), o = { storage: st, hash: p.location.hash, random: run + i, w: p.w, h: p.h }, was = [c.addr, [...c.s.path]]; reloads++; p = await Page.open(o); await p.run(400);
       if ((what === 'reload' || calm) && !c.over && p.world.law === 'mirror' && String([p.at.addr, p.at.s.path]) !== String(was)) bad.push(`run ${run}: reloaded in ${was} and came back in ${[p.at.addr, p.at.s.path]}`); }
     if (rnd(4)) { if (!(await p.until(() => p.quiet, 20000, dt))) bad.push(`run ${run}: never came to rest after ${did.join(', ')}`); await p.run(150); await law(p, `run ${run}: ${did.slice(-6).join(', ')}`); }
@@ -33,8 +35,8 @@ for (let run = 0; run < N; run++) {
   p.close();
   // and a player who takes every hint
   if (run < 24) {
-    const q = await Page.open({ hash: '#mirror-' + run % 12, random: run + 1 }); await q.run(400); const from = +q.at.addr; let i = 0;
-    for (; i < 60 && +q.at.addr === from; i++) { if (!q.hint()) { bad.push(`stage ${from}: no hint with the lamps ${q.at.s.on}`); break; } await q.until(() => q.quiet, 20000); await q.run(100); }
+    const q = await Page.open({ hash: '#mirror-' + run, random: run + 1 }); await q.run(400); const from = +q.at.addr; let i = 0;
+    for (; i < 160 && +q.at.addr === from; i++) { if (!q.hint()) { bad.push(`stage ${from}: no hint with the board ${q.at.s.on || q.at.s.p}`); break; } await q.until(() => q.quiet, 20000); await q.run(100); }
     if (+q.at.addr !== from + 1) bad.push(`stage ${from}: ${i} hints led to stage ${q.at.addr}`); else { wins++; await law(q, `after winning stage ${from}`); if (q.at.s.path.length) bad.push(`stage ${from}: the next one began ${q.at.s.path.length} deep`); } q.close();
   }
 }

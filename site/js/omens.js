@@ -32,7 +32,7 @@ export class Omens {
 
   /** What a win inside a cell would do, for whoever is about to fall into it. */
   inside(core, slot) {
-    const e = this.engine; if (this.world.falls) return 'Fall through it, and it flips, with the lamps beside it.'; if (core.over === 'won' || this.world.loopAt(core, slot)) return ''; const child = this.world.child(core, slot); if (child.over === 'won') return '';
+    const e = this.engine; if (this.world.falls) return this.world.tells(core, slot); if (core.over === 'won' || this.world.loopAt(core, slot)) return ''; const child = this.world.child(core, slot); if (child.over === 'won') return '';
     if (core.over) return e.wound(core) ? 'Win there, and this board goes on.' : ''; if (this.world.loaded(core, slot)) return 'Win there, and this board is finished.';
     const w = core.game.stake(core.s, slot); return w ? `Win there, and ${from(w)}.` : '';
   }

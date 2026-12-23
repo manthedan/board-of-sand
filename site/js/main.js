@@ -90,8 +90,8 @@ function describe() {
     const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
     li.classList.toggle('won', u.core.over === 'won'); li.classList.toggle('lost', !!engine.wound(u.core));
     li.classList.toggle('ember', fuse.includes(u.core)); li.classList.toggle('loaded', !fuse.includes(u.core) && !u.core.over && world.loaded(u.core, slot));      // a bead that glows falls with this board; one that only glimmers waits for the board below it
-    b.textContent = world.falls ? 'The same board' : u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
-    s.textContent = ' in ' + (world.falls ? spotOf(u.core, slot) : engine.cellOf(u.core, slot).label);
+    b.textContent = world.falls ? (u.core.type === 'lights' ? 'The same board' : 'The same picture') : u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
+    s.textContent = ' in ' + (world.falls && u.core.type === 'lights' ? spotOf(u.core, slot) : engine.cellOf(u.core, slot).label);
     li.append(b, s); list.append(li);
   }
   $('law').textContent = '';
