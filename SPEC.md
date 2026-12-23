@@ -110,3 +110,10 @@ Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bis
 - `node tools/play.mjs <id> [out.png] ['{"type":"tap","slot":"c1"}' ...]`: opens the real app on a world made only of that game, sends the
   actions, takes a screenshot. The nested boards show here.
 Both load your module directly, so `games/index.js` does not need to list it.
+
+The whole labyrinth:
+- `node --no-warnings --experimental-vm-modules tools/laws.mjs [deep] [law ...]`: the laws (every win makes its move, nothing locks, an address
+  is a place, nothing is forgotten) on the real page with a pretended clock. 30 s; deep, 10 min. `tools/interrupt.mjs`: the same in a real browser.
+- `node tools/fit.mjs [folder]`: every game on 16 screens: words, buttons and board inside the window and clear of each other.
+- `node tools/keys.mjs`: the game from the first board on with a keyboard and nothing else.
+- `node tools/chaos.mjs <seconds> <seed> [flat]`: a visitor with bad manners and worse luck.
