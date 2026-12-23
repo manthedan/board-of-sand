@@ -265,7 +265,7 @@ function hold() {       // keep holding a cell and it swallows you
 /** A finger that has pulled something along and then stays where it is wants to go in there. */
 function rest(g, p) {
   if (g.still && near(p, g.still, 5)) return; g.still = p; clearTimeout(g.hold);
-  g.hold = setTimeout(function wait() { if (grab !== g || !engine.settled) return; if (engine.busy(engine.cam.place.core)) { g.hold = setTimeout(wait, 200); return; } const slot = engine.inward({ type: 'rest' }); if (slot) { g.slot = slot; g.moved = false; hold(); } }, 620);
+  g.hold = setTimeout(function wait() { if (grab !== g || !engine.settled) return; if (engine.busy(engine.cam.place.core)) { g.hold = setTimeout(wait, 200); return; } const slot = engine.inward({ type: 'rest' }); if (slot) { g.slot = slot; g.moved = false; hold(); } }, 900);
 }
 function drop() { if (!grab) return; clearTimeout(grab.hold); const g = grab; grab = null; if (g.touch) { engine.hover = null; engine.touch(60); } if (g.held) { engine.cam.pinch = false; engine.release(); } return g; }
 canvas.addEventListener('pointermove', e => {
@@ -277,7 +277,7 @@ canvas.addEventListener('pointermove', e => {
     pinch = d; return;
   }
   if (!grab) { if (e.pointerType === 'mouse' && !early) hoverAt(p); return; }
-  if (grab.held) return;
+  if (grab.held) { if (!grab.still || near(p, grab.still, 14)) return; engine.cam.pinch = grab.held = false; grab.moved = true; engine.release(); }      // it was only thinking: it walks on
   const dx = p[0] - grab.x, dy = p[1] - grab.y, far = Math.hypot(dx, dy) / engine.dpr;
   const game = engine.cam.place.core.game, [bx, by] = spot(p), drag = game.drag && grab.inside;
   if (!grab.moved && far > (grab.touch ? 16 : 9)) {      // a fingertip rolls further than a mouse slips

@@ -143,9 +143,14 @@ const reach = G => Math.min(G.s * .5, 66);
 function pull(s, a, v) {
   if (a.phase === 'start') return -1;
   const h = v.pull ||= { n: 0 }, me = here(s), G = gates(s, v), T = a.phase === 'end' ? 20 : reach(grid(s.n)); h.x ??= a.x; h.y ??= a.y;
-  const can = d => (open(s, me, d) && !doorAt(s, me, d)) || !!inside(v) && G[d] === me, dx = a.x - h.x, dy = a.y - h.y; let first = -1;
-  for (const [q, d] of [[Math.abs(dx), dx > 0 ? 0 : 2], [Math.abs(dy), dy > 0 ? 1 : 3]].sort((x, y) => y[0] - x[0])) {
-    if (q < T || d === h.d && h.on !== undefined && (a[d & 1 ? 'y' : 'x'] - h.on) * D4[d][d & 1] < 0) continue;
+  const can = d => (open(s, me, d) && !doorAt(s, me, d)) || !!inside(v) && G[d] === me; let first = -1;
+  const on = h.d === undefined ? 0 : D4[h.d][h.d & 1], pos = k => a[k ? 'y' : 'x'], was = k => h[k ? 'y' : 'x']; if (on && (h.far === undefined || (pos(h.d & 1) - h.far) * on > 0)) h.far = pos(h.d & 1);
+  const along = k => {       // which way on this axis, and how far; to turn round is measured from where the finger was furthest
+    const q = pos(k) - was(k), back = on && (h.d & 1) === k ? (h.far - pos(k)) * on : 0;
+    return back >= T ? [back, (h.d + 2) & 3] : [Math.abs(q), k ? (q > 0 ? 1 : 3) : q > 0 ? 0 : 2];
+  };
+  for (const [q, d] of [along(0), along(1)].sort((x, y) => y[0] - x[0])) {
+    if (q < T || d === h.d && h.on !== undefined && (pos(d & 1) - h.on) * on < 0) continue;
     if (can(d)) return d; if (first < 0) first = d;
   }
   return first;
@@ -497,7 +502,7 @@ export default {
       if (a.again && !(v.press?.d === dir && ctx.now - v.press.t < 1200)) return false;
       v.press = { d: dir, t: ctx.now }; if (a.again && !free(me, dir)) return false;
     }
-    if (a.held) v.pull = { d: dir, n: 1 };
+    if (a.held) v.pull = { d: dir, n: 0, no: -1 };                          // a finger that has come out with us: it has not done anything here yet, so its rest means nothing
     if (dir >= 0) return run(dir);
     if (a.type !== 'tap' || !a.slot) return false;
     const to = +a.slot.slice(1); if (to === me) return false;
@@ -523,10 +528,10 @@ export default {
       if (h.t !== undefined && ctx.now - h.t > 260 && a.slot && Math.hypot(a.x - h.x, a.y - h.y) < 60) return this.act(s, { type: 'tap', slot: a.slot }, ctx);      // a tap that slipped
       return d >= 0 && run(d);
     }
-    if (d < 0) { if (h.d !== undefined) { const k = h.d & 1 ? 'y' : 'x', q = D4[h.d][h.d & 1]; if ((a[k] - h[k]) * q > 0) h[k] = a[k]; } return false; }      // to turn round is measured from where the finger was furthest
+    if (d < 0) return false;
     if (!free(d)) { h[at] = a[at] - sg * reach(G) * .5; if (h.no !== d) ctx.sound('no'); h.no = d; return false; }
     const from = h[at], ok = run(d), way = [here(s), ...s.go], straight = way.every(i => (d & 1 ? i % s.n === here(s) % s.n : ((i / s.n) | 0) === ((here(s) / s.n) | 0)));
-    Object.assign(h, { x: a.x, y: a.y, d, n: h.n + 1, no: undefined, on: straight ? from + sg * G.s * Math.min(1.5, way.length * .8) : a[at] });      // straight on, the finger has to keep up with the spool
+    Object.assign(h, { x: a.x, y: a.y, far: a[at], d, n: h.n + 1, no: undefined, on: straight ? from + sg * G.s * Math.min(1.5, way.length * .8) : a[at] });      // straight on, the finger has to keep up with the spool
     return ok;
   },
   /** Does this walk lead out through a gate? Then its direction: the maze around goes on with it. (Asked before act.) */
