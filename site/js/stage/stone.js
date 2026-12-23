@@ -167,6 +167,21 @@ void mineral(int kind, vec3 col) {
   A *= 1. + .10 * fn.w;
 }
 
+/** A coal under its ash. g: how hot (glow - 10). It breathes: slowly, never twice the same, and the breath wanders along the shape; the stone lies still.
+    What burns is seen through the cracks and under the edges, and where the breath is strongest the crust itself turns red. Gives the light that comes out. */
+vec3 coal(float g) {
+  float on = smoothstep(0., .3, g); vec3 w = vec3(uBreath * .031, -uBreath * .023, uBreath * .017); vec4 a = n0(P * .8 + w, .5);
+  #ifdef LOW
+  float breath = .62 + .55 * a.w;
+  #else
+  vec4 b = n0(TURN * P - w * 1.7 + .3, 1.1); float breath = .58 + .62 * a.w + .34 * b.w;
+  #endif
+  vec4 c = n1(P + a.xyz * .012 + fn.xyz * .004, 1.3); float crack = 1. - smoothstep(.0, .13 + px * 5., c.y), under = 1. - clamp(vO.z, 0., 1.), hot = smoothstep(.62, .95, c.z + .30 * a.w);
+  float T = g * max(breath, .12) * (.16 + .74 * crack + .52 * hot * (.8 + .25 * fn.w) + .46 * under);
+  float ash = clamp(.5 + .55 * fn.w + .5 * a.w - crack * .7 - T * .6, 0., 1.) * (1. - under * .7);
+  A = mix(A, mix(vec3(.022, .017, .015), vec3(.19, .172, .158), ash), on); R = mix(R, .92, on); M *= 1. - on; CT *= 1. - on; SS *= 1. - on; FS *= 1. - on; flash.w *= 1. - on; G = mix(G, fn.xyz * .010 + a.xyz * .004, on);
+  return (vec3(1., .095, .004) * T * T * 3.4 + vec3(1., .40, .025) * smoothstep(.40, 1.1, T) * 2.8 + vec3(1., .76, .30) * smoothstep(.95, 1.7, T) * 2.2) * on;
+}
 float ggx(vec3 n, vec3 l, float r, float nv, float size) {           // times F, gives the light a lamp of some size leaves on polished stone
   vec3 h = normalize(l + V); float a = max(r * r, .002), a1 = clamp(a + size, 0., 1.), nl = max(dot(n, l), 0.), nh = max(dot(n, h), 0.), a2 = a1 * a1, d = (nh * a2 - nh) * nh + 1., k = a * .5 + .02;
   return a2 / (3.1416 * d * d) * (a / a1) * (a / a1 + .35) / 1.35 * .25 / ((nl * (1. - k) + k) * (nv * (1. - k) + k)) * nl;
@@ -207,6 +222,9 @@ void main() {
   A = mix(A, vec3(.135, .094, .058), dust * .55 * (1. - .5 * M)); R = mix(R, .85, dust * .6); CT *= 1. - dust * .8; M *= 1. - .6 * dust;
 #endif
   if (uEvN > 0) { fxStone(vW, Ng, length(vec2(length(wx), length(wy))), A, R, M, CT, G); FS *= 1. - fxLeaf; SS *= 1. - fxLeaf; flash.w *= 1. - fxLeaf; }      // gold leaf, cracks, powder (sand-shade.js)
+#ifndef PICTURE
+  vec3 fire = vFx.y > 9.5 ? coal(vFx.y - 10.) : vCol.rgb * vFx.y;
+#endif
   // the surface
   float far = clamp(px * 60., 0., 1.); vec3 g = (X * G.x + Y * G.y + Z * G.z) * uBump; g -= Ng * dot(g, Ng); vec3 N = normalize(Ng - g), Nc = normalize(Ng - g * .28); float nv = max(dot(N, V), .02), nc = max(dot(Nc, V), .02);
 #ifndef LOW
@@ -244,7 +262,7 @@ void main() {
   if (flash.w > .01) { vec3 nf = normalize(Ng + (X * flash.x + Y * flash.y + Z * flash.z) * .55), h = normalize(uKey + V); float k = pow(max(dot(nf, h), 0.), 90.); spec += mix(vec3(1.), A, M) * key * sh * k * flash.w * mix(.8, 2.6, M) + room(reflect(-V, nf), .12) * F0 * flash.w * so * .7; }
   vec3 o = lit + spec + max(key - uKeyC * pool, 0.) * sh * .012;      // and dust hangs in the light, or black stone would show no window at all
 #ifndef PICTURE
-  o += vCol.rgb * vFx.y * (1. + pow(1. - nc, 3.)); o += vec3(3.4, 1.35, .32) * ember * 1.6;
+  o += fire * (vFx.y > 9.5 ? 1. : 1. + pow(1. - nc, 3.)); o += vec3(3.4, 1.35, .32) * ember * 1.6;
 #endif
   float d = distance(vW, uEye);
 #ifdef LOW

@@ -133,7 +133,7 @@ export class Hall {
   hang(i, place, W, w, time) {
     const s = this.stage, S = winUniforms.uWinS.value[i], up = s.up(place), e = this.windows.get(up.core, place.slot, s.now); if (!e.t || !w) { e.born = e.t ? 0 : undefined; S.set(0, 0, 0, 0); return; } e.born ??= s.now;
     w *= this.open * (s.reduced || !e.born ? 1 : ss(0, 500, s.now - e.born)); const rest = s.reduced ? .5 : ss(.1, 1, this.rested.get(place.core) || 0);
-    S.set(w * lerp(.96, .22, rest), w * lerp(.98, .62, rest), .0 + .5 * rest, .5); winUniforms['uWin' + i].value = e.t;
+    S.set(w * lerp(.96, .34, rest), w * lerp(.98, .70, rest), .0 + .5 * rest, .5); winUniforms['uWin' + i].value = e.t;
     // glass of the cell's colour, and of what stands in it
     const slot = s.cellOf(up.core, place.slot); c1.set(slot.tint || M.lapis); if (e.hue) c1.lerp(c2.setRGB(e.hue[0] / 255, e.hue[1] / 255, e.hue[2] / 255, THREE.SRGBColorSpace), .6); const mx = Math.max(c1.r, c1.g, c1.b, .001), C = winUniforms.uWinC.value[i].set(c1.r / mx, c1.g / mx, c1.b / mx).lerp(v1.set(1, 1, 1), .5); C.multiplyScalar(lerp(3.1, 1.5, rest) / Math.max(.6, C.x * .3 + C.y * .55 + C.z * .15));
     // the lamp's direction as this board sees it, and the shape laid along it: upright for you, leaning towards the light
