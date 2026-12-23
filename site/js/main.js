@@ -94,13 +94,12 @@ function describe() {
     s.textContent = ' in ' + (world.falls ? spotOf(u.core, slot) : engine.cellOf(u.core, slot).label);
     li.append(b, s); list.append(li);
   }
-  stake();
   $('law').textContent = '';
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
     const s = document.createElement('span'); s.textContent = world.falls ? '' : `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
   }
-  document.title = 'The Board of Sand';
+  stake(); document.title = 'The Board of Sand';
 }
 /** Three boards or more stand ready to fall: hear it once, when you come under them. */
 const heard = new Set(); function foretell() { const p = engine.cam.place, n = mem.begun && !engine.lock && !p.core.over ? engine.fuse(p).length + 1 : 0, k = p.core.addr + '/' + n; if (n < 3 || heard.has(k)) return; heard.add(k); sound.play('fuse', p.core.level, { k: n }); }
@@ -111,7 +110,14 @@ function stake() {
   const p = engine.cam.place, core = p.core, { text, chain } = omens.stake(p), way = omens.way(p);
   $('stake').textContent = text; $('way').textContent = way.text; $('way').className = way.kind || '';
   document.querySelector('.here').dataset.first = way.kind === 'shut' || way.text && chain < 3 ? 'way' : 'stake';
-  $('deal').textContent = core.over ? 'Deal again' : 'New deal';
+  $('deal').textContent = core.over ? 'Deal again' : 'New deal'; squeeze();
+}
+/** The words keep clear of the board and of the buttons. When there is more to say than room to say it, the least needed goes first: beads far up, then the second gold line, the small print, and last the rule. */
+const SPARE = ['far', 'second', 'small', 'near', 'rule'];
+function squeeze() {
+  const box = document.querySelector('.where'), f = engine.frame; box.dataset.spare = ''; if (!engine.dpr) return;
+  const low = () => { const r = box.getBoundingClientRect(), c = document.querySelector('.controls').getBoundingClientRect(), side = c.left < r.right && c.right > r.left; return r.bottom + 6 > (side ? c.top : innerHeight) || document.body.classList.contains('tall') && r.bottom > (f.cy - f.size / 2) / engine.dpr; };
+  for (let i = 0; i < SPARE.length && low(); i++) box.dataset.spare = SPARE.slice(0, i + 1).join(' ');
 }
 const CHOOSE = 'Choose a cell to fall into.', THROUGH = 'Not from here. Go in through ', that = k => k.label.replace(/^(an?|the) /, 'this ');
 let sayT = 0;
@@ -190,7 +196,7 @@ function resize() {
     const low = cy + size * .47; document.body.style.setProperty('--under', Math.round(Math.min((low + h) / 2, low + 74)) + 'px');
   }
   gliding++; engine.frame = { cx: cx * d, cy: cy * d, size: size * d };
-  engine.resize(Math.round(w * d), Math.round(h * d)); engine.dpr = d;
+  engine.resize(Math.round(w * d), Math.round(h * d)); engine.dpr = d; squeeze();
 }
 addEventListener('resize', resize);
 /** From the opening's view to the one you play in, without a jump. */

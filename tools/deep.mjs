@@ -1,6 +1,6 @@
 // node tools/deep.mjs <hash> <out prefix> <w> <h> <dpr> step [step ...]     a step is js, or a number of ms to wait, or :name to take a picture, or @x,y / @down x,y / @move x,y / @up for the pointer
 import { open } from './browser.mjs';
-const [hash, out, w, h, dpr, ...steps] = process.argv.slice(2); const { p, errors, close } = await open({ url: `/site/index.html#${hash}`, w: +w, h: +h, dpr: +dpr, wait: 2600, touch: +w < 600 || +h < 500 });
+const [hash, out, w, h, dpr, ...steps] = process.argv.slice(2); const { p, errors, close } = await open({ url: `/site/index.html${process.env.FLAT ? "?flat" : ""}#${hash}`, w: +w, h: +h, dpr: +dpr, wait: 2600, touch: +w < 600 || +h < 500 });
 const cdp = await p.context().newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
 for (const s of steps) {
   if (/^\d+$/.test(s)) await p.waitForTimeout(+s); else if (s[0] === ':') { await p.screenshot({ path: `${out}-${s.slice(1)}.png` }); }
