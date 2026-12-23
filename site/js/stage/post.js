@@ -132,7 +132,7 @@ export class Lens {
 
   /** Has any stone, the lamp or the eye moved? Only then are the shadows drawn again. */
   moved(st) {
-    let h = 17; const L = st.lamps, k = L.key.position; for (const b of st.pool.map.values()) { if (!b.n) continue; const a = b.bits?.buffer === b.a.buffer ? b.bits : b.bits = new Uint32Array(b.a.buffer), n = b.n * 20; for (let i = 0; i < n; i++) h = Math.imul(h ^ a[i], 16777619); h = Math.imul(h ^ b.n, 31); }
+    const L = st.lamps, k = L.key.position; let h = st.pool.print();
     for (const v of [k.x, k.y, k.z, st.eye.position.x, st.eye.position.y, st.eye.position.z]) h = Math.imul(h ^ Math.round(v * 5e3), 16777619);
     let others = false; for (const c of st.scene.children) if (c !== st.pool.group && c !== st.plates.group && !c.isLight && c.visible) c.traverseVisible(m => { if (m.isMesh && m.castShadow) others = true; });
     const yes = h !== this.sig || L.stale || others || this.others; this.sig = h; L.stale = false; this.others = others; return yes;

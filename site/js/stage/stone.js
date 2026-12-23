@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { fxUniforms, FX_HEAD } from './sand-shade.js';
 import { ROOM, LIT, lightUniforms } from './light.js';
+import { ROW, HEAD } from './pool.js';
 
 /** Two volumes of noise that tile. a: slope (xyz) and height (w) of soft clouds. b: distance to the nearest
     grain, distance to its border, the grain's own number, other clouds. */
@@ -46,14 +47,19 @@ export function noiseTexture(renderer, N = 64) {
    For pictures (tiles that carry the little boards): iCol = tint of light + layer, iFx = alpha, glow, seed, own.
    seed: a whole number (which piece of rock this was cut from) plus the size of the stone in cells / 4. */
 const PLACE = /* glsl */`
-attribute vec4 iR0, iR1, iR2, iCol, iFx;
+attribute float shape; uniform highp sampler2D uStones; vec4 iR0, iR1, iR2, iCol, iFx;
+/** Which stone is this? Its shape's first one stands at the top of the texture (pool.js). */
+void stone() {
+  int s = int(shape + .5), n = int(texelFetch(uStones, ivec2(s % ${ROW * 5}, s / ${ROW * 5}), 0).x + .5) + gl_InstanceID; ivec2 t = ivec2(n % ${ROW} * 5, n / ${ROW} + ${HEAD});
+  iR0 = texelFetch(uStones, t, 0); iR1 = texelFetch(uStones, t + ivec2(1, 0), 0); iR2 = texelFetch(uStones, t + ivec2(2, 0), 0); iCol = texelFetch(uStones, t + ivec2(3, 0), 0); iFx = texelFetch(uStones, t + ivec2(4, 0), 0);
+}
 vec3 place(vec3 p) { vec4 lp = vec4(p, 1.); return vec3(dot(iR0, lp), dot(iR1, lp), dot(iR2, lp)); }
 `;
 const VERT = /* glsl */`
 ${PLACE}
 attribute float ao; varying vec3 vW, vP, vN, vX, vY, vO; varying vec4 vCol, vFx; varying vec2 vPic; varying float vAo; invariant gl_Position;
 void main() {
-  vW = place(position); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
+  stone(); vW = place(position); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
   vec3 c0 = vec3(iR0.x, iR1.x, iR2.x), c1 = vec3(iR0.y, iR1.y, iR2.y), c2 = vec3(iR0.z, iR1.z, iR2.z), n = normal / vec3(dot(c0, c0), dot(c1, c1), dot(c2, c2));
   vN = normalize(c0 * n.x + c1 * n.y + c2 * n.z); vX = normalize(c0); vY = normalize(c1); vO = normal;
   float unit = fract(iFx.z) * 4., s = floor(iFx.z); vP = position * unit + fract(s * vec3(.7548777, .5698403, .4196434) + vec3(.13, .71, .37)); vPic = position.xy + .5;
@@ -253,7 +259,7 @@ void main() {
 #endif
 }`;
 
-const DEPTH_V = /* glsl */`${PLACE} varying vec3 vW; varying vec2 vF; varying float vOwn; invariant gl_Position; void main() { vW = place(position); vF = iFx.xz; vOwn = iFx.w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
+const DEPTH_V = /* glsl */`${PLACE} varying vec3 vW; varying vec2 vF; varying float vOwn; invariant gl_Position; void main() { stone(); vW = place(position); vF = iFx.xz; vOwn = iFx.w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
 const DEPTH_F = /* glsl */`precision highp sampler3D; uniform vec3 uKey; varying vec3 vW; varying vec2 vF; varying float vOwn; uniform sampler3D uN0, uN1; uniform vec4 uNs; ${SAND}
 void main() { 
 #ifdef SHADE
@@ -262,9 +268,9 @@ void main() {
   float veil = veilOf(vW, vF.x, vOwn); if (veil > .002 && grainOf(vW, vF.y, veil) < 0.) discard; float d = gl_FragCoord.z; vec4 v = fract(d * vec4(1., 255., 65025., 16581375.)); v -= v.yzww * vec4(1. / 255., 1. / 255., 1. / 255., 0.); gl_FragColor = v; }`;
 
 export function makeStone({ noise, pics, low = false }) {
-  const uniforms = { uN0: { value: noise.a }, uN1: { value: noise.b }, uN: { value: noise.N }, uNs: { value: new THREE.Vector4(...noise.enc) }, uTime: { value: 0 }, uClear: { value: 1 }, uEye: { value: new THREE.Vector3(0, -1, 2) }, uPool: { value: new THREE.Vector4(0, 0, .60, 1.8) }, uPics: { value: pics || null }, uFog: { value: new THREE.Color('#0b0d16') }, uBump: { value: 1 }, uEmber: { value: 0 }, uAmb: { value: 1 }, uAo: { value: null }, uSoft: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, ...lightUniforms(), ...fxUniforms };
+  const uniforms = { uStones: { value: null }, uN0: { value: noise.a }, uN1: { value: noise.b }, uN: { value: noise.N }, uNs: { value: new THREE.Vector4(...noise.enc) }, uTime: { value: 0 }, uClear: { value: 1 }, uEye: { value: new THREE.Vector3(0, -1, 2) }, uPool: { value: new THREE.Vector4(0, 0, .60, 1.8) }, uPics: { value: pics || null }, uFog: { value: new THREE.Color('#0b0d16') }, uBump: { value: 1 }, uEmber: { value: 0 }, uAmb: { value: 1 }, uAo: { value: null }, uSoft: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, ...lightUniforms(), ...fxUniforms };
   const make = picture => {
-    const m = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(low ? { LOW: 1 } : {}), ...(picture ? { PICTURE: 1 } : {}) } });
+    const m = new THREE.ShaderMaterial({ uniforms: picture ? { ...uniforms, uStones: { value: null } } : uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(low ? { LOW: 1 } : {}), ...(picture ? { PICTURE: 1 } : {}) } });
     // the depth of every stone is laid down first (see post.js), so that only what is seen is ever shaded
     if (!picture) m.depthWrite = false;
     if (picture) { m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }

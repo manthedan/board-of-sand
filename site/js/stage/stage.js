@@ -50,8 +50,8 @@ export class Stage extends Engine {
     this.lamps = lamps(S, this.low ? 1024 : 2048);
     this.layers = this.low ? 160 : 320; this.pics = this.pictureArray(); this.picOf = new Set(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
     this.mats = makeStone({ noise: noiseTexture(r, this.low ? 48 : 80), pics: this.pics, low: this.low });
-    this.pool = new Pool(S, this.mats.stone, this.mats.depth); this.plates = new Pool(S, this.mats.picture, this.mats.depth);
-    const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg); this.plate.mesh.castShadow = false; this.plate.mesh.renderOrder = 2;
+    this.pool = new Pool(r, S, this.mats.stone, this.mats.depth); this.plates = new Pool(r, S, this.mats.picture, this.mats.depth, { points: 4, corners: 6, stones: 500, shadow: false, order: 2 });
+    const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 });
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
     this.pcanvas = new OffscreenCanvas(PIC, PIC); this.is3 = true; this.rows = [];
