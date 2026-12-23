@@ -31,7 +31,7 @@ class Bucket {
     ['iR0', 'iR1', 'iR2', 'iCol', 'iFx'].forEach((k, i) => this.geo.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4)));
     this.geo._maxInstanceCount = undefined;      // three.js remembers the first size it saw
   }
-  next() { if (this.n === this.cap) this.grow(this.cap * 2); return this.n++ * STRIDE; }
+  next() { if (this.gone) this.pool.back(this); if (this.n === this.cap) this.grow(this.cap * 2); return this.n++ * STRIDE; }
 }
 
 export class Pool {
@@ -53,7 +53,9 @@ export class Pool {
     }
     return { b: this.bucket(key, () => solidGeometry({ ...src, x: src.x, y: src.y, t: tq * dim, unit: dim }, bevel, dim)), k: dim / 1000, kz: op.t / tq / 1000 };
   }
-  bucket(key, make) { let b = this.map.get(key); if (!b) { b = new Bucket(make(), this.mat, this.depth); b.key = key; this.map.set(key, b); this.group.add(b.mesh); } return b; }
+  bucket(key, make) { let b = this.map.get(key); if (!b) { b = new Bucket(make(), this.mat, this.depth); b.key = key; b.pool = this; this.map.set(key, b); this.group.add(b.mesh); } return b; }
+  /** Someone had kept this shape after it was put away (the small cubes' trays are shared): without this its stones would be laid and never seen. */
+  back(b) { b.gone = false; this.map.set(this.map.has(b.key) ? b.key + '~' + b.mesh.id : b.key, b); this.group.add(b.mesh); }
   begin() { this.tick++; for (const b of this.map.values()) b.n = 0; }
   end() {
     let stones = 0, calls = 0;
