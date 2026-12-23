@@ -140,8 +140,8 @@ export class Hall {
     // glass of the cell's colour, and of what stands in it
     const slot = s.cellOf(up.core, place.slot); c1.set(slot.tint || M.lapis); if (e.hue) c1.lerp(c2.setRGB(e.hue[0] / 255, e.hue[1] / 255, e.hue[2] / 255, THREE.SRGBColorSpace), .6); const mx = Math.max(c1.r, c1.g, c1.b, .001), C = winUniforms.uWinC.value[i].set(c1.r / mx, c1.g / mx, c1.b / mx).lerp(v1.set(1, 1, 1), lerp(.54, .76, rest)); C.multiplyScalar(lerp(3.1, 1.5, rest) / Math.max(.6, C.x * .3 + C.y * .55 + C.z * .15));
     // the lamp's direction as this board sees it, and the shape laid along it: upright for you, leaning towards the light
-    const I = W ? m1.copy(W).invert() : m1.identity(), E = I.elements, k = s.lamps.key.position, K = v1.copy(k).transformDirection(I); K.z = Math.max(K.z, .42); const gx = K.x / K.z, gy = K.y / K.z, l = Math.hypot(K.x, K.y) || 1, f = K.y < 0 ? -1 : 1;
-    const drift = s.reduced ? 0 : 1, lean = Math.atan2(K.x / l * f * .27, .73 + K.y / l * f * .27) + drift * .05 * Math.sin(time * .017 + 1) + this.gust * .03 * Math.sin(time * 2.3), size = (s.W < s.H ? .86 : .92) / SHAPE, long = size * clamp(.92 * l / K.z, 1, 1.3), a = lean * .4;
+    const I = W ? m1.copy(W).invert() : m1.identity(), E = I.elements, k = s.lamps.key.position, K = v1.copy(k).transformDirection(I); K.z = Math.max(K.z, .42); const gx = K.x / K.z, gy = K.y / K.z, l = Math.hypot(K.x, K.y) || 1;
+    const drift = s.reduced ? 0 : 1, lean = .64 * K.x * K.y / (l * l) + drift * .05 * Math.sin(time * .017 + 1) + this.gust * .03 * Math.sin(time * 2.3), size = (s.W < s.H ? .86 : .92) / SHAPE, long = size * clamp(.92 * l / K.z, 1, 1.3), a = lean * .4;
     const ex = Math.cos(a) * size, ey = -Math.sin(a) * size, ux = Math.sin(lean) * long, uy = Math.cos(lean) * long, det = 1 / (ex * uy - ey * ux);
     const cx = -K.x / l * .05 - s.look.x * .10 + drift * .035 * Math.sin(time * .023), cy = -K.y / l * .05 + s.look.y * .08 + drift * .03 * Math.sin(time * .019 + 2);
     // from the frame to the board, down along the light to its face, and there into the picture
