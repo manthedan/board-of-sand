@@ -1,9 +1,11 @@
 // What the Aleph shows: portraits of real boards, carved and lit by the Stage itself, seen from above.
-// Layer 0 is the board you are on. Then one of every game. Then boards this person has won, lost or left.
+// Layer 0 is the board you are on. Then one of every game. These are what the light is tiled with.
+// The boards this person has won, lost or left are not pictures: they go by as themselves (aleph-hand.js), so
+// that a hand can take one. Only eyes that want no motion see those as portraits too.
 //
 // Portraits are made one small step at a time, while nothing else is happening and an Aleph is in view.
 import * as THREE from 'three';
-import { M, Rng, hash, palette } from '../lib.js';
+import { M, Rng, hash, palette, scaleOf, B } from '../lib.js';
 import { World } from '../world.js';
 import { GAMES, IDS } from '../games/index.js';
 
@@ -12,17 +14,17 @@ const ONE = new THREE.Matrix4(), NEAR = new THREE.Matrix4().makeScale(1.4, 1.4, 
 
 export class Boards {
   constructor(stage) {
-    const low = stage.low, size = this.size = low ? 256 : 512; this.stage = stage; this.past = low ? 4 : 8; this.count = 1 + IDS.length + this.past;
-    this.rt = new THREE.WebGLArrayRenderTarget(size, size, this.count, { type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false });
+    const low = stage.low, size = this.size = low ? 256 : 512; this.stage = stage; this.past = low ? 4 : 8; this.count = 1 + IDS.length; this.self = this.count + this.past; this.all = stage.reduced ? this.self + 1 : this.count;      // count: how many the light is tiled with
+    this.rt = new THREE.WebGLArrayRenderTarget(size, size, this.all, { type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false });
     this.rt.texture.anisotropy = 4;
     this.tmp = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: low ? 0 : 4 });
     this.eye = new THREE.OrthographicCamera(-.515, .515, .515, -.515, .1, 6); this.eye.position.set(0, 0, 2.3); this.eye.updateMatrixWorld();
     this.copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: this.tmp.texture } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 u; void main(){ gl_FragColor = vec4(sqrt(clamp(texture2D(t, u).rgb * .25, 0., 1.)), 1.); }' }));
     this.copy.frustumCulled = false; this.flat = new THREE.Scene(); this.flat.add(this.copy); this.flatEye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     /** For the shaders: which layer to show for each wish, so that nothing is ever empty. */
-    this.have = new Array(this.count).fill(false); this.of = new Array(this.count).fill(-1); this.lay = new Float32Array(40); this.ready = 0; this.job = null; this.gen = 0;
-    this.zoo = new World({ seed: 'aleph', law: 'mixed', intro: [], saved: {} }); this.cast = IDS.map((id, i) => this.deal(id, i)); this.kept = [];
-    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = null; for (const h of this.kept) h.core.v.stones = null; }));      // the sculptures have arrived: everything is cut again
+    this.have = new Array(this.all).fill(false); this.of = new Array(this.all).fill(-1); this.lay = new Float32Array(40); this.ready = 0; this.job = null; this.gen = 0;
+    this.zoo = new World({ seed: 'aleph', law: 'mixed', intro: [], saved: {} }); this.cast = IDS.map((id, i) => this.deal(id, i)); this.kept = []; this.mirrors = new Map();
+    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = null; for (const c of [...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = null; }));      // the sculptures have arrived: everything is cut again
   }
   /** One board of each game, some moves in. */
   deal(id, i) {
@@ -42,39 +44,66 @@ export class Boards {
     c.v = {}; c.ver++;
   }
 
-  /** The boards of this person, newest first: [{ addr, type, level, over, deal, s, core, layer }]. */
-  history() {
-    const w = this.stage.world, all = new Map(), there = (a, t) => (a.includes('-') && !w.cores.has(a.slice(0, a.lastIndexOf('-')))) || w.typeOf(a) === t;      // a save from an older labyrinth may name boards that are not here any more
-    for (const [addr, o] of Object.entries(w.saved || {})) if (GAMES[o.type] && there(addr, o.type)) all.set(addr, { addr, type: o.type, s: o.s, deal: o.deal, over: o.over, at: o.t > 1e12 ? o.t : 0, n: o.n });
-    for (const c of w.cores.values()) if (c.touched) all.set(c.addr, { addr: c.addr, type: c.type, s: c.s, deal: c.deal, over: c.over, at: Date.now(), n: c.n, live: c });
-    for (const h of all.values()) h.level = w.level(h.addr);
-    return [...all.values()];
+  /** The boards of this person: [{ addr, type, level, law, over, deal, s, n, at }]. */
+  history() { const w = this.stage.world; return this.listed(w, w.law, this.saved(w)); }
+  listed(w, law, saved) {
+    const all = [], there = (a, t) => (a.includes('-') && !w.cores.has(a.slice(0, a.lastIndexOf('-')))) || w.typeOf(a) === t;      // a save from an older labyrinth may name boards that are not here any more
+    for (const [addr, o] of Object.entries(saved)) if (GAMES[o.type] && there(addr, o.type)) all.push({ addr, type: o.type, s: o.s, deal: o.deal, over: o.over, at: o.t > 1e12 ? o.t : 0, n: o.n, law, level: w.level(addr) });
+    return all;
   }
-  /** Keep portraits of these boards. The mirror is a second world with the same seed, so that looking changes nothing. */
+  /** What would be saved at this moment. */
+  saved(w) { const out = { ...w.saved }; for (const c of w.cores.values()) if (c.touched && !(out[c.addr]?.t > c.t)) out[c.addr] = { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t || Date.now(), ...(c.owed && { owed: true }), ...(!c.addr.includes('-') && { home: w.homes.get(+c.addr) }) }; return out; }
+  /** Their boards from the other labyrinths, the ones with nothing but chess in them and such. */
+  abroad() {
+    const w = this.stage.world, all = this.stage.hooks.memory?.().worlds || {}, out = []; if (w.law === 'mixed') this.opening = { intro: w.intro, landing: w.landing };
+    for (const law in all) if (law !== w.law && (GAMES[law] || law === 'mixed' && this.opening)) out.push(...this.listed(this.mirrorOf(law, all[law].boards || {}), law, all[law].boards || {}));
+    return out;
+  }
+  /** A second labyrinth, from the same seed and with the same boards in it, so that looking changes nothing. What has been played since it was made is dealt anew. */
+  mirrorOf(law, saved) {
+    const w = this.stage.world, o = law === 'mixed' ? this.opening || w : { intro: ['', ''], landing: null }; let m = this.mirrors.get(law); if (m && m.seed !== w.seed) m = null;
+    if (!m) this.mirrors.set(law, m = new World({ seed: w.seed, law, intro: o.intro, landing: o.landing, saved }));
+    else if (m.saved !== saved) { let new_ = false; for (const a of m.cores.keys()) { const x = saved[a], y = m.saved[a]; if (x !== y && (x?.t !== y?.t || x?.n !== y?.n || x?.deal !== y?.deal || x?.over !== y?.over)) { m.cores.delete(a); m.homes.delete(+a); new_ = true; } } m.saved = saved; if (new_) for (const c of m.cores.values()) c.kids.clear(); }
+    return m;
+  }
+  /** Have these boards at hand: [{ sig, law, world, core, tint, there, layer }]. there: the way to it still exists, for the cell it is in may have left its board since. */
   keep(list) {
-    const w = this.stage.world; if (!this.mirror || this.mirror.seed !== w.seed || this.mirror.law !== w.law || this.mirror.of !== w) { this.mirror = new World({ seed: w.seed, law: w.law, intro: w.intro, landing: w.landing, saved: w.saved || {} }); this.mirror.of = w; this.kept = []; }
-    const old = this.kept, sig = h => h.addr + JSON.stringify(h.s) + h.over; this.kept = []; list = list.slice(0, this.past); const stay = new Set(list.map(sig));
+    const w = this.stage.world, old = this.kept, sig = h => h.law + '/' + h.addr + JSON.stringify(h.s) + h.over, all = this.stage.hooks.memory?.().worlds || {}, mine = this.mirrorOf(w.law, this.saved(w)); this.kept = []; list = list.slice(0, this.past); const stay = new Set(list.map(sig));
     for (const h of list) {
-      const k = sig(h); let e = old.find(o => o.sig === k);
-      if (!e) { const free = Array.from({ length: this.past }, (_, i) => 1 + IDS.length + i).find(l => !old.some(o => o.layer === l && stay.has(o.sig)) && !this.kept.some(o => o.layer === l));
-        e = { sig: k, layer: free, done: false, core: { addr: h.addr, type: h.type, game: GAMES[h.type], level: h.level, hard: 0, deal: h.deal, n: h.n, ver: 1, over: h.over, touched: true, v: {}, kids: new Map(), seen: 0, s: JSON.parse(JSON.stringify(h.s)) } }; this.have[free] = false; this.dirty = true; }
-      this.mirror.cores.set(h.addr, e.core); this.kept.push(e);
+      const k = sig(h), m = h.law === w.law ? mine : this.mirrorOf(h.law, all[h.law]?.boards || {}), core = m.core(h.addr), was = old.find(o => o.sig === k); if (core.type !== h.type || !core.touched) continue;
+      const e = was || { sig: k, law: h.law, addr: h.addr, h, layer: Array.from({ length: this.past }, (_, i) => this.count + i).find(l => !old.some(o => o.layer === l && stay.has(o.sig)) && !this.kept.some(o => o.layer === l)) }; if (!was) this.have[e.layer] = false;
+      const chain = this.chain(m, core), tint = chain[0][1]; if (e.tint !== tint) this.have[e.layer] = false; Object.assign(e, { world: m, core, chain, tint, there: m.exists(h.addr) }); this.kept.push(e);
     }
   }
-  /** The tint of a board comes from the cell it sits in; for a portrait any fitting mineral will do. */
-  tintOf(core) { return core.tint ||= TINTS[hash(core.addr) % TINTS.length]; }
+  /** The board and those around it, as far out as the Stage would draw them, each with the colours it has there: they come from the cell it sits in, and so on out. [[core, tint, slot], ...], the board first. */
+  chain(w, core) {
+    const out = [[core, null]], tone = (c, slot, tint) => c.game.slots(c.s, palette(tint), c.v, this.stage.now).find(k => k.id === slot); let c = core, sc = 1;
+    for (let i = 0; i < 6 && (sc < 60 || i < 2); i++) { const u = w.parent(c), k = tone(u.core, u.slot, M.lapis); out.at(-1)[2] = u.slot; out.push([u.core, null]); sc /= (k ? scaleOf(k.m || [k.s / B, 0, 0, k.s / B, 0, 0]) : .2) * this.stage.relief(u.core.game).inset; c = u.core; }
+    const top = w.parent(c); out.at(-1)[2] = top.slot; let tint = M.lapis; for (let i = out.length - 1; i >= 0; i--) out[i][1] = tint = tone(i === out.length - 1 ? top.core : out[i + 1][0], out[i][2], tint)?.tint || M.lapis; return out;
+  }
+
+  /* ---------- the board that holds itself ---------- */
+  /** A small board of lamps which is not from anywhere: the one in the mirror (mirror.js), as it was left there. */
+  nestling() {
+    const w = this.stage.hooks.memory?.().worlds?.mirror, o = w?.boards?.[w.at], as = o?.s?.on && !o.over, s = as ? { n: o.s.n, on: [...o.s.on] } : { n: 3, on: [1, 0, 1, 0, 0, 0, 1, 0, 1] }, sig = JSON.stringify(s) + (w?.at || ''); if (this.nest?.sig === sig) return this.nest;
+    const core = { addr: '0', type: 'lights', game: GAMES.lights, level: 0, hard: 0, deal: 0, n: 0, ver: 1, over: null, touched: true, v: {}, kids: new Map(), seen: 0, s }, slot = 'c' + (s.n ** 2 >> 1), world = { nest: true, law: 'mirror', land: 0, falls: true, cores: new Map([['0', core]]), homes: new Map(), parent: () => ({ core, slot }), child: () => core, core: () => core, loopAt: () => 0, loaded: () => false, debt: () => null, isSealed: () => false, has: () => true, exists: () => true, prune() {} };
+    const nest = this.nest = { sig, law: 'mirror', addr: '0', core, world, there: true, exact: !!as || !w?.at, layer: this.self, h: { level: 0 }, chain: [] }; if (this.have) this.have[this.self] = false; nest.tint = this.chain(world, core)[0][1]; return nest;
+  }
 
   /** Not yet made, or made before the sculptures came. */
   want(l) { return !this.have[l] || this.of[l] !== this.gen; }
+  /** One of theirs that has not been carved yet, so that it could not come by. */
+  cold() { return !this.stage.reduced && this.kept.find(e => e.there && e.warm !== this.gen); }
   next() {
     const s = this.stage, here = s.cam.place.core, tint = s.cellOf(s.up(s.cam.place).core, s.cam.place.slot).tint || M.lapis;
     if (this.want(0) || this.hereSig !== here.addr + here.ver + tint) return { layer: 0, core: here, world: s.world, tint, sig: here.addr + here.ver + tint };
-    for (const l of this.wish || []) if (this.want(l)) { const e = this.kept.find(q => q.layer === l), c = this.cast[l - 1]; if (e) return { layer: l, core: e.core, world: this.mirror, tint: this.tintOf(e.core) }; if (c) return { layer: l, core: c, world: this.zoo, tint: c.tint }; }      // a line is about to be said about this one
-    const h = this.kept.find(e => this.want(e.layer)); if (h && this.ready > 5) return { layer: h.layer, core: h.core, world: this.mirror, tint: this.tintOf(h.core) };
+    for (const l of this.wish || []) if (this.want(l) && this.cast[l - 1]) return { layer: l, core: this.cast[l - 1], world: this.zoo, tint: this.cast[l - 1].tint };      // a line is about to be said about this one
+    const cold = this.ready > 5 && this.cold(); if (cold) return { warm: cold, core: cold.core, world: cold.world, tint: cold.tint };
+    const h = s.reduced && this.kept.find(e => this.want(e.layer)), own = h && { layer: h.layer, core: h.core, world: h.world, tint: h.tint }; if (h && this.ready > 5) return own;
+    if (s.reduced && this.nestling() && this.want(this.self)) return { layer: this.self, nest: true, ...this.nest };
     const order = this.order ||= ['chess', 'ur', 'tetris', 'cube', 'mancala', '2048', 'reversi', 'maze', 'snake', 'four', 'lights', 'mines', 'hanoi', 'nonogram', 'sokoban', 'pegs', 'fifteen', 'tictactoe'].map(id => IDS.indexOf(id)).filter(i => i >= 0);
     const i = order.find(i => this.want(1 + i)); if (i !== undefined) return { layer: 1 + i, core: this.cast[i], world: this.zoo, tint: this.cast[i].tint };
-    if (h) return { layer: h.layer, core: h.core, world: this.mirror, tint: this.tintOf(h.core) };
-    return null;
+    return own || null;
   }
   /** One step of work. Call after the frame has been shown. Answers true if there may be time for another, false if not in this frame. */
   step(now, budget = 5) {
@@ -83,10 +112,11 @@ export class Boards {
     const keep = { world: s.world, visible: s.visible, budget: s.budget, way: s.way, atOnce: false }; s.atOnce = true; s.world = j.world; s.visible = []; s.budget = budget; s.way = [];
     let full = false; s.stealPicture = () => { const l = Object.getPrototypeOf(s).stealPicture.call(s); if (l === undefined) full = true; return l; };      // no room for a small picture yet: wait for one to be forgotten
     this.busy = true; s.fresh = true; s.pool.begin(); s.plates.begin();      // a portrait is made of the same stones as the view, which must be laid again afterwards
-    try { s.board(j.core, j.core.type === 'cube' ? NEAR : ONE, j.tint, 0, null, 1, 1, -1); } catch (e) { console.error('aleph', j.core.type, e); }
+    try { j.nest ? s.aleph.hand.nest(ONE.clone(), 1) : s.board(j.core, j.core.type === 'cube' ? NEAR : ONE, j.tint, 0, null, 1, 1, -1); } catch (e) { console.error('aleph', j.core.type, e); }
     const spent = s.budget <= 0; s.pool.end(); s.plates.end(); this.busy = false; Object.assign(s, keep); delete s.stealPicture;
     if (full && (j.waits = (j.waits || 0) + 1) < 12) return false; if (spent) return true;
     let young = false; for (const t of s.picOf.values()) if (now - t.born < 280) { t.born = now - 300; young = true; } if (young) return true;      // no slow fading in for a portrait
+    if (j.warm) { j.warm.warm = this.gen; this.job = null; return true; }      // this one goes by as itself
     this.shoot(j); this.job = null; return true;
   }
   /** Take the portrait: the same stones, the same lamps, a second eye straight above. */
@@ -97,7 +127,7 @@ export class Boards {
     u.uEye.value.copy(eye); if (pool) u.uPool.value.copy(pool); s.aleph.lamp.intensity = light; hide.forEach(o => (o.visible = true)); s.sand?.mute(false);
     this.have[j.layer] = true; this.of[j.layer] = this.gen; if (j.layer === 0) this.hereSig = j.sig; this.fill();
   }
-  fill() { const ok = []; for (let i = 0; i < this.count; i++) if (this.have[i]) ok.push(i); this.ready = ok.length; if (ok.length) for (let i = 0; i < 40; i++) this.lay[i] = i < this.count && this.have[i] ? i : ok[(i * 7 + 3) % ok.length]; }
+  fill() { const ok = []; for (let i = 0; i < this.count; i++) if (this.have[i]) ok.push(i); this.ready = ok.length; if (ok.length) for (let i = 0; i < 40; i++) this.lay[i] = i < this.all && this.have[i] ? i : ok[(i * 7 + 3) % ok.length]; }
   slot(type) { return 1 + IDS.indexOf(type); }
   layerOf(type) { const l = this.slot(type); return this.have[l] ? l : 0; }
 

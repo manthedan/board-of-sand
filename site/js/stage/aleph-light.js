@@ -7,11 +7,14 @@ import * as THREE from 'three';
 
 const HEAD = /* glsl */`
 precision highp sampler2DArray; precision highp sampler3D;
-uniform sampler2DArray uB; uniform float uLay[40]; uniform float uCount, uSize, uFall, uTime, uDusk; uniform vec3 uWarm;
+uniform sampler2DArray uB; uniform float uLay[40]; uniform float uCount, uSize, uFall, uTime, uDusk; uniform vec3 uWarm; uniform vec4 uGone;
 const float TAU = 6.28318530718;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 un(vec3 e) { return e * e * 4.; }
 vec3 board(float i, vec2 uv, float lod) { return un(textureLod(uB, vec3(uv, uLay[int(i)]), lod).rgb); }
+
+/** A board has been taken: everything drains away from around it. uGone: which way it is, and how far that has gone. d: which way this is. 1: still there. */
+float left(vec3 d) { return uGone.w <= 0. ? 1. : smoothstep(-.32, 0., length(d - uGone.xyz) - uGone.w * 1.5) * (1. - smoothstep(.8, 1., uGone.w)); }
 
 /** One sheet of the spiral at z. rgb: light, a: how much of the board covers what is behind it. */
 vec4 sheet(vec2 z, float fall, float foot, vec2 mn, float size, float turn, float seed, float lamp) {
@@ -101,7 +104,7 @@ export function skyMesh(shared, sea = false, mist = false) {
         { vec3 o = (uBack * vec4(uEyeP, 1.)).xyz, r = mat3(uBack) * d; vec2 p = abs(o.xy - r.xy * o.z / r.z); a *= r.z < 0. ? smoothstep(.5, .5 + .22 * uA, max(p.x, p.y)) : 1.; if (a < .004) discard; }
 #endif
         float k = dot(d, uAxis); vec2 z = vec2(dot(d, uX), dot(d, uY)); float s = length(z); z *= 1. / 1.34; if (k < 0.) z *= (2. - s) / max(s, .001);
-        float foot = max(length(dFdx(z)), length(dFdy(z))); vec3 c = aleph(z, foot, uCore, uDim); c += uWarm * uFlood * (1.2 + 3. * exp(-dot(z, z) * 9.)); gl_FragColor = vec4(min(c, vec3(60.)), a); }`,
+        float foot = max(length(dFdx(z)), length(dFdy(z))); float there = left(d); vec3 c = aleph(z, foot, uCore, uDim * there); if (uGone.w > 0.) c = mix(vec3(.0033, .0040, .0080), c, there * .7 + .3 * (1. - smoothstep(.75, 1., uGone.w))); c += uWarm * uFlood * (1.2 + 3. * exp(-dot(z, z) * 9.)); gl_FragColor = vec4(min(c, vec3(60.)), a); }`,
     depthTest: sea, depthWrite: false, transparent: sea || mist });      // the sky is painted first, under everything
   const o = new THREE.Mesh(sea ? new THREE.PlaneGeometry(90, 90) : new THREE.PlaneGeometry(2, 2), m); o.frustumCulled = false; o.renderOrder = mist ? 45 : sea ? 1 : -100; o.visible = false; return o;
 }
@@ -115,6 +118,16 @@ export function stillMesh(shared) {
       vec3 one(float i, vec2 p) { vec2 q = abs(p) - .5; float in_ = 1. - smoothstep(-.004, .004, max(q.x, q.y)), out_ = length(max(q, 0.)); vec3 lit = uWarm * .5 * exp(-out_ * 5.); return mix(lit, board(i, clamp(p + .5, 0., 1.), 0.) * 1.15, in_); }
       void main(){ vec2 p = (u_ - uRect.xy) / uRect.zw; gl_FragColor = vec4(mix(one(uI.x, p), one(uI.y, p), uMix) + uWarm * .03, uA); }`, depthTest: false, depthWrite: false, transparent: true });
   const o = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); o.frustumCulled = false; o.renderOrder = 90; o.visible = false; return o;
+}
+
+/** One of your boards, standing beside that picture: small, still, and lit along its edge while a hand is on it. */
+export function shelfMesh(shared) {
+  const u = v => ({ value: v });
+  const m = new THREE.ShaderMaterial({ uniforms: { ...shared, uA: u(0), uI: u(0), uOn: u(0), uRect: u(new THREE.Vector4()) }, vertexShader: 'uniform vec4 uRect; varying vec2 p_; void main(){ p_ = position.xy * .75; gl_Position = vec4((uRect.xy + p_ * uRect.zw) * 2. - 1., 0., 1.); }',
+    fragmentShader: HEAD + /* glsl */`
+      varying vec2 p_; uniform float uI, uA, uOn;
+      void main(){ vec2 q = abs(p_) - .5; float e = max(q.x, q.y), in_ = 1. - smoothstep(-.006, .006, e), out_ = length(max(q, 0.)), rim = smoothstep(-.035, -.012, e) * in_; vec3 c = board(uI, clamp(p_ + .5, 0., 1.), .5) * (.8 + .3 * uOn) + uWarm * rim * (.12 + 1.3 * uOn); float a = in_ + (1. - in_) * exp(-out_ * 16.) * .5 * uOn; gl_FragColor = vec4(mix(uWarm * .5, c, in_), a * uA); }`, depthTest: false, depthWrite: false, transparent: true });
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); o.frustumCulled = false; o.renderOrder = 91; o.visible = false; return o;
 }
 
 /** Thousands of boards on their way past you. One instanced slab; where each one is depends only on how far you have fallen. */
@@ -140,12 +153,13 @@ export function slabMesh(shared, count, noise, types) {
     fragmentShader: HEAD + /* glsl */`
       uniform sampler3D uNoise; uniform vec3 uO; uniform float uClear; varying vec3 vL, vN, vP, vNw; varying float vS, vI, vH;
       void main(){ 
+        float ember = 0.; if (uGone.w > 0.) { float v = 1. - left(normalize(vP - cameraPosition)); if (v > .001) { float g = texture(uNoise, vL * vec3(.9, .9, 3.) + vI * .137).r * .62 + texture(uNoise, vL * vec3(6., 6., 9.) + vI * .31).b * .38 - (v * 1.14 - .07); if (g < 0.) discard; ember = (1. - smoothstep(0., .09, g)) * smoothstep(0., .1, v); } }
         vec3 N = normalize(vNw) * (gl_FrontFacing ? 1. : -1.), V = normalize(cameraPosition - vP), T = normalize(uO - vP); vec3 key = normalize(vec3(-1.7, 2.1, 3.2)); vec3 col;
         vec2 uv = vL.xy + .5; if (vN.z > .5) { col = un(texture(uB, vec3(uv, uLay[int(vI)])).rgb); } else if (vN.z < -.5) col = vec3(.03, .024, .02) + .05 * board(vI, uv.yx, 5.); else col = vec3(.045, .032, .02);
         float edge = max(abs(vL.x), abs(vL.y)); if (vN.z > .5) col *= 1. - .5 * smoothstep(.47, .5, edge);
         float back = pow(max(0., dot(N, T)), 1.) , rim = pow(1. - max(0., dot(N, V)), 3.), near = 1. / (1. + vS * vS * 2.);
         vec3 c = col * (.6 + 1.1 * max(0., dot(N, key))) + (col * 1.3 + .035) * uWarm * back * 2.6 * near + uWarm * rim * .22 * near; if (abs(vN.z) < .5) c += uWarm * back * near * .9 * smoothstep(.018, .026, abs(vL.z));
         // out of the light they come, and the light is still on them
-        c *= mix(1., smoothstep(2.6, .5, vS) * .8 + .2, uDusk); float haze = exp(-vS * 7.); c = mix(c, uWarm * 2.2, haze * .8); gl_FragColor = vec4(min(c, vec3(30.)), 1.); }` });
+        c *= mix(1., smoothstep(2.6, .5, vS) * .8 + .2, uDusk); float haze = exp(-vS * 7.); c = mix(c, uWarm * 2.2, haze * .8) + vec3(1.6, .52, .10) * ember; gl_FragColor = vec4(min(c, vec3(30.)), 1.); }` });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; return o;
 }
