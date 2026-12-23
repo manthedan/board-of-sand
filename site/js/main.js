@@ -4,6 +4,7 @@ import { Engine } from './engine.js';
 import { Stage } from './stage/stage.js';
 import { GAMES, IDS } from './games/index.js';
 import { Sound } from './audio.js';
+import { Omens, num } from './omens.js';
 import { M, palette } from './lib.js';
 
 const $ = id => document.getElementById(id);
@@ -79,9 +80,12 @@ function describe() {
   const list = $('thread'); list.textContent = '';
   let q = p; const rows = [];
   for (let i = 1; i <= 4; i++) { const u = engine.up(q); rows.unshift([u, q.slot, i]); q = u; }
+  const fuse = core.over ? [] : engine.fuse(p), more = fuse.length - rows.length;
+  if (more > 0) { const li = document.createElement('li'); li.className = 'ember more'; li.textContent = `and ${num(more)} more above`; list.append(li); }
   for (const [u, slot, i] of rows) {
     const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
-    li.classList.toggle('won', u.core.over === 'won');
+    li.classList.toggle('won', u.core.over === 'won'); li.classList.toggle('lost', !!engine.wound(u.core));
+    li.classList.toggle('ember', fuse.includes(u.core)); li.classList.toggle('loaded', !fuse.includes(u.core) && !u.core.over && world.loaded(u.core, slot));      // a bead that glows falls with this board; one that only glimmers waits for the board below it
     b.textContent = u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
     s.textContent = ' in ' + engine.cellOf(u.core, slot).label;
     li.append(b, s); list.append(li);
@@ -94,15 +98,14 @@ function describe() {
   }
   document.title = 'The Board of Sand';
 }
+/** The gold line, and under it what this board says of itself. Where there is room for one only, the one that matters more. */
 function stake() {
-  const p = engine.cam.place, u = engine.up(p), core = p.core;
-  let t = '';
-  if (core.over === 'won') t = 'You have won this board.';
-  else if (u.core === core) t = 'This board is inside itself.';
-  else if (!u.core.over) { const w = u.core.game.stake(u.core.s, p.slot); t = w ? `Win here, and ${w}.` : ''; }
-  $('stake').textContent = t;
+  const p = engine.cam.place, core = p.core, { text, chain } = omens.stake(p), way = omens.way(p);
+  $('stake').textContent = text; $('way').textContent = way.text; $('way').className = way.kind || '';
+  document.querySelector('.here').dataset.first = way.kind === 'shut' || way.text && chain < 3 ? 'way' : 'stake';
   $('deal').textContent = core.over ? 'Deal again' : 'New deal';
 }
+const CHOOSE = 'Choose a cell to fall into.', THROUGH = 'Not from here. Go in through ', that = k => k.label.replace(/^(an?|the) /, 'this ');
 let sayT = 0;
 function say(t, hold) {
   clearTimeout(sayT); const e = $('say');
@@ -112,12 +115,20 @@ function say(t, hold) {
 }
 function peek(id) {      // what is in the cell under the pointer?
   const e = $('inside');
+  if (engine.choosing && engine.settled) { if (id) $('say').classList.remove('on'); else say(CHOOSE, true); }      // while a cell is being chosen, what is in it matters more than the invitation to choose
   if (!id || !engine.settled || engine.lock || $('say').classList.contains('on')) { e.classList.remove('on'); return; }
   const core = engine.cam.place.core, cell = engine.cellOf(core, id), child = world.child(core, id);
   const label = cell.label[0].toUpperCase() + cell.label.slice(1), b = document.createElement('b');
   b.textContent = child === core ? 'this very board' : child.game.name;
-  e.replaceChildren(label + ', holding ', b, child !== core && child.over === 'won' ? ', won' : '');
+  const w = engine.choosing ? omens.inside(core, id) : '', i = document.createElement('i'); i.textContent = w;
+  e.replaceChildren(label + ', holding ', b, (child !== core && child.over === 'won' ? ', won' : '') + (w ? '.' : ''), ...(w ? [i] : []));
   e.classList.add('on');
+}
+
+/** A board is over, and not won. There are always two ways on. */
+function lament(core, how) {
+  const w = engine.wound(core), deal = 'tap the board to deal again'; if (!w) return how === 'draw' ? 'Nobody won. Tap the board to deal again.' : 'You lost this board. Tap it to deal again.';
+  return `${how === 'draw' ? 'Nobody won' : 'You lost this board'}. Win inside ${engine.cellOf(core, w).label} to undo it, or ${deal}.`;
 }
 
 /* ---------- engine ---------- */
@@ -130,12 +141,14 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   arrive(p) { describe(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
   won(core) { mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; },
-  lost(core, how) { if (core === engine.cam.place.core) say(how === 'draw' ? 'Nobody won. Tap the board to deal again.' : 'You lost this board. Tap it to deal again.', true); },
+  lost(core, how) { if (core === engine.cam.place.core) say(lament(core, how), true); },
   settled(place, k) { if (!mem.begun && place.core.level >= world.land) landed(); },
   memory: () => mem,
   say, sound: (n, l, o) => sound.play(n, l, o), travel: (d, ms, L) => sound.travel(d, ms, L), moving: v => sound.moving(v),
-  choosing(on) { $('fall').setAttribute('aria-pressed', on); canvas.classList.toggle('in', on); if (on) say('Choose a cell to fall into.', true); else if ($('say').textContent.startsWith('Choose')) say(''); },
+  choosing(on) { $('fall').setAttribute('aria-pressed', on); canvas.classList.toggle('in', on); document.body.classList.toggle('choosing', on); if (on) say(CHOOSE, true); else { if (/^(Choose|Not from here)/.test($('say').textContent)) say(''); peek(null); } },
 });
+const omens = new Omens(engine, core => { if (core === engine.cam.place.core) stake(); });
+(function watch() { if (!document.hidden) omens.look(); requestAnimationFrame(watch); })();
 /* the curtain goes up when every stone is standing (or, on a very slow line, when we have waited long enough) */
 const frames = n => new Promise(ok => { const f = () => n-- > 0 ? requestAnimationFrame(f) : ok(); f(); });
 let missing = false;
@@ -249,8 +262,10 @@ canvas.addEventListener('pointerdown', e => {
   if (fingers.size === 2) { const g = drop(); early = null; pair = g && !g.moved && !g.held && !flying() && engine.now - g.t < 300 ? [g, take(e, p)] : null; pinch = span()[0]; pinching = false; return; }
   if (e.button === 2) return; if (flying()) return ahead(e, p); if (went && engine.now - went.t < 350 && near(p, [went.x, went.y], 24)) return;      // the second half of a double tap that has already brought us here
   grab = take(e, p); if (grab.touch && grab.inside) { engine.hover = grab.cell; engine.touch(60); }      // the stone answers the finger at once
-  if (grab.slot && grab.inside && mem.begun) grab.hold = setTimeout(hold, 340);
+  engine.finger = grab.touch; if (engine.choosing && grab.inside) return over(p); if (grab.slot && grab.inside && mem.begun) grab.hold = setTimeout(hold, 340);
 });
+/** While a cell is being chosen a finger can rest and slide: each cell shows what is in it, lifting goes in, lifting beside the board does not. */
+function over(p) { const reach = (grab.touch ? 16 : 6) * engine.dpr, id = within(spot(p), reach / engine.frame.size * 1000) ? cellAt(p, reach).cell : null; if (id !== engine.hover || grab.shown !== id) { engine.hover = id; engine.cursor = null; grab.shown = id; engine.touch(60); peek(id); } return id; }
 function hold() {       // keep holding a cell and it swallows you
   if (!grab || grab.moved || !engine.settled || !world.has(engine.cam.place.core, grab.slot)) return;
   grab.held = true; const c = engine.cam; c.slot = grab.slot; c.t = c.goal = 0; c.dir = 1; c.pinch = true; c.held = true;
@@ -272,7 +287,7 @@ canvas.addEventListener('pointermove', e => {
     pinch = d; return;
   }
   if (!grab) { if (e.pointerType === 'mouse' && !early) hoverAt(p); return; }
-  if (grab.held) return;
+  if (grab.held) return; if (engine.choosing && grab.inside) { over(p); return; }
   const dx = p[0] - grab.x, dy = p[1] - grab.y, far = Math.hypot(dx, dy) / engine.dpr;
   const game = engine.cam.place.core.game, [bx, by] = spot(p), drag = game.drag && grab.inside;
   if (!grab.moved && far > (grab.touch ? 16 : 9)) {      // a fingertip rolls further than a mouse slips
@@ -288,6 +303,7 @@ const lift = e => {
   if (fingers.size < 2 && pinch) { pinch = 0; engine.release(); }
   if (early?.id === e.pointerId) { const a = early; early = null; if (!off) sooner(a, p); return; }
   if (!grab || grab.id !== e.pointerId) return;
+  if (engine.choosing && grab.inside && !off) { const id = over(p), t = grab.touch; drop(); went = { x: p[0], y: p[1], t: engine.now }; if (id) fall(id); else { engine.setChoosing(false); if (!t) hoverAt(p); } return; }
   const g = drop(), dx = p[0] - g.x, dy = p[1] - g.y, far = Math.hypot(dx, dy) / engine.dpr;
   if (g.held || g.swiped || off || g.mute && !g.moved) return;
   if (g.moved && g.inside && engine.cam.place.core.game.drag) { const [bx, by] = spot(p); engine.play({ type: 'drag', phase: 'end', x: bx, y: by, x0: g.bx, y0: g.by, slot: g.slot }); return; }
@@ -355,8 +371,13 @@ function key(e, k) {
 /** A button pressed while the camera moves is pressed again when it is there. */
 const ready = f => () => { sound.unlock(); if (!flying()) return f(); const to = engine.bound.core; if (mem.begun) engine.hurry(); if (!engine.lock) engine.later(to, f); };
 $('climb').onclick = () => { sound.unlock(); engine.lock ? mem.begun && engine.hurry() : engine.out(); };
-$('fall').onclick = ready(() => { engine.setChoosing(!engine.choosing); if (engine.choosing && document.activeElement !== $('fall')) engine.cursor ||= engine.slotToward(null, 'up'); });
-const hint = ready(() => { const core = engine.cam.place.core; if (core.over) return; if (engine.busy(core)) engine.later(core, hint); else if (!engine.askHint()) say('No hint for this position. Try winning inside a cell.'); });
+$('fall').onclick = ready(() => { engine.setChoosing(!engine.choosing); if (engine.choosing && document.activeElement !== $('fall')) { const core = engine.cam.place.core; engine.cursor ||= engine.wound(core) || engine.shut(core) || engine.slotToward(null, 'up'); peek(engine.cursor); } });
+const hint = ready(() => {
+  const core = engine.cam.place.core; if (core.over === 'won') return; if (engine.busy(core)) return engine.later(core, hint); const a = engine.askHint();
+  if (a?.enter) into(a.slot); else if (!a && !core.over) say('No hint for this position. Try winning inside a cell.');
+});
+/** The way on is inside a cell: take the hand there, and leave the falling to them. */
+function into(slot) { const core = engine.cam.place.core; engine.setChoosing(true); engine.cursor = slot; engine.touch(60); peek(slot); say(core.over ? `Win inside ${that(engine.cellOf(core, slot))}, and the board goes on.` : THROUGH + that(engine.cellOf(core, slot)) + '.', true); }
 $('hint').onclick = hint;
 $('deal').onclick = ready(() => engine.redeal());
 $('sound').onclick = () => { sound.on = mem.sound = !sound.on; $('sound').setAttribute('aria-pressed', sound.on); if (!sound.on) sound.hush?.(); saveSoon(); };

@@ -18,6 +18,7 @@ import { sculpt } from './models.js';
 import { stand } from './cube3.js';
 import { Painter, PIC } from './painter.js';
 
+const EMBER = '#ff8a3a', GLOW = 1.3;      // the light of a rim behind which something is waiting
 const TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -55,7 +56,7 @@ export class Stage extends Engine {
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 });
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
-    this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = [];
+    this.glass = new Map(); this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = [];
     return null;
   }
   pictureArray() {
@@ -72,11 +73,34 @@ export class Stage extends Engine {
     return this.entry3(core, e);
   }
   entry3(core, e) {
-    const R = this.relief(core.game), c = this.carving(core), p = c.cells.get(e.k.id), m = this.cur(e, core.v.D), k = scaleOf(m);
-    const top = p ? p.top / 1000 * k : 0, up = this.liftOf(core, e.k.id) * k;
-    if (core.game.slot3) { const t = core.game.slot3(THREE, e.k, m, core.s, core.v, this.now), q = R.inset; if (t) return e.k.flush ? t : t.multiply(new THREE.Matrix4().set(q, 0, 0, 0, 0, q, 0, 0, 0, 0, q, (p ? p.top / 1000 : 0) + TRAY * q, 0, 0, 0, 1)); }
+    const R = this.relief(core.game), c = this.carving(core), p = c.cells.get(e.k.id), m0 = this.cur(e, core.v.D), g = this.pane(core, e.k.id, m0, c), m = g ? g.m : m0, k = scaleOf(m);
+    const top = p ? p.top / 1000 * k : 0, up = this.liftOf(core, e.k.id) * k + (g ? g.z : 0);
+    if (core.game.slot3) { const t = core.game.slot3(THREE, e.k, m, core.s, core.v, this.now), q = R.inset; if (t && g) t.elements[14] += g.z; if (t) return e.k.flush ? t : t.multiply(new THREE.Matrix4().set(q, 0, 0, 0, 0, q, 0, 0, 0, 0, q, (p ? p.top / 1000 : 0) + TRAY * q, 0, 0, 0, 1)); }
     return lift3(m, top + up + TRAY * R.inset * k, R.inset);
   }
+  /** The same without the board inside: where the cell itself stands. */
+  seat3(core, e) {
+    const m0 = this.cur(e, core.v.D), g = this.pane(core, e.k.id, m0), m = g ? g.m : m0, X = core.game.slot3 ? core.game.slot3(THREE, e.k, m, core.s, core.v, this.now) : null; if (X && g) X.elements[14] += g.z;
+    return X || lift3(m, this.liftOf(core, e.k.id) * scaleOf(m) + (g ? g.z : 0));
+  }
+
+  /* ---------- looking through the stone, before you fall ---------- */
+  /** A cell someone is choosing comes up out of its board, grows, and what stands on it turns to sand: under it is the board you would fall into. Null: this cell is as it always is. */
+  pane(core, id, m, c = this.carving(core)) {
+    const g = this.glass.size && core === this.cam.place.core && this.glass.get(id); if (!g || !g.x) return null; const k = scaleOf(m), K = lerp(1, Math.max(1.12, (this.finger ? .48 : .4) / k), g.x), h = 500 * k * K;
+    const x0 = m[0] * 500 + m[2] * 500 + m[4], y0 = m[1] * 500 + m[3] * 500 + m[5], edge = (v, o) => clamp(v, h - o, 1000 - h + o); let x = edge(x0, 24), y = edge(y0, 24);
+    if (this.finger) { y = Math.max(h - 70, y0 - h - 80); if (y + h > y0 - 60) x = edge(x0 + (x0 < 500 ? 1 : -1) * (h + 90), 40); }      // not under the finger: above it, or if there is no room, beside it
+    x = lerp(x0, x, g.x); y = lerp(y0, y, g.x); const A = [m[0] * K, m[1] * K, m[2] * K, m[3] * K]; c.tall ??= Math.max(core.type === 'lights' ? 1150 : 0, ...[...c.cells.values()].map(p => p.h)) / 1000;      // a flame stands higher than its lamp
+    return { x: g.x, clear: g.held ?? g.x, m: [...A, x - (A[0] + A[2]) * 500, y - (A[1] + A[3]) * 500], z: g.x * (Math.min(1.7, c.tall) * k + .05) };
+  }
+  panes() {
+    const c = this.cam, core = c.place.core, G = this.glass, id = this.choosing && this.settled && !core.game.board3 ? this.cursor || this.hover : null; if (this.glazed !== core) { G.clear(); this.glazed = core; } if (id && !G.has(id)) G.set(id, { x: 0, v: 0 });
+    for (const [k, g] of G) {
+      if (c.slot === k) { g.held ??= g.x; g.x = g.held * (1 - ss(0, .85, c.t)); g.v = 0; continue; } g.held = undefined;      // falling into it: it sinks back into its seat while you come closer, and stays clear
+      const to = k === id ? 1 : 0; if (this.reduced) g.x = to; else { g.v += (to - g.x) * .15; g.v *= .66; g.x += g.v; } if (Math.abs(g.x - to) + Math.abs(g.v) > .003) this.touch(50); else { g.x = to; g.v = 0; if (!to) G.delete(k); }
+    }
+  }
+
   rail3(place, slot, t) {
     if (!slot || t <= 0) return new THREE.Matrix4();
     const S = this.cell3(place.core, slot), p = V(), q = new THREE.Quaternion(), s = V(); S.decompose(p, q, s); const k = Math.cbrt(Math.abs(S.determinant()));
@@ -181,19 +205,33 @@ export class Stage extends Engine {
     this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick;
     this.painter.mind(); while (this.wet.length && this.budget > 0) { const [t, ask, ...p] = this.wet.shift(); if (t.ask === ask) this.spend(() => this.hang(t, ...p)); }      // what the painter has finished
     // springs: the cell under your hand rises a little
-    this.springs();
+    this.springs(); this.panes();
     let p = c.place, M4 = this.rail3(p, c.slot, c.t); const t = c.slot ? c.t : 0;
     // the way in, from the board you are leaving (0) outwards. own: does it belong to the view, or merely stand around it?
     const way = this.way = [{ slot: c.slot, own: c.slot ? 1 - ss(.35, .92, t) : 1 }];
     let sc = M4.getMaxScaleOnAxis(); let hops = 0;
     while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); if (!u.core.v.stones) this.layout(u.core, this.cellOf(this.up(u).core, u.slot).tint); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
-    const up = this.up(p), tint = this.cellOf(up.core, p.slot).tint || M.lapis;
+    const up = this.up(p), tint = this.cellOf(up.core, p.slot).tint || M.lapis; this.embers(way);
     this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
     this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
     this.decorate(); for (const f of this.fx) f.frame(this);
     this.pool.end(); this.plates.end();
     this.shoot();
     if (this.tick % 120 === 0) { this.tidy(); this.sweep3(); }
+  }
+
+  /** Around a board that would finish the one it stands in, the rim glows; and on, outwards, for as long as each would finish the next. */
+  embers(way) {
+    let lit = this.lock || this.focus.core.over !== 'won' ? 1 : 0, p = this.cam.place;
+    for (let h = 0; h < way.length; h++) {
+      if (h) p = this.up(p); const w = way[h]; if (!w.slot) continue; const v = p.core.v, is = lit && this.world.loaded(p.core, w.slot); if (!is) lit *= p.core.over === 'won' ? 0 : .3;
+      const to = is ? lit : 0, x = v.ember || 0; v.ember = this.reduced || Math.abs(to - x) < .01 ? to : x + (to - x) * .09; if (v.ember !== to) this.touch(60); w.ember = v.ember;
+    }
+  }
+  /** A ring of stone around a cell, cut once and kept. */
+  rim(core, top, col, w, z, glow) {
+    const key = col + w + '/' + Math.round(top + z), all = this.rims ||= new Map(); let l = all.get(key); if (!l) { const C = this.carver; C.reset(1); C.strokeStyle = col; C.lineWidth = w; C.at(top + z, 26); C.glow = 1; C.beginPath(); C.roundRect(w / 2 - 6, w / 2 - 6, B - w + 12, B - w + 12, 60); C.stroke(); if (all.size > 200) all.clear(); all.set(key, l = this.flat(C.ops, col, 10)); }
+    for (const p of l) p[10] = glow; return l;
   }
 
   /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view.
@@ -210,7 +248,8 @@ export class Stage extends Engine {
     this.put(c.base, W, 0, own, sd, rise, tone, ta, far);
     const D = v.D, map = this.layout(core, tint), near = hops > 0, R = this.relief(core.game), q = R.inset, { x: ex, y: ey, z: ez } = this.eye.position, round = core.game.slot3, up = this.lifts(core);
     const lay = (en, p, ghost) => {
-      const m = this.cur(en, D), k = scaleOf(m), id = en.k.id, X = round ? core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
+      const id = en.k.id, m0 = this.cur(en, D), g = here && !ghost && this.glass.size ? this.pane(core, id, m0, c) : null, m = g ? g.m : m0, k = scaleOf(m), X = round ? core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
+      if (g) { z += g.z; if (X) X[14] += g.z; }
       if (X) for (let i = 0; i < 12; i += 4) { const A = W[i], C = W[i + 1], E = W[i + 2]; w[i] = A * X[0] + C * X[1] + E * X[2]; w[i + 1] = A * X[4] + C * X[5] + E * X[6]; w[i + 2] = A * X[8] + C * X[9] + E * X[10]; w[i + 3] = A * X[12] + C * X[13] + E * X[14] + W[i + 3]; }
       else {
         if (rise < 1 && !round) z *= rise;      // far boards are flatter, and what stands in them follows
@@ -220,24 +259,25 @@ export class Stage extends Engine {
       const x = w[3], y = w[7], S = Math.sqrt(Math.max(w[0] * w[0] + w[4] * w[4] + w[8] * w[8], w[1] * w[1] + w[5] * w[5] + w[9] * w[9], w[2] * w[2] + w[6] * w[6] + w[10] * w[10]));
       if (near && id !== path.slot && Math.hypot(x, y) > 5.5 + S * .7 + Math.max(0, -w[11]) * .6) return;      // out of sight: a slanted board reaches far back, where the view is wider. never the way in
       const a0 = ghost ? 1 - clamp((this.now - en.t0) / D) * (en.glide ? 0 : 1) : en.pop && en.from ? clamp((this.now - en.t0) / D) : 1, on = path !== null && path.slot === id;
-      const dx = x - ex, dy = y - ey, dz = w[11] - ez, cpx = S * this.focal / Math.max(.3, Math.sqrt(dx * dx + dy * dy + dz * dz)), r = S, veil = Math.max(1 - a0, on ? faceVeil(r) : 0);
+      const dx = x - ex, dy = y - ey, dz = w[11] - ez, cpx = S * this.focal / Math.max(.3, Math.sqrt(dx * dx + dy * dy + dz * dz)), r = S, veil = Math.max(1 - a0, on ? faceVeil(r) : 0, g ? .985 * ss(0, .8, g.clear) : 0);
       this.put(p.tile, w, 1 - a0, own, sd, rise, tone, ta, far || cpx < (this.low ? 130 : 90));
       if (!ghost && !en.k.solid && cpx > 22) {
-        let al = on ? childAlpha(r) : childAlpha(clamp(cpx / this.frame.size)); al *= a0 * (hops < 0 ? fade : 1); if (en.k.dim) al *= lerp(en.k.dim, 1, ss(.16, .4, r));      // a floor keeps its boards quiet until you come close
+        let al = on ? childAlpha(r) : childAlpha(clamp(cpx / this.frame.size)); al *= a0 * (hops < 0 ? fade : 1); if (en.k.dim) al *= lerp(en.k.dim, 1, ss(.16, .4, r)); if (g) al = lerp(al, 1, g.clear);      // a floor keeps its boards quiet until you come close
         const child = al > .01 && (core.kids.get(id) || this.spend(() => this.world.child(core, id, on || this.budget > 0)));
         if (child) {
           child.seen = Math.max(child.seen, this.tick); if (en.k.pass !== undefined) child.v.pass = en.k.pass;
           const cube = child.game.board3 && cpx > 22; if (cube) child.v.under = p.face.length;
-          const solid = on || cube || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2 && this.early(child, en.k.tint)));
+          const solid = on || cube || g && g.x > .1 && (child.v.stones?.has(en.k.tint) || this.early(child, en.k.tint)) || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2 && this.early(child, en.k.tint)));
           const top = p.top / 1000 * rise + (solid ? TRAY * q * (on ? 1 : ss(120, 300, cpx)) : 0);
           if (r > .04 && r < .6) this.visible.push(child);
           if (solid) {
             const cm = new THREE.Matrix4().set(w[0] * q, w[1] * q, w[2] * q, w[2] * top + w[3], w[4] * q, w[5] * q, w[6] * q, w[6] * top + w[7], w[8] * q, w[9] * q, w[10] * q, w[10] * top + w[11], 0, 0, 0, 1);
-            this.spend(() => this.board(child, cm, en.k.tint, depth + 1, place, on ? 1 : own, on ? 1 : clamp(al * 1.1), on ? hops - 1 : -9));
+            this.spend(() => this.board(child, cm, en.k.tint, depth + 1, place, on ? 1 : own, on ? 1 : clamp(al * 1.1), on ? hops - 1 : g ? -1 : -9));
           } else this.picture(child, en.k.tint, w, q, top, al, own);
           if (r < .9 && this.world.loopAt(core, id)) this.aleph.orb(core, id, new THREE.Matrix4().set(...w, 0, 0, 0, 1), p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
         } else if (al > .01) this.touch(60);
       }
+      if (on && path.ember > .01) this.put(this.rim(core, p.top, EMBER, 9, 16, path.ember * GLOW), w, 0, 1, sd);
       if (veil < .995) this.put(p.face, w, veil, own, sd, rise, tone, ta, far || cpx < (this.low && !few ? 260 : here || mine ? 60 : 130));
     };
     // the way in comes first: what you look at has first call on the frame's time
@@ -257,10 +297,11 @@ export class Stage extends Engine {
   decorate() {
     const core = this.cam.place.core; if (!this.settled) return; const v = core.v, C = this.carver, map = this.layout(core, v.tint), mark = (id, col, w, z, glow, at) => {
       if (core.game.mark3 && core.game.mark3(this, core, id, col, w, z, glow)) return;
-      const e = map.get(id) || (at && { k: { id }, m: at }); if (!e) return; const X = core.game.slot3 ? core.game.slot3(THREE, e.k, this.cur(e, v.D), core.s, v, this.now) : null, w4 = X || lift3(this.cur(e, v.D), this.liftOf(core, id) * scaleOf(this.cur(e, v.D))), f = w4.elements, c = this.carving(core).cells.get(id);
-      C.reset(1); C.strokeStyle = col; C.lineWidth = w; C.at((c ? c.top : 0) + z, 26); C.glow = glow; C.beginPath(); C.roundRect(w / 2 - 6, w / 2 - 6, B - w + 12, B - w + 12, 60); C.stroke(); this.put(this.flat(C.ops, col, 10), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
+      const e = map.get(id) || (at && { k: { id }, m: at }); if (!e) return; const f = this.seat3(core, e).elements, c = this.carving(core).cells.get(id);
+      this.put(this.rim(core, c ? c.top : 0, col, w, z, glow), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
     };
-    if (this.choosing) for (const e of map.values()) if (!e.k.hide) mark(e.k.id, M.gold, 30, 4, .5 + .4 * Math.sin(this.now / 260));
+    const door = this.wound(core) || this.choosing && this.shut(core);      // the way on: into a lost board through the piece that beat you, into a shut one through the cell that holds the key
+    if (this.choosing) { for (const e of map.values()) if (!e.k.hide) { const way = e.k.id === door || !core.over && this.world.loaded(core, e.k.id); mark(e.k.id, way ? EMBER : M.gold, way ? 56 : 30, 4, way ? GLOW : .5 + .4 * Math.sin(this.now / 260)); } } else if (door && !this.lock) { mark(door, EMBER, 56, 4, GLOW); this.touch(60); }
     const h = this.cursor || this.hover; if (h && !v.grip && map.has(h) && (!core.over || this.choosing)) mark(h, this.cursor || this.choosing ? M.gold : M.shell, this.cursor || this.choosing ? 54 : 26, 6, this.cursor || this.choosing ? 1.4 : .35);
     if (this.hint) {
       const p = (this.now - this.hint.t0) / 2400;

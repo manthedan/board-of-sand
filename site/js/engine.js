@@ -586,9 +586,10 @@ export class Engine {
       } else v.flash = null;
     }
     if (core !== this.cam.place.core || !this.settled) return;
-    if (this.choosing) for (const e of this.layout(core, core.v.tint).values()) {
-      if (e.k.hide) continue;
-      g.setTransform(...mul(m, this.cur(e, v.D))); g.setLineDash([70, 50]); g.strokeStyle = pal.accent; g.lineWidth = 34; g.strokeRect(30, 30, 940, 940); g.setLineDash([]);
+    const door = this.wound(core) || this.choosing && this.shut(core);
+    for (const e of this.choosing || door ? this.layout(core, core.v.tint).values() : []) {
+      const way = e.k.id === door || this.choosing && !core.over && this.world.loaded(core, e.k.id); if (e.k.hide || !this.choosing && !way) continue;
+      g.setTransform(...mul(m, this.cur(e, v.D))); if (!way) g.setLineDash([70, 50]); g.strokeStyle = way ? M.gold : pal.accent; g.lineWidth = way ? 60 : 34; g.strokeRect(30, 30, 940, 940); g.setLineDash([]);
     }
     const h = this.cursor || this.hover;
     if (h && !v.grip && this.layout(core, core.v.tint).has(h) && (!core.over || this.choosing)) {     // v.grip: the hand is holding part of the board
