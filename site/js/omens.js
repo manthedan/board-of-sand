@@ -13,6 +13,7 @@ export class Omens {
   /** What a win on this board does. chain: how many boards would fall, this one included. */
   stake(p) {
     const e = this.engine, u = e.up(p), core = p.core;
+    if (this.world.falls) { const d = this.world.deep; return { text: core.over || !d ? '' : `You are ${num(d)} ${d === 1 ? 'board' : 'boards'} deep.`, chain: 0 }; }
     if (core.over === 'won') return { text: 'You have won this board.', chain: 0 };
     if (core.over) { const w = e.wound(core); return { text: w ? `This board is lost. Win inside ${e.cellOf(core, w).label}, and it goes on.` : '', chain: 0 }; }
     if (u.core === core) return { text: 'This board is inside itself.', chain: 0 };
@@ -31,7 +32,7 @@ export class Omens {
 
   /** What a win inside a cell would do, for whoever is about to fall into it. */
   inside(core, slot) {
-    const e = this.engine; if (core.over === 'won' || this.world.loopAt(core, slot)) return ''; const child = this.world.child(core, slot); if (child.over === 'won') return '';
+    const e = this.engine; if (this.world.falls) return 'Fall through it, and it flips, with the lamps beside it.'; if (core.over === 'won' || this.world.loopAt(core, slot)) return ''; const child = this.world.child(core, slot); if (child.over === 'won') return '';
     if (core.over) return e.wound(core) ? 'Win there, and this board goes on.' : ''; if (this.world.loaded(core, slot)) return 'Win there, and this board is finished.';
     const w = core.game.stake(core.s, slot); return w ? `Win there, and ${from(w)}.` : '';
   }

@@ -1,5 +1,6 @@
 // Words, hands and memory. The world lives in world.js, the camera in engine.js.
 import { World, parentAddr } from './world.js';
+import { Mirror } from './mirror.js';
 import { Engine } from './engine.js';
 import { Stage } from './stage/stage.js';
 import { GAMES, IDS } from './games/index.js';
@@ -17,9 +18,10 @@ const LANDING = 'lights';
 
 /* ---------- memory ---------- */
 let mem = { law: 'mixed', worlds: {}, wins: {}, sound: true, begun: false };
+const isLaw = l => l === 'mixed' || l === 'mirror' || !!GAMES[l];      // which worlds there are: the labyrinth, the board inside itself, and one for each game
 const isMap = x => x && typeof x === 'object' && !Array.isArray(x);
 /** What storage holds, made safe to lean on. */
-const read = raw => { let m; try { m = JSON.parse(raw); } catch {} m = isMap(m) ? m : {}; m.worlds = isMap(m.worlds) ? m.worlds : {}; m.wins = isMap(m.wins) ? m.wins : {}; for (const l in m.worlds) if (!isMap(m.worlds[l]) || !isMap(m.worlds[l].boards)) delete m.worlds[l]; if (m.law !== 'mixed' && !GAMES[m.law]) delete m.law; return m; };
+const read = raw => { let m; try { m = JSON.parse(raw); } catch {} m = isMap(m) ? m : {}; m.worlds = isMap(m.worlds) ? m.worlds : {}; m.wins = isMap(m.wins) ? m.wins : {}; for (const l in m.worlds) if (!isMap(m.worlds[l]) || !isMap(m.worlds[l].boards)) delete m.worlds[l]; if (!isLaw(m.law)) delete m.law; return m; };
 let last = null, since = { wins: {}, n: 0 };      // the text we last read or wrote, and the counts in it
 const stored = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const mark = raw => { last = raw; since = { wins: { ...mem.wins }, n: mem.aleph?.n || 0 }; };
@@ -32,6 +34,7 @@ function merge(raw) {
   const o = read(raw); mem.begun ||= !!o.begun;
   for (const id in o.wins) mem.wins[id] = o.wins[id] + (mem.wins[id] || 0) - (since.wins[id] || 0);
   if (o.aleph) mem.aleph = { ...o.aleph, n: o.aleph.n + (mem.aleph?.n || 0) - since.n, seen: [...new Set([...(mem.aleph?.seen || []), ...(o.aleph.seen || [])])].slice(0, 34) };
+  if (isMap(o.deeds)) mem.deeds = { ...o.deeds, ...mem.deeds, chain: Math.max(o.deeds.chain || 0, mem.deeds?.chain || 0), mirror: Math.max(o.deeds.mirror || 0, mem.deeds?.mirror || 0) };
   for (const l in o.worlds) { const a = mem.worlds[l] ||= { at: o.worlds[l].at, boards: {} }, b = o.worlds[l].boards; for (const k in b) if (!(a.boards[k]?.t >= b[k].t)) a.boards[k] = b[k]; }
 }
 /** Room for more: forget the half of all boards that has not been played for longest. */
@@ -53,14 +56,15 @@ const saveSoon = () => { saveAt ||= setTimeout(save, Math.max(700, took * 80)); 
 
 /* ---------- world ---------- */
 let world, engine;
+const deed = d => { mem.deeds = { ...mem.deeds, ...d }; saveSoon(); };
 const sound = new Sound();
 function makeWorld(law) {
-  const old = mem.worlds[law] || {};
+  const old = mem.worlds[law] || {}; if (law === 'mirror') return new Mirror({ seed: SEED, saved: old.boards || {} });
   return new World({ seed: SEED, law, intro: law === 'mixed' ? INTRO : ['', ''], landing: law === 'mixed' ? LANDING : null, saved: old.boards || {} });
 }
 const fromHash = () => {
   const m = /^#([a-z0-9]+)-(\d{1,6}(?:-[a-z][a-z0-9]*)*)$/.exec(location.hash);
-  return m && (m[1] === 'mixed' || GAMES[m[1]]) ? { law: m[1], addr: m[2] } : null;
+  return m && isLaw(m[1]) ? { law: m[1], addr: m[2] } : null;
 };
 function enter(law, addr) {
   if (engine.cam.place && world) save();
@@ -78,26 +82,28 @@ function describe() {
   $('rule').textContent = core.game.rule;
   document.querySelector('.here').classList.toggle('won', core.over === 'won');
   const list = $('thread'); list.textContent = '';
-  let q = p; const rows = [];
-  for (let i = 1; i <= 4; i++) { const u = engine.up(q); rows.unshift([u, q.slot, i]); q = u; }
-  const fuse = core.over ? [] : engine.fuse(p), more = fuse.length - rows.length;
-  if (more > 0) { const li = document.createElement('li'); li.className = 'ember more'; li.textContent = `and ${num(more)} more above`; list.append(li); }
+  let q = p; const rows = [], deep = world.falls ? world.deep : Infinity;
+  for (let i = 1; i <= Math.min(4, deep); i++) { const u = engine.up(q); rows.unshift([u, q.slot, i]); q = u; }
+  const fuse = core.over ? [] : engine.fuse(p), more = (world.falls ? deep : fuse.length) - rows.length;
+  if (more > 0) { const li = document.createElement('li'); li.className = world.falls ? 'more' : 'ember more'; li.textContent = `and ${num(more)} more above`; list.append(li); }
   for (const [u, slot, i] of rows) {
     const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
     li.classList.toggle('won', u.core.over === 'won'); li.classList.toggle('lost', !!engine.wound(u.core));
     li.classList.toggle('ember', fuse.includes(u.core)); li.classList.toggle('loaded', !fuse.includes(u.core) && !u.core.over && world.loaded(u.core, slot));      // a bead that glows falls with this board; one that only glimmers waits for the board below it
-    b.textContent = u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
-    s.textContent = ' in ' + engine.cellOf(u.core, slot).label;
+    b.textContent = world.falls ? 'The same board' : u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
+    s.textContent = ' in ' + (world.falls ? spotOf(u.core, slot) : engine.cellOf(u.core, slot).label);
     li.append(b, s); list.append(li);
   }
   stake();
   $('law').textContent = '';
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
-    const s = document.createElement('span'); s.textContent = `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
+    const s = document.createElement('span'); s.textContent = world.falls ? '' : `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
   }
   document.title = 'The Board of Sand';
 }
+/** Where a lamp stands, in words. */
+const spotOf = (core, slot) => { const n = core.s.n, i = +slot.slice(1), r = i / n | 0, c = i % n; return r === n >> 1 && c === n >> 1 && n & 1 ? 'the middle lamp' : `lamp ${num(c + 1)} of row ${num(r + 1)}`; };
 /** The gold line, and under it what this board says of itself. Where there is room for one only, the one that matters more. */
 function stake() {
   const p = engine.cam.place, core = p.core, { text, chain } = omens.stake(p), way = omens.way(p);
@@ -142,8 +148,11 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
   won(core) { mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; },
   lost(core, how) { if (core === engine.cam.place.core) say(lament(core, how), true); },
-  settled(place, k) { if (!mem.begun && place.core.level >= world.land) landed(); },
+  settled(place, k) { if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
   memory: () => mem,
+  // what really happened, for whoever tells stories (stage/aleph-words.js)
+  back(core, cell, by) { deed({ back: { game: core.type, cell, by: by.type } }); }, key(core, cell, by) { deed({ key: { game: core.type, cell, by: by.type } }); }, mirror(n) { deed({ mirror: Math.max(n, mem.deeds?.mirror || 0) }); },
+  land(law, addr) { enter(law, law === 'mirror' ? null : addr); }, leave() { enter('mixed'); },
   say, sound: (n, l, o) => sound.play(n, l, o), travel: (d, ms, L) => sound.travel(d, ms, L), moving: v => sound.moving(v),
   choosing(on) { $('fall').setAttribute('aria-pressed', on); canvas.classList.toggle('in', on); document.body.classList.toggle('choosing', on); if (on) say(CHOOSE, true); else { if (/^(Choose|Not from here)/.test($('say').textContent)) say(''); peek(null); } },
 });

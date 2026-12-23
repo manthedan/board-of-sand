@@ -208,9 +208,9 @@ export class Stage extends Engine {
     this.springs(); this.panes();
     let p = c.place, M4 = this.rail3(p, c.slot, c.t); const t = c.slot ? c.t : 0;
     // the way in, from the board you are leaving (0) outwards. own: does it belong to the view, or merely stand around it?
-    const way = this.way = [{ slot: c.slot, own: c.slot ? 1 - ss(.35, .92, t) : 1 }];
+    const way = this.way = [{ slot: c.slot, core: c.slot && this.target().core, own: c.slot ? 1 - ss(.35, .92, t) : 1 }];
     let sc = M4.getMaxScaleOnAxis(); let hops = 0;
-    while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); if (!u.core.v.stones) this.layout(u.core, this.cellOf(this.up(u).core, u.slot).tint); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
+    while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); if (!u.core.v.stones) this.layout(u.core, this.cellOf(this.up(u).core, u.slot).tint); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, core: p.core, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
     const up = this.up(p), tint = this.cellOf(up.core, p.slot).tint || M.lapis; this.embers(way);
     this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
     this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
@@ -263,7 +263,7 @@ export class Stage extends Engine {
       this.put(p.tile, w, 1 - a0, own, sd, rise, tone, ta, far || cpx < (this.low ? 130 : 90));
       if (!ghost && !en.k.solid && cpx > 22) {
         let al = on ? childAlpha(r) : childAlpha(clamp(cpx / this.frame.size)); al *= a0 * (hops < 0 ? fade : 1); if (en.k.dim) al *= lerp(en.k.dim, 1, ss(.16, .4, r)); if (g) al = lerp(al, 1, g.clear);      // a floor keeps its boards quiet until you come close
-        const child = al > .01 && (core.kids.get(id) || this.spend(() => this.world.child(core, id, on || this.budget > 0)));
+        const child = al > .01 && (on && path.core || core.kids.get(id) || this.spend(() => this.world.child(core, id, on || this.budget > 0)));
         if (child) {
           child.seen = Math.max(child.seen, this.tick); if (en.k.pass !== undefined) child.v.pass = en.k.pass;
           const cube = child.game.board3 && cpx > 22; if (cube) child.v.under = p.face.length;

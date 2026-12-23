@@ -12,7 +12,7 @@ class Node_ {
   constructor(tag, id) {
     this.tagName = tag.toUpperCase(); this.id = id || ''; this.on = {}; this.kids = []; this.attr = {}; this.text = ''; this.hidden = false; this.open = false; const c = new Set();
     this.classList = { add: (...a) => a.forEach(x => c.add(x)), remove: (...a) => a.forEach(x => c.delete(x)), contains: x => c.has(x), toggle: (x, f = !c.has(x)) => (f ? c.add(x) : c.delete(x), f), all: c };
-    this.style = { setProperty() {}, removeProperty() {} };
+    this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {};
   }
   get textContent() { return this.text + this.kids.map(k => (typeof k === 'string' ? k : k.textContent)).join(''); } set textContent(t) { this.text = String(t); this.kids = []; }
   addEventListener(t, f) { (this.on[t] ||= []).push(f); } removeEventListener() {}
