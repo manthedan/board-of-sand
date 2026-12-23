@@ -54,9 +54,9 @@ export class Engine {
     const v = core.v, now = this.now, game = core.game;
     const live = game.live && game.live(core.s, v, now);
     if (live) this.touch(60);
-    if (!v.map || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
+    if (!v.map || v.map.pass !== v.pass || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
       const list = game.slots(core.s, palette(tint), v, now), old = v.map, fresh = v.ver !== core.ver;
-      const map = new Map(), D = game.tween ?? 190;
+      const map = new Map(), D = game.tween ?? 190; map.pass = v.pass;
       for (const k of list) {
         const m = slotMatrix(k), o = old && old.get(k.id);
         let e = { k, m, from: null, t0: 0, a: 1 };
@@ -525,11 +525,13 @@ export class Engine {
     return true;
   }
 
+  /** A board that lies in more than one cell (a loop) is drawn as each of them holds it. Afterwards it is again as it is held where we are: this one by the board around it, and the one in the cell on the way. */
+  held(core, pass, map, slot) { core.v.pass = pass; const kid = slot && core.kids.get(slot), k = kid && map.get(slot)?.k; if (k?.pass !== undefined) kid.v.pass = k.pass; }
   vector(g, core, m, tint, depth, kids, hop = -1) {
     const { game, s, v } = core, pal = palette(tint), W = this.canvas.width, H = this.canvas.height;
     const view = this.frame.size * 1.04, unit = scaleOf(m);
     const way = v.way = !kids ? null : hop >= 0 ? this.way[hop] : { slot: null, t: 0, size: this.frame.size };
-    const map = this.layout(core, tint);
+    const map = this.layout(core, tint), pass = v.pass;
     g.save();
     g.setTransform(...m); g.px = unit;
     if (kids) { g.beginPath(); g.rect(0, 0, B, B); g.clip(); }
@@ -561,7 +563,7 @@ export class Engine {
       if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => game.face?.(g, s, e.k, pal, v, this.now)); }
       g.globalAlpha = o;
     }
-    g.setTransform(...m); g.px = unit; v.way = way;
+    g.setTransform(...m); g.px = unit; v.way = way; if (kids) this.held(core, pass, map, way?.slot);
     if (unit * B < view * 3) game.over?.(g, s, pal, v, this.now);
     if (core.over === 'won') this.gild(g, 16);
     if (kids && g === this.g) this.effects(g, core, m, pal);

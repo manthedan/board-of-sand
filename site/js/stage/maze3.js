@@ -18,16 +18,16 @@ class Yard {
   begin(stage) {
     const c = stage.cam, p = c.place; let W = stage.rail3(p, c.slot, c.t);
     if (this.lent && !(c.slot === this.lent.slot && p.core === this.lent.core)) { this.lent.cell.face = this.lent.face; this.lent = null; }
-    if (c.slot) this.meet(p.core, c.slot, W, 1 - ss(.35, .92, c.t), true);
+    if (c.slot) this.meet(p.core, c.slot, W, 1 - ss(.86, 1, c.t), true);      // solid until it has rolled out of the way: only then may it be cut where it stands before your board
     for (let q = p, i = 0; i < 2; i++) { const u = stage.up(q); W = W.multiply(stage.cell3(u.core, q.slot).invert()); this.meet(u.core, q.slot, W, 0, false); q = u; }
   }
   /** A maze (core), the room of it that you are in or on your way into, and where the maze lies. */
   meet(core, slot, W, own, near) {
-    const kid = core.game === maze && core.kids.get(slot), P = kid?.v.pass; if (!kid || kid.game !== maze || !P?.maze || kid === core) return;
+    const kid = core.game === maze ? core.kids.get(slot) : null, P = kid?.v.pass; if (!kid || kid.game !== maze || !P?.maze || kid === core) return;
     const st = this.stage, C = st.cell3(core, slot), k = W.getMaxScaleOnAxis() * C.getMaxScaleOnAxis(), tint = core.v.tint || M.lapis, pal = palette(tint), deep = ss(.14, .85, k), w = rows(W);
     if ('r' + core.s.path[core.s.path.length - 1] === slot && !(core.v.walk && st.now < core.v.walk.t0 + 80)) {
       if (near) this.lend(core, slot, tint);
-      const g = st.carver; g.reset(1); maze.tower(g, core.s, core.v, pal, YARD * deep); st.put(st.flat(g.ops, pal.bg, 10), w, 0, own, 5);
+      const g = st.carver; g.reset(1); maze.tower(g, core.s, core.v, pal, YARD * ss(.1, .5, k)); st.put(st.flat(g.ops, pal.bg, 10), w, 0, own, 5);
     }
     if (deep < .02) return;
     const n = kid.s.n, pitch = .92 / n, s0 = 920 / P.maze, room = .9 * (s0 - 9 - s0 * .085), out = .5 * s0 / room, X = rows(m4.multiplyMatrices(W, C)), red = maze.thread(pal), gate = maze.gates(kid.s, kid.v), veil = 1 - ss(.25, .7, k);
