@@ -1,0 +1,337 @@
+// The Stage: the same engine, but every board is carved from stone and lit.
+//
+// Frame space: the board in view is the unit square centred on the origin, y up, z towards you.
+// The camera barely moves; the labyrinth is scaled and turned around it. So there is no
+// "far away from the origin", and you can fall for ever.
+import * as THREE from 'three';
+import { B, M, clamp, lerp, ss, easeOut, palette, mix, inv, apply, mul, scaleOf } from '../lib.js';
+import { Engine } from '../engine.js';
+import { Carver, stack } from './carve.js';
+import { Pool, mineral, STRIDE } from './pool.js';
+import { makeStone, noiseTexture } from './stone.js';
+import { environment, lamps } from './light.js';
+import { Lens } from './post.js';
+import { Dust } from './dust.js';
+import { Sand } from './sand.js';
+import { Aleph } from './aleph.js';
+import { sculpt } from './models.js';
+import { stand } from './cube3.js';
+
+const PIC = 256, TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+const childAlpha = r => .58 * ss(.03, .1, r) + .42 * ss(.2, .5, r);
+const faceVeil = r => ss(.34, .78, r);
+/** How each game's flat art becomes relief, in thousandths of a cell. Games may export their own `relief`. */
+const RELIEF = { base: 5, tile: 80, tileStep: 9, piece: 130, pieceStep: 24, over: 40, overAt: 230, inset: .95, bevel: 16 };      // few: true if a game has so few pieces that even a phone can show them at their finest
+
+/** 2D affine in y-down units -> similarity in 3D. */
+export function lift3(m, z = 0, k = 1) {
+  const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) * B / 1000, x = (m[0] * 500 + m[2] * 500 + m[4]) / 1000 - .5, y = .5 - (m[1] * 500 + m[3] * 500 + m[5]) / 1000;
+  return new THREE.Matrix4().set(m[0] * k, -m[2] * k, 0, x, -m[1] * k, m[3] * k, 0, y, 0, 0, s * k, z, 0, 0, 0, 1);
+}
+
+export class Stage extends Engine {
+  constructor(...a) {
+    super(...a); this.sand = new Sand(this); this.aleph = new Aleph(this); this.dust = new Dust(this); this.fx = [this.sand, this.aleph, this.dust];
+    stand(this);
+    this.ready = sculpt(this.pool).then(() => { this.recarve(); }).catch(e => console.error(e));
+  }
+  /** Something changed: lay the stones again. (Setting `dirty` alone only asks for the light to be drawn once more.) */
+  touch(ms) { this.fresh = true; super.touch(ms); }
+  /** Forget every cut stone (after models or fonts arrive). */
+  recarve() { for (const c of this.world.cores.values()) c.v.stones = null; for (const t of this.picOf.values()) t.ver = -1; this.touch(400); }
+  context(canvas) {
+    const r = this.r3 = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
+    const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+    this.low = /swiftshader|llvmpipe|software/i.test(name) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
+    const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#0b0d16'); S.environment = environment(r); S.environmentIntensity = .62;
+    this.lamps = lamps(S, this.low ? 1024 : 2048);
+    this.layers = this.low ? 160 : 320; this.pics = this.pictureArray(); this.picOf = new Map(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
+    this.mats = makeStone({ noise: noiseTexture(r, this.low ? 48 : 80), pics: this.pics, low: this.low });
+    this.pool = new Pool(S, this.mats.stone, this.mats.depth); this.plates = new Pool(S, this.mats.picture, this.mats.depth);
+    const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg); this.plate.mesh.castShadow = false; this.plate.mesh.renderOrder = 2;
+    this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 });
+    this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
+    this.pcanvas = new OffscreenCanvas(PIC, PIC); this.is3 = true;
+    return null;
+  }
+  pictureArray() {
+    const rt = this.picRT = new THREE.WebGLArrayRenderTarget(PIC, PIC, this.layers, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false });
+    rt.texture.anisotropy = 4; this.r3.initRenderTarget(rt); const r = this.r3, gl = r.getContext(); r.state.bindTexture(gl.TEXTURE_2D_ARRAY, r.properties.get(rt.texture).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); return rt.texture;
+  }
+
+  /* ---------- space ---------- */
+  relief(game) { return game.relief3 ||= { ...RELIEF, ...(game.relief || {}) }; }
+  /** Board -> its cell `slot`, where the board inside that cell lies. */
+  cell3(core, slot) {
+    const e = this.layout(core, core.v.tint).get(slot);
+    if (!e) return lift3([.2, 0, 0, .2, 400, 400], .05);
+    return this.entry3(core, e);
+  }
+  entry3(core, e) {
+    const R = this.relief(core.game), c = this.carving(core), p = c.cells.get(e.k.id), m = this.cur(e, core.v.D), k = scaleOf(m);
+    const top = p ? p.top / 1000 * k : 0, up = this.liftOf(core, e.k.id) * k;
+    if (core.game.slot3) { const t = core.game.slot3(THREE, e.k, m, core.s, core.v, this.now), q = R.inset; if (t) return e.k.flush ? t : t.multiply(new THREE.Matrix4().set(q, 0, 0, 0, 0, q, 0, 0, 0, 0, q, (p ? p.top / 1000 : 0) + TRAY * q, 0, 0, 0, 1)); }
+    return lift3(m, top + up + TRAY * R.inset * k, R.inset);
+  }
+  rail3(place, slot, t) {
+    if (!slot || t <= 0) return new THREE.Matrix4();
+    const S = this.cell3(place.core, slot), p = V(), q = new THREE.Quaternion(), s = V(); S.decompose(p, q, s); const k = Math.cbrt(Math.abs(S.determinant()));
+    const sc = k ** (1 - t), w = (sc / k - 1) / (1 / k - 1); q.slerp(q1.identity(), t); p.multiplyScalar(1 - w);
+    return new THREE.Matrix4().compose(p, q, s.setScalar(sc)).multiply(S.clone().invert());
+  }
+  liftOf(core, id) { const L = core.v.lift3; return (L && L.get(id) ? L.get(id).x : 0) + this.sand.lift(core, id); }
+  legLength(place, slot) { return Math.max(.3, -Math.log(Math.cbrt(Math.abs(this.cell3(place.core, slot).determinant())))) + this.aleph.room(place.core, slot); }
+
+  /* ---------- carving ---------- */
+  /** The stones of a board: re-cut when it changes, and for a moment after, while things move. */
+  carving(core, tint = core.v.tint || M.lapis) {
+    const v = core.v, all = v.stones ||= new Map(); v.calm = this.reduced; let c = all.get(tint); const now = this.now;
+    if (c && c.ver === core.ver && c.tint === tint && c.pass === v.pass && (c.at >= c.until || c.at === now)) return c;     // the last cut must come after everything has come to rest
+    const fresh = !c || c.ver !== core.ver, until = fresh && c ? now + 950 : c ? c.until : 0;
+    const { game, s } = core, R = this.relief(game), pal = palette(tint), C = this.carver, map = this.layout(core, tint);
+    const live = v.wasLive, n = { ver: core.ver, tint, pass: v.pass, at: now, until: live ? now + 60 : until, cells: new Map() };
+    if (n.until > now) this.touch(n.until - now + 20);
+    all.set(tint, n); if (all.size > 3) all.delete(all.keys().next().value);
+    C.reset(1); game.base(C, s, pal, v, now); if (C.ops[0] && !C.ops[0].zh) C.ops[0].zh = [-TRAY * 1000, TRAY * 1000]; stack(C.ops, 0, R.base, R.base);
+    n.base = this.flat(C.ops, pal.bg, R.bevel);
+    const cut = e => {
+      C.reset(1); game.cell?.(C, s, e.k, pal, v, now); const under = C.ops[0]?.color || pal.bg, h = stack(C.ops, 0, R.tile, R.tileStep), top = C.top ?? h, tile = this.flat(C.ops, under, R.bevel);
+      C.reset(1); game.face?.(C, s, e.k, pal, v, now); const H = Math.max(stack(C.ops, top + 1, R.piece, R.pieceStep), C.top ?? 0); return { tile, top, face: this.flat(C.ops, under, R.bevel), h: C.ops.length ? H : top };
+    };
+    for (const e of map.values()) if (!e.k.hide || game.slot3) n.cells.set(e.k.id, cut(e));      // in the round, what is hidden may still be on the way to you
+    n.ghosts = v.ghosts ? v.ghosts.map(e => [e, cut(e)]) : null;
+    C.reset(1); game.over?.(C, s, pal, v, now); if (core.over === 'won') { C.strokeStyle = M.gold; C.lineWidth = 16; C.strokeRect(8, 8, B - 16, B - 16); C.ops[C.ops.length - 1].zh = [0, 46]; }
+    stack(C.ops, R.overAt, R.over, 12); n.over = this.flat(C.ops, pal.bg, R.bevel);
+    n.where = fresh ? new Map([...map].map(([id, e]) => [id, e.m])) : c.where; if (fresh && c) this.sand.diff(core, c, n, map);
+    return n;
+  }
+  /** ops -> [bucket, x, y, z, s, sz, r, g, b, mineral, glow, seedUnit, rot|null] */
+  flat(ops, ground, bevel) {
+    const out = [];
+    for (const o of ops) {
+      if (o.model) {
+        const parts = this.pool.models.get(o.model); if (!parts) continue;
+        const k = o.s / 1000, E = o.turn || o.tilt ? new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.tilt, 0, o.turn, 'ZXY')).elements : null, rot = E && [E[0], E[4], E[8], E[1], E[5], E[9], E[2], E[6], E[10]];
+        for (const q of parts) { const col = q.paint === 'color' ? o.color : q.paint === 'rim' ? o.rim : q.paint === 'light' ? o.color : q.paint, c = mineral(o.a < .97 ? mix(ground, col, o.a) : col); out.push([q.hi, o.x / 1000 - .5, .5 - o.y / 1000, (o.z || 0) / 1000, k, k * (o.kz ?? 1), c[0], c[1], c[2], c[3], q.paint === 'light' ? o.glow || 1 : o.glow || 0, clamp(k, .02, 3.9) / 4, rot, q.lo]); }
+        continue;
+      }
+      if (o.t === undefined && o.zh) [o.z, o.t] = o.zh;      // marks come here without passing through stack()
+      const S = this.pool.shape(o, bevel);
+      const c = mineral(o.a < .97 ? mix(ground, o.color, o.a) : o.color);
+      if (o.a > .97 && o.w * o.h > 2e5) ground = o.color;
+      const k = S.k, kz = S.kz, dim = Math.max(o.w || 0, o.h || 0) / 1000;
+      out.push([S.b, o.x / 1000 - .5, .5 - o.y / 1000, (o.z || 0) / 1000, k, kz, c[0], c[1], c[2], c[3], o.glow || 0, clamp(dim, .02, 3.9) / 4, null]);
+    }
+    return out;
+  }
+  /** Set stones down. W: 12 numbers of the board->frame matrix. */
+  put(list, W, veil, own, seed, rise = 1, tone = null, ta = 0, low = false) {
+    for (const p of list) {
+      const b = low && p[13] || p[0], o = b.next(), a = b.a, x = p[1], y = p[2], z = p[3] * rise, k = p[4], kz = p[5] * rise, R = p[12];
+      if (R) for (let i = 0; i < 3; i++) { const A = W[i * 4], C = W[i * 4 + 1], D = W[i * 4 + 2]; a[o + i * 4] = (A * R[0] + C * R[3] + D * R[6]) * k; a[o + i * 4 + 1] = (A * R[1] + C * R[4] + D * R[7]) * k; a[o + i * 4 + 2] = (A * R[2] + C * R[5] + D * R[8]) * kz; a[o + i * 4 + 3] = A * x + C * y + D * z + W[i * 4 + 3]; }
+      else for (let i = 0; i < 3; i++) { const A = W[i * 4], C = W[i * 4 + 1], D = W[i * 4 + 2]; a[o + i * 4] = A * k; a[o + i * 4 + 1] = C * k; a[o + i * 4 + 2] = D * kz; a[o + i * 4 + 3] = A * x + C * y + D * z + W[i * 4 + 3]; }
+      if (tone) { a[o + 12] = lerp(p[6], tone[0], ta); a[o + 13] = lerp(p[7], tone[1], ta); a[o + 14] = lerp(p[8], tone[2], ta); } else { a[o + 12] = p[6]; a[o + 13] = p[7]; a[o + 14] = p[8]; }
+      a[o + 15] = p[9]; a[o + 16] = veil; a[o + 17] = p[10]; a[o + 18] = Math.floor((seed + x * 7.3 + y * 13.7) * 97 % 512 + 512) + p[11]; a[o + 19] = own;
+    }
+  }
+
+  /* ---------- painting ---------- */
+  render() {
+    if (this.aleph.passage()) return;      // inside the Aleph nothing else is drawn
+    const c = this.cam, now = this.now; this.tick++;
+    // only the light is moving: the stones may stay where they lie
+    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); this.shoot(); return; }
+    this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick; 
+    // springs: the cell under your hand rises a little
+    this.springs();
+    let p = c.place, M4 = this.rail3(p, c.slot, c.t); const t = c.slot ? c.t : 0;
+    // the way in, from the board you are leaving (0) outwards. own: does it belong to the view, or merely stand around it?
+    const way = this.way = [{ slot: c.slot, own: c.slot ? 1 - ss(.35, .92, t) : 1 }];
+    let sc = M4.getMaxScaleOnAxis(); let hops = 0;
+    while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
+    const up = this.up(p), tint = this.cellOf(up.core, p.slot).tint || M.lapis;
+    this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
+    this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
+    this.decorate(); for (const f of this.fx) f.frame(this);
+    this.pool.end(); this.plates.end();
+    this.shoot();
+    if (this.tick % 120 === 0) { this.world.prune(); this.sweep3(); }
+  }
+
+  /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view. */
+  board(core, W4, tint, depth, place, own, fade, hops) {
+    if (core.game.board3) { const q = core.game.board3(this, core, W4, { tint, own: hops >= 0 ? this.way[hops].own : own, fade, hops, px: this.pxAt(W4) }); if (q === true) return; if (q) W4 = q; }     // a game that stands in the round: true says it has done it all, a matrix says go on from there
+    const e = W4.elements, W = [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]];
+    core.seen = Math.max(core.seen, this.tick);
+    const c = this.carving(core, tint), v = core.v, pal = palette(tint), px = this.pxAt(W4), here = hops === 0, path = hops >= 0 ? this.way[hops] : null;
+    if (path) own = path.own;
+    this.sand.board(core, W4, hops);
+    const rise = hops >= 0 ? 1 : Math.max(.05, ss(120, 300, px)), tone = fade < .98 ? mineral(tint) : null, ta = 1 - fade, sd = (core.level * 3.1 + core.addr.length) % 50;
+    const mine = hops === -1, few = this.relief(core.game).few, far = px < (few || mine && !this.low ? 380 : 900) && (hops < 0 || this.low);      // beside the board in view, so blurred, or small: the simpler cut will do. the board you are on your way into or out of (-1) stays fine
+    this.put(c.base, W, 0, own, sd, rise, tone, ta, far);
+    const D = v.D, map = this.layout(core, tint), near = hops > 0;
+    const lay = (en, p, ghost) => {
+      const m = this.cur(en, D), k = scaleOf(m), id = en.k.id, L4 = lift3(m, this.liftOf(core, id) * k), X = core.game.slot3 ? core.game.slot3(THREE, en.k, m, core.s, v, this.now) || L4 : L4;
+      if (rise < 1 && !core.game.slot3) X.elements[14] *= rise;      // far boards are flatter, and what stands in them follows
+      const w4 = new THREE.Matrix4().multiplyMatrices(W4, X), f = w4.elements, x = f[12], y = f[13], S = w4.getMaxScaleOnAxis();
+      if (near && id !== path.slot && Math.hypot(x, y) > 5.5 + S * .7 + Math.max(0, -f[14]) * .6) return;      // out of sight: a slanted board reaches far back, where the view is wider. never the way in
+      const w = [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]];
+      const a0 = ghost ? 1 - clamp((this.now - en.t0) / D) * (en.glide ? 0 : 1) : en.pop && en.from ? clamp((this.now - en.t0) / D) : 1, on = path && path.slot === id;
+      const cpx = this.pxAt(w4), r = S / 1.0, veil = Math.max(1 - a0, on ? faceVeil(r) : 0);
+      this.put(p.tile, w, 1 - a0, own, sd, rise, tone, ta, far || cpx < (this.low ? 130 : 90));
+      if (!ghost && !en.k.solid && cpx > 22) {
+        let al = on ? childAlpha(r) : childAlpha(clamp(cpx / this.frame.size)); al *= a0 * (hops < 0 ? fade : 1); if (en.k.dim) al *= lerp(en.k.dim, 1, ss(.16, .4, r));      // a floor keeps its boards quiet until you come close
+        const child = al > .01 && this.spend(() => this.world.child(core, id, on || this.budget > 0));
+        if (child) {
+          child.seen = Math.max(child.seen, this.tick); if (en.k.pass !== undefined) child.v.pass = en.k.pass;
+          const round = child.game.board3 && cpx > 22; if (round) child.v.under = p.face.length;
+          const solid = on || round || (cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7 && (child.v.stones?.has(en.k.tint) || this.budget > 2));
+          const R = this.relief(core.game), z = p.top / 1000 * rise + (solid ? TRAY * R.inset * (on ? 1 : ss(120, 300, cpx)) : 0), cm = new THREE.Matrix4().multiplyMatrices(w4, new THREE.Matrix4().set(R.inset, 0, 0, 0, 0, R.inset, 0, 0, 0, 0, R.inset, z, 0, 0, 0, 1));
+          if (r > .04 && r < .6) this.visible.push(child);
+          if (solid) this.spend(() => this.board(child, cm, en.k.tint, depth + 1, place, on ? 1 : own, on ? 1 : clamp(al * 1.1), on ? hops - 1 : -9));
+          else this.picture(child, en.k.tint, cm, al, own);
+          if (this.world.loopAt(core, id) && r < .9) this.aleph.orb(core, id, w4, p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
+        } else if (al > .01) this.touch(60);
+      }
+      if (veil < .995) this.put(p.face, w, veil, own, sd, rise, tone, ta, far || cpx < (this.low && !few ? 260 : here || mine ? 60 : 130));
+    };
+    // the way in comes first: what you look at has first call on the frame's time
+    const way = path && map.get(path.slot); if (way && c.cells.has(path.slot)) lay(way, c.cells.get(path.slot), false);
+    for (const [id, p] of c.cells) { const en = map.get(id); if (en && en !== way && !en.k.hide) lay(en, p, false); }
+    if (c.ghosts) for (const [en, p] of c.ghosts) if (this.now - en.t0 < D) lay(en, p, true);
+    if (c.over.length) this.put(c.over, W, path ? 1 - own : 0, own, sd, rise);
+  }
+  pxAt(m) { const e = m.elements, s = m.getMaxScaleOnAxis(), d = Math.max(.3, v1.set(e[12], e[13], e[14]).distanceTo(this.eye.position)); return s * this.focal / d; }
+
+  springs() {
+    const core = this.cam.place.core, id = this.settled && !core.over && !core.v.grip ? this.cursor || this.hover : null, L = core.v.lift3 ||= new Map(); if (id && !L.has(id)) L.set(id, { x: 0, v: 0 });
+    for (const [k, s] of L) { const to = k === id ? .075 : 0; s.v += (to - s.x) * .12; s.v *= .72; s.x += s.v; if (Math.abs(s.x - to) + Math.abs(s.v) > 4e-4) this.touch(50); else { s.x = to; if (!to) L.delete(k); } }
+  }
+
+  /** Marks that belong to your hand, not to the board. */
+  decorate() {
+    const core = this.cam.place.core; if (!this.settled) return; const v = core.v, C = this.carver, map = this.layout(core, v.tint), mark = (id, col, w, z, glow, at) => {
+      if (core.game.mark3 && core.game.mark3(this, core, id, col, w, z, glow)) return;
+      const e = map.get(id) || (at && { k: { id }, m: at }); if (!e) return; const X = core.game.slot3 ? core.game.slot3(THREE, e.k, this.cur(e, v.D), core.s, v, this.now) : null, w4 = X || lift3(this.cur(e, v.D), this.liftOf(core, id) * scaleOf(this.cur(e, v.D))), f = w4.elements, c = this.carving(core).cells.get(id);
+      C.reset(1); C.strokeStyle = col; C.lineWidth = w; C.at((c ? c.top : 0) + z, 26); C.glow = glow; C.beginPath(); C.roundRect(w / 2 - 6, w / 2 - 6, B - w + 12, B - w + 12, 60); C.stroke(); this.put(this.flat(C.ops, col, 10), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
+    };
+    if (this.choosing) for (const e of map.values()) if (!e.k.hide) mark(e.k.id, M.gold, 30, 4, .5 + .4 * Math.sin(this.now / 260));
+    const h = this.cursor || this.hover; if (h && !v.grip && map.has(h) && (!core.over || this.choosing)) mark(h, this.cursor || this.choosing ? M.gold : M.shell, this.cursor || this.choosing ? 54 : 26, 6, this.cursor || this.choosing ? 1.4 : .35);
+    if (this.hint) {
+      const p = (this.now - this.hint.t0) / 2400;
+      if (p < 1) { const a = this.hint.a, g = 1.2 + Math.sin(this.now / 150); if (a.slot && map.has(a.slot)) { mark(a.slot, M.gold, 70, 8, g); if (a.to) mark(a.to, M.gold, 70, 8, g); } this.arrow(core, a, map, g); this.touch(60); } else this.hint = null;
+    }
+  }
+  arrow(core, a, map, glow) {
+    if (core.game.arrow3 && core.game.arrow3(this, core, a, glow)) return;
+    const d = a.dir || a.key, r = { right: 0, down: 1, left: 2, up: 3 }[d], C = this.carver, slot = a.slot && map.has(a.slot) ? this.cur(map.get(a.slot), core.v.D) : null; C.reset(1); C.glow = glow * .8; C.at(slot ? 210 : 190, 34);
+    if (r !== undefined) { const c = slot ? apply(slot, 500, 500) : [500, 500], k = slot ? clamp(scaleOf(slot) * 2.6, .3, 1) : 1; C.translate(...c); C.rotate(r * Math.PI / 2); C.scale(k, k); C.translate(26 * Math.sin(this.now / 130), 0); C.fillStyle = M.gold; C.beginPath(); C.moveTo(-160, -26); C.lineTo(60, -26); C.lineTo(60, -110); C.lineTo(190, 0); C.lineTo(60, 110); C.lineTo(60, 26); C.lineTo(-160, 26); C.closePath(); C.fill(); }
+    else if (a.x != null && !slot) { C.strokeStyle = M.gold; C.lineWidth = 14; C.beginPath(); C.arc(a.x, a.y, 60, 0, 7); C.stroke(); }
+    this.put(this.flat(C.ops, M.gold, 12), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], 0, 1, 3);
+  }
+
+  /* ---------- pictures: small boards are one tile each, drawn by the 2D painter ---------- */
+  picture(core, tint, m4, alpha, own) {
+    const pass = core.v.pass ? (core.v.pass.key ?? '') : '', key = core.addr + tint + (typeof pass === 'string' ? pass : ''); let t = this.picOf.get(key);
+    if (!t || t.ver !== core.ver) {
+      if (this.budget <= 0) { this.touch(60); if (!t) return; }
+      else {
+        if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, born: this.now }; this.picOf.set(key, t); }
+        t.ver = core.ver; this.spend(() => this.drawPicture(core, tint, t.l));
+      }
+    }
+    t.used = this.tick; const a = clamp((this.now - t.born) / 260); if (a < 1) this.touch(60);
+    const b = this.plate, o = b.next(), f = m4.elements, A = b.a; for (let i = 0; i < 3; i++) { A[o + i * 4] = f[i]; A[o + i * 4 + 1] = f[4 + i]; A[o + i * 4 + 2] = f[8 + i]; A[o + i * 4 + 3] = f[12 + i] + f[8 + i] * .004; }
+    A[o + 12] = A[o + 13] = A[o + 14] = 1; A[o + 15] = t.l; A[o + 16] = alpha * a; A[o + 17] = 0; A[o + 18] = (t.l * 7) + .24; A[o + 19] = own;
+  }
+  stealPicture() { let old = null; for (const [k, t] of this.picOf) if (t.used < this.tick - 2 && (!old || t.used < old[1].used)) old = [k, t]; if (!old) return; this.picOf.delete(old[0]); return old[1].l; }
+  drawPicture(core, tint, layer) {
+    const g = this.pctx ||= this.pcanvas.getContext('2d', { willReadFrequently: true }), v = core.v, keep = { map: v.map, ver: v.ver, tint: v.tint, ghosts: v.ghosts, wasLive: v.wasLive };
+    v.map = null; v.ghosts = null; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PIC, PIC); g.globalAlpha = 1; const won = v.wonAt, lit = v.flash; v.wonAt = 0; v.flash = null; this.vector(g, core, [PIC / B, 0, 0, PIC / B, 0, 0], tint, 1, false); v.wonAt = won; v.flash = lit; if (keep.map) Object.assign(v, keep);
+    const r = this.r3, gl = r.getContext();
+    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, r.properties.get(this.pics).__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    // its smaller versions are made here, for this picture only: gl.generateMipmap would do all of them again
+    let a = new Uint32Array(g.getImageData(0, 0, PIC, PIC).data.buffer), n = PIC; const E = 0xff00ff, small = this.psmall ||= Array.from({ length: Math.log2(PIC) }, (_, i) => new Uint32Array((PIC >> i + 1) ** 2));
+    for (let l = 0; ; l++) {
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(a.buffer)); if (n === 1) break;
+      // four points become one; two of a point's four bytes are added at a time
+      const b = small[l], m = n >> 1; for (let y = 0, o = 0; y < m; y++) for (let x = 0, i = y * 2 * n; x < m; x++, i += 2, o++) {
+        const p = a[i], q = a[i + 1], r = a[i + n], s = a[i + n + 1];
+        b[o] = ((p & E) + (q & E) + (r & E) + (s & E) + 0x20002 >>> 2 & E) | ((p >>> 8 & E) + (q >>> 8 & E) + (r >>> 8 & E) + (s >>> 8 & E) + 0x20002 >>> 2 & E) << 8;
+      }
+      a = b; n = m;
+    }
+  }
+  sweep3() { for (const c of this.world.cores.values()) if (c.v.stones && c.seen < this.tick - 600) c.v.stones = null; }
+
+  /* ---------- the eye ---------- */
+  resize(w, h) { this.W = w; this.H = h; this.r3.setPixelRatio(1); this.r3.setSize(w, h, false); this.lens.size(w, h); this.sand?.grains?.size(w, h); this.touch(200); }
+  aim() {
+    const { cx, cy, size } = this.frame, W = this.W || this.canvas.width, H = this.H || this.canvas.height, eye = this.eye, L = this.look, k = Math.min(1, this.rush);
+    const tilt = clamp(this.tilt + L.y * .05 + k * .34, 0, 1.25), pan = L.x * .07, roll = 0, fov = 30 + k * 10;
+    if (this.fitFor !== `${W},${H},${cx},${cy},${size}`) { this.fitFor = `${W},${H},${cx},${cy},${size}`; }
+    // principal point at the middle of the frame; distance so that the near edge of the board fits
+    eye.fov = fov; const f = this.focal = H / 2 / Math.tan(fov * Math.PI / 360), ct = Math.cos(this.tilt), st = Math.sin(this.tilt);
+    const need = size * .99; let D = f / need + .5 * st; const f0 = H / 2 / Math.tan(15 * Math.PI / 180); D = (f0 / need + .5 * st) * lerp(1, .8, k);
+    this.dist = D; const mid = .5 * ct * ct * .0; eye.up.set(0, 1, 0);
+    D *= 1 - (this.jolt || 0); eye.position.set(Math.sin(pan) * Math.cos(tilt) * D, -Math.sin(tilt) * D, Math.cos(tilt) * Math.cos(pan) * D);
+    eye.lookAt(0, mid, 0); eye.rotateZ(roll);
+    // the board is foreshortened: put the middle of its picture, not its centre, in the frame
+    const yt = .5 * ct / (D - .5 * st * -1 + 0) , yb = .5 * ct / (D - .5 * st); const off = (yb - yt) / 2 * f0 * (1 - k);
+    eye.aspect = W / H; eye.setViewOffset(W, H, W / 2 - cx, H / 2 - cy + off * 1, W, H); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
+    this.mats.uniforms.uEye.value.copy(eye.position);
+  }
+  shoot() {
+    const r = this.r3, u = this.mats.uniforms; u.uTime.value = this.now / 1000; u.uEmber.value = ss(.02, .2, this.rush); r.info.reset();
+    this.lamps.aim(this.look);
+    // some boards bring their own light: game.dusk (0..1) is how far the room steps back for them
+    const c = this.cam, dusk = lerp(c.place.core.game.dusk || 0, c.slot && this.target() ? this.target().core.game.dusk || 0 : 0, c.slot ? ss(.25, 1, c.t) : 0);
+    for (const k in this.lamps) { const l = this.lamps[k]; if (l && l.isLight) l.intensity = (l.userData.day ??= l.intensity) * (1 - dusk * (l === this.lamps.rim ? .25 : 1)); } this.scene.environmentIntensity = (this.day ??= this.scene.environmentIntensity) * (1 - dusk * .8);
+    this.lens.render(this.scene, this.eye, { focus: this.focusAt || this.dist, dof: 1, expo: 1 + (this.kick || 0), rush: this.rushSigned || 0, time: this.now / 1000, mx: this.frame.cx / this.W, my: 1 - this.frame.cy / this.H, fade: this.fade ?? 1, ...this.aleph.lens });
+  }
+  /** The view leans a little towards your hand. */
+  lean(x, y) { this.look.tx = clamp(x, -1, 1); this.look.ty = clamp(y, -1, 1); this.lastIn = performance.now(); this.touch(60); }
+  step(t) {
+    // while somebody is looking, the room breathes; when they leave it alone it goes still
+    if (!this.reduced && !document.hidden && t - this.lastIn < 90000 && (!this.low || (this.odd = !this.odd))) this.dirty = true;
+    this.aleph.step(t); super.step(t); this.aleph.rest(); const dt = Math.min(50, t - (this.pt || t)); this.pt = t;
+    // how fast are we falling?
+    const c = this.cam, key = c.place && c.slot ? c.t * this.legLength(c.place, c.slot) : 0; let v = 0; if (c.slot && this.pk !== undefined && this.pslot === c.slot && this.pplace === c.place.core && dt > 0) v = (key - this.pk) / dt * 1000; this.pk = key; this.pslot = c.slot; this.pplace = c.place && c.place.core;
+    if (c.slot || v) this.vel = v || this.vel || 0; else this.vel = 0; const a = 1 - Math.exp(-dt / 140); this.rushSigned = lerp(this.rushSigned || 0, clamp((this.vel || 0) / 5, -1, 1), a); this.rush = Math.abs(this.rushSigned); if (this.rush > .004) this.touch(50);
+    const L = this.look; if (Math.abs(L.tx - L.x) + Math.abs(L.ty - L.y) > .002) { const q = 1 - Math.exp(-dt / 260); L.x += (L.tx - L.x) * q; L.y += (L.ty - L.y) * q; this.touch(50); }
+  }
+
+  /* ---------- pointing ---------- */
+  ray(x, y) { const r = this.caster ||= new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(x / this.W * 2 - 1, 1 - y / this.H * 2), this.eye); return r.ray; }
+  onPlane(ray, m4) { const i = m4.clone().invert(), o = v1.copy(ray.origin).applyMatrix4(i), d = v2.copy(ray.direction).transformDirection(i); if (Math.abs(d.z) < 1e-6) return null; const k = -o.z / d.z; return k > 0 ? [o.x + d.x * k, o.y + d.y * k] : null; }
+  toBoard(x, y) {
+    if (!this.focal) return [-1, -1]; const core = this.cam.place.core, at = core.game.toBoard3 && core.game.toBoard3(this, core, x, y); if (at) return at; const c = this.carving(core), W = this.rail3(this.cam.place, this.cam.slot, this.cam.t), first = c.cells.values().next().value, k = first ? scaleOf(this.layout(core, core.v.tint).values().next().value.m) : 0;
+    const p = this.onPlane(this.ray(x, y), W.multiply(new THREE.Matrix4().makeTranslation(0, 0, first ? first.top / 1000 * k : 0))); return p ? [(p[0] + .5) * 1000, (.5 - p[1]) * 1000] : [-1, -1];
+  }
+  slotAt(x, y) {
+    if (!this.focal) return null; const core = this.cam.place.core; if (core.game.pick3) return core.game.pick3(this, core, x, y); const W = this.rail3(this.cam.place, this.cam.slot, this.cam.t), ray = this.ray(x, y), c = this.carving(core), list = [...this.layout(core, core.v.tint).values()]; let best = null, d = 1e9;
+    for (const e of list) {
+      if (e.k.hide) continue; const p = c.cells.get(e.k.id), m = this.cur(e, core.v.D), X = core.game.slot3 ? core.game.slot3(THREE, e.k, m, core.s, core.v, this.now) : null, L = new THREE.Matrix4().multiplyMatrices(W, X || lift3(m, 0));
+      const i = L.invert(), o = v1.copy(ray.origin).applyMatrix4(i), q = v2.copy(ray.direction).applyMatrix3(new THREE.Matrix3().setFromMatrix4(i)); const top = (p ? p.top : 0) / 1000, k = (top - o.z) / q.z;
+      if (k > 0 && k < d && Math.abs(o.x + q.x * k) <= .5 && Math.abs(o.y + q.y * k) <= .5) { d = k - 1e-4; best = e.k.id; }
+      if (p && p.h - p.top > 120) for (let s = 1; s <= 4; s++) { const zz = top + (p.h / 1000 - top) * s / 4, kk = (zz - o.z) / q.z; if (kk > 0 && kk < d && Math.hypot(o.x + q.x * kk, o.y + q.y * kk) < .27) { d = kk; best = e.k.id; } }
+    }
+    return best;
+  }
+  slotNear(x, y) {
+    const hit = this.slotAt(x, y); if (hit) return hit; const [bx, by] = this.toBoard(x, y), core = this.cam.place.core; let best = null, d = 1e12;
+    for (const e of this.layout(core, core.v.tint).values()) { if (e.k.hide) continue; const [cx, cy] = apply(this.cur(e, core.v.D), 500, 500), q = (cx - bx) ** 2 + (cy - by) ** 2; if (q < d) { d = q; best = e.k.id; } } return best;
+  }
+  // a cell that holds its own board is entered through the Aleph
+  dive(slot, dur) { return this.aleph.dive(slot) || super.dive(slot, dur); }
+  climb(n = 1, dur) { return this.aleph.climb(n) || super.climb(n, dur); }
+  arrive() { super.arrive(); this.aleph.arrive(); }
+  pace(d, dt) { return this.aleph.pace(d, dt); }
+  crumble() { this.sand.crumble(); }
+  crown(core, k) { this.sand.won(core, k, k ? null : core.v.hand); }
+  carry(core, slot, k) { this.sand.carry(core, slot, k); }
+  locked(core, slot, k) { this.sand.locked(core, slot, k); }
+}

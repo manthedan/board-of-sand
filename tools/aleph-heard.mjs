@@ -1,0 +1,10 @@
+// The passage with the sound on, in the live page: what comes out of the speakers, twice a second, in dB. node tools/aleph-heard.mjs
+import { open } from './browser.mjs';
+const mem = JSON.stringify({ law: 'mixed', worlds: {}, wins: {}, sound: true, begun: true });
+const { p, errors, close } = await open({ url: '/site/index.html#mixed-6', w: 1000, h: 800, wait: 50, init: `if (!localStorage.getItem('board-of-sand-1')) localStorage.setItem('board-of-sand-1', '${mem}');
+  window.taps = []; const C = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...r) { if (to === this.context.destination && this.context instanceof AudioContext && !this.tapped) { this.tapped = true; const a = this.context.createAnalyser(); a.fftSize = 32768; C.call(this, a); taps.push(a); } return C.call(this, to, ...r); };` });
+await p.waitForFunction(() => sand.engine.aleph.boards.ready > 18, null, { timeout: 60000 }).catch(() => {}); await p.mouse.click(980, 20); /* a gesture, so that sound may start; it also climbs out */ await p.waitForTimeout(2500); await p.evaluate(() => sand.engine.goTo('6')); await p.waitForTimeout(2500); console.log('at', await p.evaluate(() => sand.engine.cam.place.core.addr));
+console.log(await p.evaluate(() => new Promise(done => {
+  const e = sand.engine, out = [], b = new Float32Array(24000), S = e.hooks.sound; e.hooks.sound = (n, l, o) => { out.push(`${((performance.now() - t0) / 1000).toFixed(1)} s  play ${n} ${JSON.stringify(o || {})}`); return S(n, l, o); }; const t0 = performance.now(); e.dive('c2');
+  const id = setInterval(() => { const t = (performance.now() - t0) / 1000; let x = 0, top = 0; for (const a of taps) { a.getFloatTimeDomainData(b); for (const v of b) { x += v * v; top = Math.max(top, Math.abs(v)); } } out.push(`${t.toFixed(1)} s  ${(10 * Math.log10(x / b.length + 1e-12)).toFixed(0)} dB, peak ${top.toFixed(2)}`); if (t > 19) { clearInterval(id); done(taps.length + ' way out, ' + (taps[0]?.context.state) + '\n' + out.join('\n')); } }, 1000);
+}))); console.log([...new Set(errors)].slice(0, 4).join('\n') || 'no errors'); await close();

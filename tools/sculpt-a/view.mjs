@@ -1,0 +1,6 @@
+// node tools/sculpt-a/view.mjs out.png w h '<hash>' [out2 w h hash ...]: the models on tiles, in the stage's own light
+import { chromium } from 'playwright-core'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { serve } from '../serve.mjs';
+const base = path.join(os.homedir(), '.cache/ms-playwright'), dir = path.join(base, fs.readdirSync(base).find(d => d.startsWith('chromium-'))), s = await serve(0), a = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: dir + '/chrome-linux64/chrome', headless: false, args: ['--headless=new', '--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-gl=angle', '--use-angle=gl-egl'] });
+for (let i = 0; i < a.length; i += 4) { const p = await b.newPage({ viewport: { width: +a[i + 1], height: +a[i + 2] } }); p.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 600))); p.on('pageerror', e => console.log(String(e.stack || e))); await p.goto(`http://127.0.0.1:${s.address().port}/tools/sculpt-a/view.html#${a[i + 3]}`); await p.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 }).catch(e => console.log('timeout')); await p.screenshot({ path: a[i] }); await p.close(); }
+await b.close(); s.close();

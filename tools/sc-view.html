@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>bench</title><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../site/js/vendor/three.module.min.js" } }</script><canvas id="c"></canvas>
+<script type="module">
+// ?m=name&lo=1&c=ece4d3&r=ece4d3&s=1&g=0  : one piece from six sides, in the real stone and light. The first is how the game sees it.
+import * as THREE from 'three'; import { makeStone, noiseTexture } from '../site/js/stage/stone.js'; import { environment, lamps } from '../site/js/stage/light.js'; import { Lens } from '../site/js/stage/post.js'; import { Pool, mineral } from '../site/js/stage/pool.js'; import { sculptC } from '../site/js/stage/models-c.js';
+const Q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), powerPreference: 'high-performance' }); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+const S = new THREE.Scene(); S.background = new THREE.Color('#0b0d16'); const L = lamps(S, 2048), pics = new THREE.DataArrayTexture(new Uint8Array(4 * 4 * 4), 4, 4, 1); pics.needsUpdate = true;
+const M = makeStone({ noise: noiseTexture(r, 80), pics, low: false }), pool = new Pool(S, M.stone, M.depth), plates = new Pool(S, M.picture, M.depth); await sculptC(pool); M.uniforms.uClear.value = 0;
+const slab = pool.bucket('slab', () => { const g = new THREE.BoxGeometry(1, 1, 1); g.setAttribute('ao', new THREE.Float32BufferAttribute(new Float32Array(24).fill(1), 1)); return g; });
+const put = (b, x, y, z, s, R, c, glow = 0) => { const o = b.next(), a = b.a, k = Array.isArray(s) ? s : [s, s, s]; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) a[o + i * 4 + j] = R[i * 3 + j] * k[j]; a[o + i * 4 + 3] = [x, y, z][i]; } a.set([...c, 0, glow, 700.5 + x, 1], o + 12); };
+const I = [1, 0, 0, 0, 1, 0, 0, 0, 1], cam = new THREE.PerspectiveCamera(31, W / H, .05, 50); cam.position.set(0, -2.6 * Math.sin(.52), 2.6 * Math.cos(.52)); cam.up.set(0, 1, 0); cam.lookAt(0, .10, .1); cam.updateMatrixWorld(); M.uniforms.uEye.value.copy(cam.position);
+pool.begin(); put(slab, 0, 0, -.05, [3.4, 2, .1], I, mineral('#' + (Q.get('f') || '2a3550')));
+const names = Q.get('m').split(','), k = .62 * +(Q.get('s') || 1), at = [[-.62, .3], [0, .3], [.62, .3], [-.62, -.36], [0, -.36], [.62, -.36]], turns = [0, .7, Math.PI / 2, Math.PI, -2.3, -Math.PI / 2];
+at.forEach(([x, y], i) => { const t = names.length > 1 ? 0 : turns[i], c = Math.cos(t), s = Math.sin(t); for (const p of pool.models.get(names[i % names.length])) { const col = p.paint === 'color' || p.paint === 'light' ? '#' + (Q.get('c') || 'ece4d3') : p.paint === 'rim' ? '#' + (Q.get('r') || Q.get('c') || 'b9b09c') : p.paint; put(Q.get('lo') && p.lo || p.hi, x, y, 0, k, [c, -s, 0, s, c, 0, 0, 0, 1], mineral(col), +(Q.get('g') || 0)); } });
+pool.end(); plates.begin(); plates.end(); const st = { mats: { ...M, lower() {} }, pool, plates, lamps: L, scene: S, eye: cam, now: 1000, cam: {}, vel: 0 }; const lens = new Lens(r, { stage: st, bloom: 6 }); lens.size(W, H); M.uniforms.uTime.value = 1; for (let i = 0; i < 4; i++) lens.render(S, cam, { focus: 2.6, dof: 0 }); document.title = 'done';
+</script>

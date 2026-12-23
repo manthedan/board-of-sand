@@ -1,0 +1,1 @@
+import { open } from './browser.mjs'; const [u] = process.argv.slice(2); const { p, errors, close } = await open({ url: u, wait: 5000 }); console.log(errors.join('\n---\n') || 'no errors'); await p.screenshot({ path: 'shots/errs.png' }); await close();

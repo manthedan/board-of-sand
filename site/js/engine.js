@@ -1,0 +1,579 @@
+// Camera, painting and play. The camera never flies free: it runs on rails
+// between framed boards, so zooming can go on for ever without getting lost
+// and without running out of floating point.
+
+import { B, M, mul, inv, apply, scaleOf, lerp, clamp, ss, easeOut, easeInOut, palette, fade, mix, Rng, hash } from './lib.js';
+
+const THUMB = 210;          // device px; boards smaller than this are drawn from a cached picture
+const slotMatrix = k => k.m || [k.s / B, 0, 0, k.s / B, k.x, k.y];
+const LOST = { id: '?', x: 400, y: 400, s: 200, tint: M.slate, label: 'a cell that is gone' };
+const childAlpha = r => .58 * ss(.03, .1, r) + .42 * ss(.2, .55, r);
+const faceAlpha = r => 1 - ss(.36, .74, r);
+
+export class Engine {
+  constructor(canvas, world, hooks = {}) {
+    this.canvas = canvas; this.world = world; this.hooks = hooks; this.now = 0; this.until = 0;
+    this.g = this.context(canvas);
+    this.frame = { cx: 500, cy: 500, size: 800 };
+    this.cam = { place: null, slot: null, t: 0, goal: 0 };
+    this.flight = null; this.lock = false; this.awake = new Set(); this.thumbs = new Map();
+    this.tick = 0; this.visible = [];
+    this.hover = null; this.cursor = null; this.choosing = false; this.hint = null; this.grains = null;
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.waits = [];
+    const loop = t => { this.step(t); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+
+  context(canvas) { return canvas.getContext('2d', { alpha: false }); }
+
+  /* ---------- places: a board plus the way you came in ---------- */
+  up(p) {
+    if (!p.up) { const { core, slot } = this.world.parent(p.core); p.up = { core, up: null }; p.slot = slot; }
+    return p.up;
+  }
+  down(p, slot) { return { core: this.world.child(p.core, slot), up: p, slot }; }
+  get focus() { const c = this.cam; return c.slot && c.t > .5 ? this.target() : c.place; }
+  target() {
+    const c = this.cam;
+    if (!c.child || c.child.up !== c.place || c.child.slot !== c.slot) c.child = this.down(c.place, c.slot);
+    return c.child;
+  }
+  get settled() { return !this.cam.slot && !this.flight; }
+
+  goTo(addr) {
+    this.cam = { place: { core: this.world.core(addr), up: null }, slot: null, t: 0, goal: 0 };
+    this.flight = null; this.arrive();
+  }
+
+  /* ---------- where every cell of a board is right now ---------- */
+  layout(core, tint = M.lapis) {
+    const v = core.v, now = this.now, game = core.game;
+    const live = game.live && game.live(core.s, v, now);
+    if (live) this.touch(60);
+    if (!v.map || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
+      const list = game.slots(core.s, palette(tint), v, now), old = v.map, fresh = v.ver !== core.ver;
+      const map = new Map(), D = game.tween ?? 190;
+      for (const k of list) {
+        const m = slotMatrix(k), o = old && old.get(k.id);
+        let e = { k, m, from: null, t0: 0, a: 1 };
+        if (o && !game.noTween && fresh && o.m.some((x, i) => Math.abs(x - m[i]) > .001)) {
+          e.from = this.cur(o); e.t0 = now;
+        } else if (o && o.from) { e.from = o.from; e.t0 = o.t0; e.pop = o.pop; }
+        else if (!o && old && fresh && !game.noTween && k.enter !== 'none') {
+          const q = k.from ? slotMatrix({ ...k, ...k.from }) : mul(m, [.3, 0, 0, .3, 350, 350]);
+          e.from = q; e.t0 = now; e.pop = !k.from;
+        }
+        map.set(k.id, e);
+      }
+      if (fresh && old && !game.noTween) {
+        v.ghosts = (v.ghosts || []).filter(h => now - h.t0 < D);
+        for (const [id, o] of old) {
+          if (map.has(id)) continue;
+          const to = v.exitTo && v.exitTo[id];
+          v.ghosts.push({ k: o.k, from: this.cur(o), m: to ? slotMatrix({ ...o.k, ...to }) : o.m, t0: now, a: 1, ghost: true, glide: !!to });
+        }
+        v.exitTo = null;
+      }
+      if (fresh && old) this.touch(D + 60);
+      v.map = map; v.ver = core.ver; v.tint = tint; v.wasLive = live; v.D = D;
+    }
+    return v.map;
+  }
+  cur(e, D = 190) {
+    if (!e.from) return e.m;
+    const p = this.reduced ? 1 : clamp((this.now - e.t0) / D);
+    if (p >= 1) { e.from = null; return e.m; }
+    const q = easeOut(p);
+    return e.m.map((x, i) => lerp(e.from[i], x, q));
+  }
+  cellM(core, slot) {
+    const e = this.layout(core, core.v.tint).get(slot);
+    return e ? this.cur(e, core.v.D) : slotMatrix(LOST);
+  }
+  cellOf(core, slot) { const e = this.layout(core, core.v.tint).get(slot); return e ? e.k : LOST; }
+
+  /* ---------- the rail between a board and the board in one of its cells ---------- */
+  frameM() { const { cx, cy, size } = this.frame, k = size / B; return [k, 0, 0, k, cx - size / 2, cy - size / 2]; }
+  railM(place, slot, t) {
+    const F = this.frameM();
+    if (!slot || t <= 0) return F;
+    const S = this.cellM(place.core, slot), T0 = mul(F, S);
+    const s0 = scaleOf(T0), s1 = scaleOf(F), q = s1 / s0, s = s0 * q ** t;
+    const c0 = apply(T0, 500, 500), c1 = apply(F, 500, 500);
+    const w = Math.abs(q - 1) < 1e-4 ? t : (s / s0 - 1) / (q - 1);
+    const U = [0, 1, 2, 3].map(i => lerp(T0[i] / s0, F[i] / s1, t));
+    const d = Math.sqrt(Math.abs(U[0] * U[3] - U[1] * U[2])) || 1;
+    const L = U.map(x => x / d * s);
+    const cx = lerp(c0[0], c1[0], w), cy = lerp(c0[1], c1[1], w);
+    const T = [...L, cx - (L[0] + L[2]) * 500, cy - (L[1] + L[3]) * 500];
+    return mul(T, inv(S));
+  }
+  legLength(place, slot) { return Math.max(.3, -Math.log(scaleOf(this.cellM(place.core, slot)))); }
+
+  /* ---------- travel ---------- */
+  /** legs: [{place, slot, a, b}] with a, b in 0..1 along each rail */
+  fly(legs, dur) {
+    if (!legs.length) return Promise.resolve();
+    let L = 0;
+    for (const l of legs) { l.at = L; l.len = Math.abs(l.b - l.a) * this.legLength(l.place, l.slot); L += l.len; }
+    dur ??= clamp((380 + 210 * L) * Math.max(...legs.map(l => l.place.core.game.unhurried?.(l.place.core.s) || 1)), 480, 5200);
+    if (this.reduced) dur = 1;
+    this.hooks.travel?.(legs[0].b > legs[0].a ? 1 : -1, dur, L);
+    return new Promise(done => { this.flight = { legs, L, dur, t0: this.now, done }; this.touch(dur + 50); });
+  }
+  leave() {     // finish or undo a half-made move along the current rail
+    const c = this.cam;
+    return c.slot && c.t > 0 ? [{ place: c.place, slot: c.slot, a: c.t, b: 0 }] : [];
+  }
+  climb(n = 1, dur) {
+    const legs = this.leave();
+    let p = this.cam.place;
+    for (let i = 0; i < n; i++) { const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); p = u; }
+    return this.fly(legs, dur);
+  }
+  dive(slot, dur) {
+    const c = this.cam;
+    const legs = c.slot === slot ? [] : this.leave();
+    legs.push({ place: c.place, slot, a: c.slot === slot ? c.t : 0, b: 1 });
+    return this.fly(legs, dur);
+  }
+  /** Fly to any address: out to the nearest shared board, then in. */
+  travel(addr) {
+    const legs = this.leave();
+    let p = this.cam.place;
+    const chain = a => { const out = [a]; for (let i = 0; i < 60; i++) { const j = a.lastIndexOf('-'); a = j < 0 ? String(+a + 1) : a.slice(0, j); out.push(a); } return out; };
+    const want = chain(addr);
+    let guard = 0;
+    while (!want.includes(p.core.addr) && guard++ < 60) { const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); p = u; }
+    const down = want.slice(0, want.indexOf(p.core.addr)).reverse();
+    for (const a of down) {
+      const c = this.world.core(a), { slot } = this.world.parent(c);
+      legs.push({ place: p, slot, a: 0, b: 1 });
+      p = { core: c, up: p, slot };
+    }
+    return this.fly(legs);
+  }
+
+  /** Zoom by hand: z > 0 goes in, at screen point (x, y). */
+  scrub(z, x, y) {
+    if (this.lock || this.flight) return;
+    const c = this.cam;
+    if (!c.slot) {
+      if (z > 0) {
+        const id = this.slotNear(x, y); if (!id) return;
+        c.slot = id; c.t = c.goal = 0;
+      } else { const p = c.place, u = this.up(p); this.cam = { place: u, slot: p.slot, t: 1, goal: 1, child: p }; }
+      return this.scrub(z, x, y);
+    }
+    if (z > 0 && c.t < .12 && c.goal < .2) { const id = this.slotNear(x, y); if (id && id !== c.slot) c.slot = id; }
+    c.goal = clamp(c.goal + z / this.legLength(c.place, c.slot)); c.dir = Math.sign(z); c.last = this.now; c.held = true;
+    this.touch(500);
+  }
+  release() { if (this.cam.slot) { this.cam.held = false; this.cam.last = -1e9; this.touch(900); } }
+
+  arrive() {
+    const p = this.cam.place;
+    this.hover = null; this.cursor = null; this.hint = null; this.setChoosing(false);
+    this.wake(p.core);
+    this.hooks.arrive?.(p); this.touch(300);
+  }
+  setChoosing(on) { if (this.choosing !== on) { this.choosing = on; this.touch(100); this.hooks.choosing?.(on); } }
+
+  /* ---------- play ---------- */
+  ctx(core, quiet) {
+    return {
+      rng: new Rng(hash(`${this.world.seed}/${core.addr}/${core.deal}/${core.n}`)),
+      v: core.v, now: this.now, level: core.level,
+      sound: quiet ? () => {} : (name, o) => this.hooks.sound?.(name, core.level, o),
+      say: quiet ? () => {} : t => this.hooks.say?.(t),
+    };
+  }
+  busy(core) { return !!(core.game.pending && core.game.pending(core.s)); }
+  play(action, core = this.cam.place.core) {
+    if (this.lock || !this.settled) return false;
+    if (core.over) {
+      if (core.over === 'won' || this.now - (core.overAt || 0) < 600) return false;
+      if (core.game.undo?.(action) && core.game.act(core.s, action, this.ctx(core))) {   // some puzzles let you take back the losing move
+        core.over = core.game.status(core.s); this.changed(core); return true;
+      }
+      if ((action.type === 'tap' || action.key === 'space' || action.key === 'enter')) { this.redeal(); return true; }
+      return false;
+    }
+    if (this.busy(core)) return false;
+    this.hint = null;
+    if (!core.game.act(core.s, action, this.ctx(core))) return false;
+    core.v.run = true; core.v.hand = action.slot;
+    this.changed(core);
+    return true;
+  }
+  changed(core, quiet) {
+    core.ver++; core.n++; core.touched = true; core.seen = Date.now();
+    const st = core.game.status(core.s);
+    if (st && !core.over) {
+      core.over = st; core.overAt = this.now; core.v.run = false;
+      if (!quiet) st === 'won' ? this.cascade() : (this.hooks.sound?.('lose', core.level), this.hooks.lost?.(core, st));
+    }
+    this.wake(core); this.touch(500); this.hooks.change?.(core);
+  }
+  wake(core) {
+    if (core.over || !core.game.pending) return;
+    const ms = core.game.pending(core.s);
+    if (ms) { core.due = this.now + ms; this.awake.add(core); this.touch(ms + 100); }
+  }
+  redeal() {
+    const core = this.cam.place.core;
+    if (this.lock || !this.settled) return;
+    this.crumble(); this.world.redeal(core); this.hooks.sound?.('sand', core.level);
+    this.hint = null; this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
+  }
+  askHint() {
+    const core = this.cam.place.core;
+    if (!this.settled || core.over || this.busy(core)) return null;
+    const a = core.game.auto(core.s, this.ctx(core, true).rng);
+    this.hint = a ? { a, t0: this.now } : null; this.touch(2600);
+    return a;
+  }
+
+  wait(ms) { return new Promise(done => { this.waits.push({ at: this.now + (this.reduced ? Math.min(ms, 250) : ms), done }); this.touch(ms + 50); }); }
+
+  // moments of a win, for whoever paints them
+  crown(core, k) { core.v.wonAt = this.now; core.v.wonK = k; }
+  carry(core, slot, k) {}
+  locked(core, slot, k) {}
+
+  /** A win climbs out and becomes a move on the board around it, for as long as that keeps winning. */
+  async cascade() {
+    this.lock = true;
+    let p = this.cam.place, k = 0;
+    try {
+      for (;;) {
+        this.crown(p.core, k); this.touch(1400);
+        this.hooks.sound?.('win', p.core.level, { k }); this.hooks.won?.(p.core, k);
+        const u = this.up(p), slot = p.slot, run = k ? Math.max(260, 640 - 95 * k) : 860;
+        await this.wait(run * .45); this.carry(u.core, slot, k); await this.wait(run * .55);     // the gold runs; the slab works loose; we leave while it still runs
+        await this.climb(1, Math.max(640, 1160 - 115 * k));
+        k++;
+        if (u.core === p.core) { p = u; continue; }       // a board inside itself: keep going out
+        if (u.core.over) break;
+        const m = this.cellM(u.core, slot), msg = u.core.game.boon(u.core.s, slot, this.ctx(u.core));
+        u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k);
+        this.hooks.sound?.('boon', u.core.level, { k }); this.hooks.say?.(msg);
+        this.changed(u.core, true);
+        if (u.core.over !== 'won') { if (u.core.over) this.hooks.lost?.(u.core, u.core.over); break; }
+        await this.wait(Math.max(230, 470 - 55 * k));
+        p = u;
+      }
+    } finally { this.lock = false; this.hooks.settled?.(this.cam.place, k); }
+  }
+
+  /* ---------- sand ---------- */
+  crumble() {
+    if (this.reduced) return;
+    const n = 84, { cx, cy, size } = this.frame, c = new OffscreenCanvas(n, n), x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(this.canvas, cx - size / 2, cy - size / 2, size, size, 0, 0, n, n);
+    const d = x.getImageData(0, 0, n, n).data, rng = new Rng(this.now | 0), out = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const o = (j * n + i) * 4;
+      out.push([i / n, j / n, `rgb(${d[o]},${d[o + 1]},${d[o + 2]})`, (1 - j / n) * .5 + rng.f() * .32, (rng.f() - .5) * .1]);
+    }
+    this.grains = { out, t0: this.now, n };
+  }
+  drawGrains(g) {
+    const G = this.grains; if (!G) return;
+    const t = (this.now - G.t0) / 1000;
+    if (t > 1.5) { this.grains = null; return; }
+    this.touch(60);
+    const { cx, cy, size } = this.frame, x0 = cx - size / 2, y0 = cy - size / 2, w = size / G.n;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.save();
+    g.beginPath(); g.rect(x0, y0, size, size); g.clip();
+    for (const [x, y, c, delay, dx] of G.out) {
+      const q = Math.max(0, t - delay), yy = y + q * q * 2.6;
+      if (yy > 1) continue;
+      const k = q > 0 ? .72 : 1.06;
+      g.fillStyle = c; g.fillRect(x0 + (x + dx * q) * size, y0 + yy * size, w * k, w * k);
+    }
+    g.restore();
+  }
+
+  /* ---------- pointing ---------- */
+  toBoard(x, y) { return apply(inv(this.railM(this.cam.place, this.cam.slot, this.cam.t)), x, y); }
+  slotAt(x, y) {
+    const [bx, by] = this.toBoard(x, y), core = this.cam.place.core;
+    const list = [...this.layout(core, core.v.tint).values()];
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].k.hide) continue;
+      const [u, v] = apply(inv(this.cur(list[i], core.v.D)), bx, by);
+      if (u >= 0 && v >= 0 && u <= B && v <= B) return list[i].k.id;
+    }
+    return null;
+  }
+  slotNear(x, y) {
+    const hit = this.slotAt(x, y); if (hit) return hit;
+    const [bx, by] = this.toBoard(x, y), core = this.cam.place.core;
+    let best = null, d = 1e12;
+    for (const e of this.layout(core, core.v.tint).values()) {
+      if (e.k.hide) continue;
+      const [cx, cy] = apply(this.cur(e, core.v.D), 500, 500), q = (cx - bx) ** 2 + (cy - by) ** 2;
+      if (q < d) { d = q; best = e.k.id; }
+    }
+    return best;
+  }
+  slotToward(id, dir) {   // for the keyboard cursor
+    const core = this.cam.place.core, map = this.layout(core, core.v.tint);
+    const all = [...map.values()].filter(e => !e.k.hide).map(e => ({ id: e.k.id, p: apply(this.cur(e, core.v.D), 500, 500) }));
+    const me = all.find(k => k.id === id);
+    if (!me) return all.sort((a, b) => Math.hypot(a.p[0] - 500, a.p[1] - 500) - Math.hypot(b.p[0] - 500, b.p[1] - 500))[0]?.id;
+    const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
+    let best = id, score = 1e12;
+    for (const k of all) {
+      const x = k.p[0] - me.p[0], y = k.p[1] - me.p[1], along = x * dx + y * dy, off = Math.abs(x * dy - y * dx);
+      if (along > 8 && along + off * 2.2 < score) { score = along + off * 2.2; best = k.id; }
+    }
+    return best;
+  }
+
+  /* ---------- time ---------- */
+  /** How far to move along the rail this frame. The Aleph has its own time. */
+  pace(d) { return d; }
+  touch(ms = 16) { this.until = Math.max(this.until, performance.now() + ms); this.dirty = true; }
+  step(t) {
+    const dt = Math.min(50, t - this.now || 16);
+    this.now = t;
+    if (this.waits.length) { const due = this.waits.filter(w => t >= w.at); if (due.length) { this.waits = this.waits.filter(w => t < w.at); due.forEach(w => w.done()); } }
+    const f = this.flight;
+    if (f) {
+      const p = clamp((t - f.t0) / f.dur), x = (f.ease || easeInOut)(p) * f.L;
+      let l = f.legs[0]; for (const k of f.legs) if (x >= k.at) l = k;
+      const q = l.len ? clamp((x - l.at) / l.len) : 1;
+      this.cam = { place: l.place, slot: l.slot, t: lerp(l.a, l.b, q), goal: 0, child: this.cam.child };
+      if (p >= 1) {
+        const e = f.legs[f.legs.length - 1], place = e.b === 1 ? this.target() : e.place;
+        this.cam = { place, slot: null, t: 0, goal: 0 }; this.flight = null; this.arrive(); f.done();
+      }
+      this.touch(60);
+    } else if (this.cam.slot) {
+      const c = this.cam;
+      if (t - (c.last || 0) > 200 && !(c.held && c.pinch)) { c.goal = c.dir > 0 ? (c.goal > .16 ? 1 : 0) : (c.goal < .84 ? 0 : 1); }
+      const before = c.t; c.t += this.pace((c.goal - c.t) * (1 - Math.exp(-dt / 85)), dt);
+      this.hooks.moving?.((c.t - before) * this.legLength(c.place, c.slot) / dt);
+      if (Math.abs(c.t - c.goal) < .003 && (c.goal === 0 || c.goal === 1)) {
+        this.cam = { place: c.goal ? this.target() : c.place, slot: null, t: 0, goal: 0 }; this.arrive();
+      }
+      this.touch(60);
+    }
+    for (const c of this.awake) {
+      if (c !== this.cam.place.core) { this.awake.delete(c); continue; }   // the others wait until you come back
+      if (c.due > t || !this.settled) continue;
+      this.awake.delete(c);
+      if (c.over || !this.busy(c)) continue;
+      c.game.step(c.s, this.ctx(c)); this.changed(c);
+    }
+    const core = this.cam.place && this.cam.place.core;
+    if (core && core.game.tick && core.v.run && this.settled && !this.lock && !core.over && !document.hidden) {
+      if (core.game.tick(core.s, dt, this.ctx(core))) this.changed(core);
+      this.touch(60);
+    }
+    if (this.cam.place && (t < this.until || this.dirty)) { this.dirty = false; this.render(); }
+    if (this.cam.place) this.live(t);
+  }
+
+  /** Boards you are not playing play themselves, now and then. */
+  live(t) {
+    if (this.reduced || document.hidden || t - (this.lastLive || 0) < 700 || !this.settled) return;
+    this.lastLive = t;
+    const pool = this.visible.filter(c => !c.touched && c.addr.includes('-') && c.game.ambient !== false && c !== this.cam.place.core);
+    if (!pool.length) return;
+    const c = pool[Math.floor(Math.random() * pool.length)], ctx = this.ctx(c, true);
+    try {
+      const a = c.game.auto(c.s, ctx.rng);
+      if (a) c.game.act(c.s, a, ctx);
+      for (let i = 0; i < 4 && !c.game.status(c.s) && this.busy(c); i++) { c.n++; c.game.step(c.s, this.ctx(c, true)); }
+      if (c.game.status(c.s) || (!a && !this.busy(c))) { this.world.deal(c); c.v = { pass: c.v.pass }; }
+    } catch (e) { c.touched = true; console.error(c.type, e); }
+    c.n++; c.ver++; this.touch(260);
+  }
+
+  /* ---------- painting ---------- */
+  resize(w, h) { this.canvas.width = w; this.canvas.height = h; this.touch(100); }
+
+  covers(m) {
+    const W = this.canvas.width, H = this.canvas.height, i = inv(m);
+    return [[0, 0], [W, 0], [0, H], [W, H]].every(([x, y]) => { const [u, v] = apply(i, x, y); return u >= 0 && v >= 0 && u <= B && v <= B; });
+  }
+
+  render() {
+    const g = this.g, c = this.cam;
+    this.tick++; this.budget = 9; this.visible = [];
+    this.world.frame = this.tick;
+    let p = c.place, m = this.railM(p, c.slot, c.t);
+    const way = this.way = [{ slot: c.slot, t: c.slot ? c.t : 0, size: this.frame.size }];      // the way in, from the board you are leaving (0) outwards; a game reads its own step in v.way
+    for (let i = 0; i < 7 && !this.covers(m); i++) { const u = this.up(p); m = mul(m, inv(this.cellM(u.core, p.slot))); way.push({ slot: p.slot, t: 1, size: this.frame.size }); p = u; }
+    // the colour a board takes comes from the cell it sits in
+    const up = this.up(p);
+    const tint = this.cellOf(up.core, p.slot).tint || M.lapis;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = M.bitumen; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.paint(g, p.core, m, tint, 1, undefined, way.length - 1);
+    this.shade(g);
+    this.drawGrains(g);
+    if (this.tick % 120 === 0) { this.world.prune(); this.sweep(); }
+  }
+
+  paint(g, core, m, tint, depth, pass, hop = -1) {
+    const px = scaleOf(m) * B;
+    if (px < 4 || depth > 9) return true;
+    const W = this.canvas.width, H = this.canvas.height;
+    if (g === this.g) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const [x, y] of [[0, 0], [B, 0], [0, B], [B, B]]) { const [u, v] = apply(m, x, y); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+      if (x1 < 0 || y1 < 0 || x0 > W || y0 > H) return true;
+    }
+    core.seen = Math.max(core.seen, this.tick);
+    if (pass !== undefined) core.v.pass = pass;
+    if (px <= THUMB) {
+      const t = this.thumb(core, tint); if (!t) return false;
+      const a = clamp((this.now - t.born) / 260);
+      if (a < 1) this.touch(60);
+      g.setTransform(...m); fade(g, a, () => g.drawImage(t.c, 0, 0, B, B));
+      return true;
+    }
+    this.vector(g, core, m, tint, depth, true, hop);
+    return true;
+  }
+
+  vector(g, core, m, tint, depth, kids, hop = -1) {
+    const { game, s, v } = core, pal = palette(tint), W = this.canvas.width, H = this.canvas.height;
+    const view = this.frame.size * 1.04, unit = scaleOf(m);
+    const way = v.way = !kids ? null : hop >= 0 ? this.way[hop] : { slot: null, t: 0, size: this.frame.size };
+    const map = this.layout(core, tint);
+    g.save();
+    g.setTransform(...m); g.px = unit;
+    if (kids) { g.beginPath(); g.rect(0, 0, B, B); g.clip(); }
+    game.base(g, s, pal, v, this.now);
+    const items = v.ghosts && v.ghosts.length ? [...v.ghosts.filter(h => this.now - h.t0 < v.D), ...map.values()] : map.values();
+    for (const e of items) {
+      if (e.k.hide) continue;
+      const S = this.cur(e, v.D), mm = mul(m, S), u = scaleOf(mm), px = u * B, r = px / view;
+      if (g === this.g) {
+        const [cx, cy] = apply(mm, 500, 500), R = px * 1.1;
+        if (cx + R < 0 || cy + R < 0 || cx - R > W || cy - R > H) continue;
+      }
+      const a0 = e.ghost ? 1 - clamp((this.now - e.t0) / v.D) * (e.glide ? 0 : .999) : e.pop && e.from ? clamp((this.now - e.t0) / v.D) : 1;
+      const o = g.globalAlpha; g.globalAlpha = o * a0;
+      g.setTransform(...mm); g.px = u;
+      game.cell?.(g, s, e.k, pal, v, this.now);
+      const a = kids && !e.ghost && !e.k.solid ? childAlpha(r) : 0;
+      if (a > .01) {
+        const child = this.spend(() => this.world.child(core, e.k.id, r > .3 || this.budget > 0));
+        if (child) {
+          fade(g, a, () => this.paint(g, child, mm, e.k.tint, depth + 1, e.k.pass, way.slot === e.k.id ? hop - 1 : -1) || this.touch(60));
+          if (r > .05 && r < .6 && !e.ghost) this.visible.push(child);
+          g.setTransform(...mm); g.px = u;
+          if (r < .5 && this.world.loopAt(core, e.k.id)) this.loopMark(g, pal);
+          if (child.over === 'won' && r < .6) this.gild(g, 40, faceAlpha(r));
+        } else this.touch(60);
+      }
+      const f = kids ? faceAlpha(r) : 1;
+      if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => game.face?.(g, s, e.k, pal, v, this.now)); }
+      g.globalAlpha = o;
+    }
+    g.setTransform(...m); g.px = unit; v.way = way;
+    if (unit * B < view * 3) game.over?.(g, s, pal, v, this.now);
+    if (core.over === 'won') this.gild(g, 16);
+    if (kids && g === this.g) this.effects(g, core, m, pal);
+    g.restore();
+  }
+  gild(g, w, a = 1) {
+    fade(g, a, () => { g.strokeStyle = M.gold; g.lineWidth = w; g.strokeRect(w / 2, w / 2, B - w, B - w); });
+  }
+  loopMark(g) {
+    g.strokeStyle = M.gold; g.lineWidth = 34; g.beginPath(); g.arc(500, 500, 430, 0, 7); g.stroke();
+    g.lineWidth = 12; g.beginPath(); g.arc(500, 500, 385, 0, 7); g.stroke();
+  }
+  effects(g, core, m, pal) {
+    const v = core.v, now = this.now;
+    if (v.wonAt) {
+      const p = (now - v.wonAt) / 900;
+      if (p < 1.4) {
+        const x = lerp(-900, 2600, p), gr = g.createLinearGradient(x - 420, 0, x + 420, 420);
+        gr.addColorStop(0, M.gold + '00'); gr.addColorStop(.5, M.gold + 'cc'); gr.addColorStop(1, M.gold + '00');
+        g.fillStyle = gr; g.fillRect(0, 0, B, B); this.touch(60);
+      } else v.wonAt = 0;
+    }
+    if (v.flash) {
+      const p = (now - v.flash.t0) / 1100;
+      if (p < 1) {
+        g.setTransform(...mul(m, v.flash.m || this.cellM(core, v.flash.slot)));
+        fade(g, 1 - p, () => { const w = 90 * (1 - p) + 20, o = easeOut(p) * 620; g.strokeStyle = M.gold; g.lineWidth = w; g.strokeRect(-o, -o, B + 2 * o, B + 2 * o); g.fillStyle = M.gold; fade(g, .5 * (1 - p), () => g.fillRect(0, 0, B, B)); });
+        this.touch(60);
+      } else v.flash = null;
+    }
+    if (core !== this.cam.place.core || !this.settled) return;
+    if (this.choosing) for (const e of this.layout(core, core.v.tint).values()) {
+      if (e.k.hide) continue;
+      g.setTransform(...mul(m, this.cur(e, v.D))); g.setLineDash([70, 50]); g.strokeStyle = pal.accent; g.lineWidth = 34; g.strokeRect(30, 30, 940, 940); g.setLineDash([]);
+    }
+    const h = this.cursor || this.hover;
+    if (h && !v.grip && this.layout(core, core.v.tint).has(h) && (!core.over || this.choosing)) {     // v.grip: the hand is holding part of the board
+      g.setTransform(...mul(m, this.cellM(core, h)));
+      const w = this.cursor || this.choosing ? 56 : 30;
+      g.strokeStyle = this.cursor || this.choosing ? M.gold : pal.ink; g.lineWidth = w; fade(g, this.cursor || this.choosing ? 1 : .8, () => g.strokeRect(w / 2, w / 2, B - w, B - w));
+    }
+    if (this.hint) {
+      const p = (now - this.hint.t0) / 2400;
+      if (p < 1) { g.setTransform(...m); fade(g, Math.sin(Math.PI * Math.min(1, p * 1.15)), () => this.drawHint(g, core, this.hint.a, m, now)); this.touch(60); } else this.hint = null;
+    }
+  }
+  drawHint(g, core, a, m, now) {
+    const w = 1 + .06 * Math.sin(now / 130);
+    if (a.slot && this.layout(core, core.v.tint).has(a.slot)) {
+      g.setTransform(...mul(m, this.cellM(core, a.slot)));
+      g.strokeStyle = M.gold; g.lineWidth = 80; g.beginPath(); g.arc(500, 500, 460 * w, 0, 7); g.stroke();
+      if (a.to && this.layout(core, core.v.tint).has(a.to)) { g.setTransform(...mul(m, this.cellM(core, a.to))); g.beginPath(); g.arc(500, 500, 460 * w, 0, 7); g.stroke(); }
+      if (!a.dir) return;
+    } else if (a.x != null && !a.dir) { g.strokeStyle = M.gold; g.lineWidth = 12; g.beginPath(); g.arc(a.x, a.y, 60 * w, 0, 7); g.stroke(); return; }
+    const d = a.dir || a.key, r = { right: 0, down: 1, left: 2, up: 3 }[d];
+    if (r === undefined) return;
+    const c = a.slot && this.layout(core, core.v.tint).has(a.slot) ? apply(this.cellM(core, a.slot), 500, 500) : [500, 500];
+    g.setTransform(...m); g.translate(...c); g.rotate(r * Math.PI / 2); g.translate(26 * Math.sin(now / 130), 0);
+    g.strokeStyle = M.bitumen; g.lineWidth = 58; g.lineCap = g.lineJoin = 'round';
+    for (const col of [M.bitumen, M.gold]) { g.strokeStyle = col; g.beginPath(); g.moveTo(-150, 0); g.lineTo(150, 0); g.moveTo(40, -110); g.lineTo(150, 0); g.lineTo(40, 110); g.stroke(); g.lineWidth = 34; }
+  }
+
+  /** Quieten everything outside the board you are on. */
+  shade(g) {
+    const c = this.cam, W = this.canvas.width, H = this.canvas.height;
+    let m = this.railM(c.place, c.slot, c.t);
+    const t = c.slot ? c.t : 0, k = 1 - ss(0, .5, Math.min(t, 1 - t));
+    if (t > .5) m = mul(m, this.cellM(c.place.core, c.slot));
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = M.bitumen; const o = g.globalAlpha; g.globalAlpha = .5 * k + .1;
+    g.beginPath(); g.rect(0, 0, W, H);
+    [[0, 0], [0, B], [B, B], [B, 0]].forEach(([x, y], i) => { const p = apply(m, x, y); i ? g.lineTo(...p) : g.moveTo(...p); });
+    g.closePath(); g.fill('evenodd'); g.globalAlpha = o;
+  }
+
+  /** Making boards and their pictures is rationed per frame, so motion stays smooth. */
+  spend(fn) { const t = performance.now(), r = fn(); this.budget -= performance.now() - t; return r; }
+  thumb(core, tint) {
+    const pass = core.v.pass ? (core.v.pass.key ?? '') : '', key = core.addr + tint + (typeof pass === 'string' ? pass : '');
+    let t = this.thumbs.get(key);
+    if (t && (t.ver === core.ver || this.budget <= 0)) { t.used = this.tick; if (t.ver !== core.ver) this.touch(60); return t; }
+    if (!t && this.budget <= 0) { this.touch(60); return null; }
+    const c = t ? t.c : new OffscreenCanvas(THUMB, THUMB), g = c.getContext('2d');
+    // a picture is drawn from the settled state, without cells moving
+    const keep = { map: core.v.map, ver: core.v.ver, tint: core.v.tint, ghosts: core.v.ghosts, wasLive: core.v.wasLive };
+    core.v.map = null; core.v.ghosts = null;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, THUMB, THUMB); g.globalAlpha = 1;
+    this.spend(() => this.vector(g, core, [THUMB / B, 0, 0, THUMB / B, 0, 0], tint, 1, false));
+    if (keep.map) Object.assign(core.v, keep);
+    t = { c, ver: core.ver, born: t ? t.born : this.now, used: this.tick };
+    this.thumbs.set(key, t);
+    return t;
+  }
+  sweep() {
+    if (this.thumbs.size < 640) return;
+    const old = [...this.thumbs].sort((a, b) => a[1].used - b[1].used).slice(0, this.thumbs.size - 480);
+    for (const [k] of old) this.thumbs.delete(k);
+  }
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html><meta charset="utf-8"><title>sheet</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Piazzolla:opsz,wght@8..30,400..800&display=swap">
+<style>body{margin:0;background:#17120f;color:#ece4d3;font:14px Piazzolla}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { Rng, palette, M } from '../site/js/lib.js';
+const id = new URLSearchParams(location.search).get('game');
+const G = (await import(`../site/js/games/${id}.js`)).default;
+await document.fonts.load('700 40px Piazzolla', '0123456789'); await document.fonts.ready;
+const c = document.getElementById('c'), W = c.width = 1500, H = c.height = 1330, g = c.getContext('2d'); g.fillStyle = M.bitumen; g.fillRect(0, 0, W, H);
+const ctx = n => ({ rng: new Rng(n), v: {}, now: 0, level: 0, say() {}, sound() {} });
+function draw(s, tint, x, y, size) {
+  const pal = palette(tint), k = size / 1000, v = {}; g.save(); g.translate(x, y); g.scale(k, k); g.px = k; g.beginPath(); g.rect(0, 0, 1000, 1000); g.clip();
+  G.base(g, s, pal, v, 0);
+  for (const e of G.slots(s, pal, v, 0)) { if (e.hide) continue; const m = e.m || [e.s / 1000, 0, 0, e.s / 1000, e.x, e.y]; g.save(); g.transform(...m); g.px = k * Math.sqrt(m[0] * m[3] - m[1] * m[2]); G.cell(g, s, e, pal, v, 0); G.face(g, s, e, pal, v, 0); g.restore(); }
+  g.px = k; G.over && G.over(g, s, pal, v, 0); g.restore();
+}
+function play(s, n, seed = 1) { for (let i = 0; i < n && !G.status(s); i++) { const a = G.auto(s, new Rng(seed + i)); if (a) G.act(s, a, ctx(seed + i)); if (G.tick) G.tick(s, 300, ctx(i)); let q = 0; while (G.pending && !G.status(s) && G.pending(s) && q++ < 60) G.step(s, ctx(seed + i * 7 + q)); } return s; }
+const mk = (seed, hard, n = 0) => play(G.init(new Rng(seed), { hard }), n, seed);
+draw(mk(3, .4, 3), M.lapis, 10, 10, 700);
+draw(mk(4, .6), M.shell, 720, 10, 380); draw(mk(5, .3, 7), M.carnelian, 1110, 10, 380);
+draw(G.near(new Rng(6), { hard: .3 }).s, M.malachite, 720, 400, 380); draw(mk(7, 0, 400), M.gold, 1110, 400, 380);
+const T = [M.lapis, M.shell, M.carnelian, M.gold, M.malachite, M.amethyst, M.slate, M.rose, M.turquoise, M.jasper];
+T.forEach((t, i) => { draw(mk(20 + i, i / 9, i), t, 10 + i * 148, 790, 140); draw(mk(20 + i, i / 9, i), t, 10 + i * 148, 940, 90); draw(mk(40 + i, .5, i * 2), t, 10 + i * 148, 1040, 44); });
+T.slice(0, 6).forEach((t, i) => draw(mk(60 + i, i / 5, i), t, 10 + i * 246, 1094, 230));
+document.title = 'done';
+</script>

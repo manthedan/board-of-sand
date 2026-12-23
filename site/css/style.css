@@ -1,0 +1,149 @@
+/* Layout: the labyrinth fills the window. Words sit over the dimmed outer boards,
+   strung on a red thread at the left (above and below the board on a phone). */
+:root {
+  --bitumen: #17120f;
+  --shell: #ece4d3;
+  --quiet: #b3a994;
+  --lapis: #24499f;
+  --carnelian: #d2492f;
+  --gold: #dda53a;
+  --face: Piazzolla, "Iowan Old Style", Georgia, serif;
+  --edge: max(24px, env(safe-area-inset-left));
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bitumen); color: var(--shell); overscroll-behavior: none; }
+body { font: 500 16px/1.42 var(--face); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; cursor: default; }
+#world.point { cursor: pointer; }
+#world.out { cursor: zoom-out; }
+#world.in { cursor: zoom-in; }
+.veil { position: fixed; inset: 0 auto 0 0; width: 380px; pointer-events: none; background: linear-gradient(90deg, rgb(23 18 15 / .86) 30%, rgb(23 18 15 / 0)); }
+
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, .keys #world:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.keys #world:focus-visible { outline-offset: -3px; }
+
+.where { position: fixed; left: var(--edge); top: max(22px, env(safe-area-inset-top)); width: 256px; pointer-events: none; transition: opacity .8s; }
+.where button { pointer-events: auto; }
+.mark { font-weight: 700; font-size: 17px; letter-spacing: .01em; }
+
+#thread { list-style: none; padding: 34px 0 0 0; margin-top: 12px; position: relative; -webkit-mask: linear-gradient(transparent, #000 56px); mask: linear-gradient(transparent, #000 56px); }
+#thread li { position: relative; padding: 0 0 13px 24px; font-size: 15px; line-height: 1.25; color: var(--quiet); }
+#thread li::before { content: ""; position: absolute; left: 5px; top: -40px; bottom: 0; width: 2px; background: var(--carnelian); }
+#thread li::after { content: ""; position: absolute; left: 1px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--carnelian); box-shadow: 0 0 0 3px var(--bitumen); }
+#thread li.won::after { background: var(--gold); }
+#thread button { color: var(--shell); font-weight: 600; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
+#thread button:hover { text-decoration-color: var(--carnelian); }
+#thread small { display: block; font-size: 13.5px; color: var(--quiet); }
+
+.here { position: relative; padding: 0 0 0 24px; }
+.here::before { content: ""; position: absolute; left: 5px; top: -14px; height: 30px; width: 2px; background: var(--carnelian); }
+.here::after { content: ""; position: absolute; left: -2px; top: 13px; width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--carnelian); background: var(--bitumen); }
+.here.won::after { border-color: var(--gold); }
+h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012em; text-wrap: balance; }
+#rule { margin-top: 9px; }
+#stake { margin-top: 10px; color: var(--gold); }
+#law { margin-top: 12px; color: var(--quiet); font-size: 14.5px; }
+#law button { color: var(--shell); text-decoration: underline; text-decoration-color: var(--carnelian); text-underline-offset: 3px; }
+#law:empty, #stake:empty { display: none; }
+
+.controls { position: fixed; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); width: 232px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; transition: opacity .8s; }
+.controls button { min-height: 40px; padding: 0 12px; border-radius: 4px; background: rgb(23 18 15 / .8); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .2); font-weight: 600; font-size: 15px; text-align: center; transition: background .12s, box-shadow .12s; }
+.controls button:hover { box-shadow: inset 0 0 0 1px rgb(236 228 211 / .6); }
+.controls button:active { background: var(--lapis); }
+.controls .main { min-height: 50px; background: var(--shell); color: var(--bitumen); box-shadow: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; }
+.controls .main:hover { background: #fff8e8; }
+.controls svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#fall[aria-pressed="true"] { background: var(--gold); }
+#sound[aria-pressed="false"] { color: var(--quiet); text-decoration: line-through; }
+
+#inside, #say { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 9px 16px 10px; border-radius: 4px; background: var(--bitumen); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .2s; }
+#inside { color: var(--quiet); font-size: 15px; }
+#inside b { color: var(--shell); font-weight: 650; }
+#inside.on, #say.on { opacity: 1; }
+#say { font-weight: 650; font-size: 18px; box-shadow: inset 0 -3px 0 var(--gold); z-index: 2; }
+
+.opening .controls, .opening #thread, .opening .here { opacity: 0; visibility: hidden; }
+/* the first thing anybody sees: a board and a sentence */
+.opening .mark, .opening .veil { opacity: 0; }
+.opening #say { bottom: auto; top: var(--under, 90vh); transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 24px); padding: .5em min(2.2em, 5vw) .6em; background: radial-gradient(closest-side, rgb(12 7 4 / .74), rgb(12 7 4 / .5) 55%, transparent); box-shadow: none; font-size: clamp(23px, 3.6vmin, 38px); line-height: 1.15; font-weight: 600; letter-spacing: -.012em; color: #fbeed6; text-shadow: 0 1px 2px rgb(10 5 2 / .9), 0 0 .9em rgb(10 5 2 / .8); transition: opacity .35s; }
+
+/* while the stones are fetched: a board falling into a board, for ever */
+#curtain { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: var(--bitumen); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 1.1s, visibility 0s 1.1s; perspective: 900px; }
+.dark #curtain { opacity: 1; visibility: visible; transition: none; }
+#curtain i { grid-area: 1 / 1; width: 34vmin; aspect-ratio: 1; border: 2px solid var(--gold); border-radius: 7%; opacity: 0; animation: fall 5s cubic-bezier(.42, .2, .74, .52) infinite; animation-delay: calc(-1s * var(--n)); }
+#curtain i:nth-child(1) { --n: 0; } #curtain i:nth-child(2) { --n: 1; } #curtain i:nth-child(3) { --n: 2; } #curtain i:nth-child(4) { --n: 3; } #curtain i:nth-child(5) { --n: 4; }
+#curtain:not(.dark *) i { animation-play-state: paused; }
+@keyframes fall { 0% { transform: rotateX(28deg) scale(.018); opacity: 0; } 25% { transform: rotateX(28deg) scale(.0657); opacity: .5; } 50% { transform: rotateX(28deg) scale(.24); opacity: .75; } 75% { transform: rotateX(28deg) scale(.876); opacity: .5; } 100% { transform: rotateX(28deg) scale(3.2); opacity: 0; } }
+.dark #say { visibility: hidden; }
+
+#title { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 0 max(24px, calc(50vw - 330px)); background: rgb(23 18 15 / .84); animation: rise 1.1s both; z-index: 3; }
+#title[hidden] { display: none; }
+#title h2 { font-size: clamp(58px, 12vw, 132px); line-height: .84; font-weight: 800; letter-spacing: -.03em; word-spacing: .05em; }
+#title.sand { background: none; animation: none; }                                     /* the grains bring their own darkness (sand-grains.js) */
+#title.sand h2 { color: transparent; }                                                  /* there for whoever reads or listens; the eye gets it in sand */
+#title.sand > :not(h2) { animation: rise .45s both; }
+#title.sand p { text-shadow: 0 0 .8em rgb(8 5 3 / .8); }
+#title p { font-size: 20px; max-width: 30em; text-wrap: pretty; }
+#title .how { color: var(--quiet); font-size: 16px; }
+#begin { margin-top: 8px; padding: 13px 26px 14px; border-radius: 4px; background: var(--carnelian); color: #fff6e6; font-weight: 700; font-size: 18px; }
+#begin:hover { background: #e2563a; }
+.finger { display: none; }
+@media (pointer: coarse) { .finger { display: inline; } .mouse { display: none; } }
+@keyframes rise { from { opacity: 0; } }
+
+#book { width: min(1120px, calc(100vw - 32px)); max-width: none; height: min(860px, calc(100dvh - 32px)); max-height: none; margin: auto; padding: 0 28px 32px; border: 0; border-radius: 6px; background: #221a16; color: var(--shell); overflow-y: auto; }
+#book::backdrop { background: rgb(23 18 15 / .72); }
+.book-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 22px 0 12px; background: #221a16; }
+.book-head h2 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+#book-close { min-height: 40px; padding: 0 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; }
+#book-intro { max-width: 42em; margin-bottom: 24px; }
+#cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 30px 26px; }
+#cards li { display: grid; grid-template-columns: 108px 1fr; gap: 4px 16px; align-content: start; }
+#cards canvas { width: 108px; height: 108px; border-radius: 3px; grid-row: 1 / 3; }
+#cards h3 { font-size: 21px; line-height: 1.1; font-weight: 700; }
+#cards small { color: var(--quiet); font-size: 14px; }
+#cards p { font-size: 15px; line-height: 1.38; }
+#cards .boon { color: var(--gold); margin-top: 5px; }
+#cards .go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+#cards .go button { min-height: 36px; padding: 0 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; font-size: 14.5px; }
+#cards .go button:hover { background: var(--lapis); box-shadow: none; }
+
+@media (max-width: 860px), (max-aspect-ratio: 1/1) {
+  .veil { display: none; }
+  .where::before { content: ""; position: absolute; z-index: -1; inset: -60px -16px -44px; background: linear-gradient(rgb(23 18 15 / .92), rgb(23 18 15 / .84) calc(100% - 46px), rgb(23 18 15 / 0)); transition: opacity .8s; }
+  .opening .where::before { opacity: 0; }
+  .where { right: 16px; left: 16px; width: auto; top: max(12px, env(safe-area-inset-top)); }
+  .mark { font-size: 14px; color: var(--quiet); }
+  #thread { padding: 0; margin: 2px 0 0; -webkit-mask: none; mask: none; }
+  #thread li { display: none; }
+  #thread li:last-child { display: block; padding: 0; font-size: 14px; }
+  #thread li:last-child::before, #thread li:last-child::after, .here::before, .here::after { display: none; }
+  #thread small { display: inline; }
+  .here { padding: 0; }
+  h1 { font-size: 27px; }
+  #rule { margin-top: 3px; font-size: 15px; line-height: 1.3; }
+  #stake { margin-top: 3px; font-size: 15px; line-height: 1.3; }
+  #law { margin-top: 3px; font-size: 13.5px; }
+  .controls { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; grid-template-columns: repeat(4, 1fr); }
+  .controls .main { grid-column: span 2; }
+  .controls button { padding: 0 4px; }
+  #inside { display: none; }
+  #say { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 112px); }
+  #title p { font-size: 18px; }
+  #book { width: 100vw; height: 100dvh; border-radius: 0; padding: 0 18px 32px; }
+}
+@media (max-height: 760px) and (min-width: 861px) { #thread li:nth-last-child(n+3) { display: none; } h1 { font-size: 29px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #curtain i:nth-child(3) { opacity: .6; transform: rotateX(28deg) scale(.5); } }
+
+/* ---------- the Aleph: inside it there is nothing but the light and the words ---------- */
+.where, .controls, .veil { transition: opacity .8s; }
+.aleph .where, .aleph .controls, .aleph .veil, .aleph #inside { opacity: 0; pointer-events: none; }
+.aleph .where button { pointer-events: none; }
+#aleph { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+#aleph::before { content: ''; position: absolute; left: calc(var(--x, 50vw) - 46vw); width: 92vw; top: calc(var(--y, 60vh) - 6vh); height: 38vh; background: radial-gradient(closest-side, rgb(9 5 3 / .62), rgb(9 5 3 / .36) 45%, transparent); opacity: var(--a, 0); }
+#aleph p { position: absolute; left: 0; top: 0; width: min(19em, 88vw); visibility: hidden; opacity: 0; transform-origin: 50% 0; will-change: transform, opacity; font-size: clamp(27px, 3.35vw, 54px); line-height: 1.16; font-weight: 550; letter-spacing: -.008em; text-align: center; text-wrap: balance; color: #fff4de; text-shadow: 0 0 .1em rgb(10 6 4 / .55), 0 .02em .5em rgb(10 6 4 / .8), 0 0 1.4em rgb(10 6 4 / .7); }
+#aleph.still p.last { color: #fff4de; text-shadow: 0 0 .1em rgb(10 6 4 / .6), 0 .02em .5em rgb(10 6 4 / .9), 0 0 1.4em rgb(10 6 4 / .8); }
+#aleph p.last { font-size: clamp(25px, 2.8vw, 45px); font-weight: 550; color: #2a1408; text-shadow: 0 0 .6em rgb(255 232 190 / .8), 0 0 1.6em rgb(255 232 190 / .7); }
+.told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

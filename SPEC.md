@@ -1,0 +1,112 @@
+# The Board of Sand: how to write a game
+
+An endless fractal of board games. Every cell, tile or piece of every board holds
+another live board. You zoom in and out for ever. **Winning inside a cell becomes a
+move on the board around it.** Each game is one ES module in `site/js/games/<id>.js`
+with a default export. Read `site/js/lib.js`, then the two reference modules
+`games/tictactoe.js` (has an opponent) and `games/lights.js` (a puzzle). Skim
+`engine.js` if you want to know who calls what. Do not edit any file but your own
+game modules; if the engine blocks you, say so in your report.
+
+## Space
+Every board is square: 1000 x 1000 units, y down. Keep about 40 units of frame
+(`tray(g, pal)` draws it; `grid(cols, rows)` gives matching cells). Every *slot* is
+also its own 1000 x 1000 space: `cell` and `face` draw in slot-local coordinates.
+
+## Module
+```js
+export default {
+  id, name,                 // 'chess', 'Chess'
+  age,                      // where and when: 'Egypt, about 1300 BC'. Must be true.
+  rule,                     // how to play and win, at most 2 short sentences, second person
+  boonRule,                 // one sentence: what winning inside a cell does here
+  keys: ['left', ...],      // optional: keys the game handles itself: left right up down space enter, or lower-case letters (not e h r m)
+  drag: true,               // optional: get {type:'drag'} events instead of {type:'swipe'}
+  tween: 190,               // optional: ms for slots to glide to new places
+  noTween: true,            // optional: you animate slots yourself
+  ambient: false,           // optional: set if auto() is too slow or silly for background play
+
+  init(rng, {hard, pure}) -> s      // fresh board. s is plain JSON. hard is 0..1
+  near(rng, {hard, pure}) -> {s, home}  // a board that is exactly one boon from won: boon(s, home) must make status 'won'
+  slots(s, pal, v, now) -> [slot]   // every cell/piece that holds a board, back to front
+  base(g, s, pal, v, now)           // the board under the slots (call tray first)
+  cell(g, s, slot, pal, v, now)     // slot-local: the ground of one slot. Must cover the slot in slot.tint
+  face(g, s, slot, pal, v, now)     // slot-local: the piece, number or symbol, drawn over the nested board
+  over(g, s, pal, v, now)           // optional: on top of everything (cursor, clock, dice)
+  act(s, action, ctx) -> bool       // the player does something; mutate s; true if s changed
+  pending(s) -> ms                  // optional: >0 when the board must move by itself (opponent, cascade)
+  step(s, ctx)                      // optional: that move. Player input is ignored while pending
+  tick(s, dt, ctx) -> bool          // optional: real time. Runs only while this board is in focus and after the first successful act
+  status(s) -> null | 'won' | 'lost' | 'draw'
+  boon(s, slotId, ctx) -> string    // the player won inside that slot: a strong, helpful, immediate effect. Returns what happened, one short sentence
+  stake(s, slotId) -> string        // finishes the sentence "Win here, and ___." seen from inside the slot, no capital, no full stop
+  auto(s, rng) -> action | null     // a good next action: used for hints, for boards that play themselves, and for tests
+}
+```
+
+### slot
+`{ id, x, y, s, tint, label }`: square of side `s`, top-left at x, y. Optional: `m` (an affine
+`[a,b,c,d,e,f]` mapping slot-local 1000-space to board space, instead of x, y, s; determinant
+positive), `hide: true`, `solid: true` (never show the nested board), `enter: 'none'` (no pop-in),
+`from: {x, y, s}` (glide in from there on creation), `pass` (any object handed to the nested board as `v.pass`).
+- `id` must match `/^[a-z][a-z0-9]*$/`, be unique, and **follow the thing it belongs to**. If a piece
+  moves, its slot keeps its id, so the world inside travels with it and the engine glides it to the new
+  spot. Never reuse an id for a different thing on the same board; use a counter in `s`.
+- `tint` is a `#rrggbb` colour: the colour of that cell seen from afar, and the colour scheme of the
+  board inside it. Use minerals `M.*` or `pal.*`, or `mix`/`shade` of them. Vary tints where the game allows: they are what
+  makes the labyrinth colourful.
+- `label`: with article, lower case: "a dark lamp", "the white knight". Shown as "in a dark lamp".
+- Every cell that a player could want to enter should be a slot, empty ones too. About 4 to 81 slots.
+  Slots do not overlap at rest.
+
+### actions
+`{type:'tap', x, y, slot}` (slot may be null), `{type:'swipe', dir, x, y, slot}`,
+`{type:'key', key}`, `{type:'drag', phase:'start'|'move'|'end', x, y, x0, y0, slot}`. Coordinates are
+board units. The game must be fully playable by touch alone (tap/swipe/drag), and by keyboard: either
+through `keys`, or because taps on slots are enough (the engine has its own cursor that taps slots).
+`auto` may add `dir`, or `to: slotId` as information for the hint drawing.
+Every hint must be an action that `act` accepts. For moves that need two taps, `act` keeps a selection in
+`s`, and `auto` returns the next tap needed.
+
+### ctx
+`ctx.rng` (deterministic; use it for all chance), `ctx.v`, `ctx.now` (ms),
+`ctx.say(text)`, `ctx.sound(name)` with name one of: `place` (your ordinary move), `reply` (the
+opponent's), `slide`, `turn` (rotate), `clear` (something good: a line, a capture), `tick` (tiny), `no`
+(refused), `dice`, `drop`. `v.exitTo = {[slotId]: {x, y, s}}` set during act makes a slot that disappears
+glide there first (2048 merges).
+`v` is scratch space for this board's look only. It is never saved and may vanish at any time.
+
+## Rules of the house
+- `s` must survive `JSON.parse(JSON.stringify(s))`. No functions, undefined, NaN, Maps. Keep it under 2 KB.
+- Never use Math.random, Date, DOM, timers, imports other than `../lib.js`. No globals. Functions other than
+  `init`, `near`, `act`, `step`, `tick`, `boon` never mutate `s`. Same inputs, same outputs.
+- `init` and `near`: under 3 ms on average, 20 ms worst. `slots`: well under 0.3 ms. `auto`: under 8 ms (or `ambient: false`, under 60 ms). `step`: under 60 ms.
+- **Never assign `g.globalAlpha`**; use `fade(g, a, () => ...)`. Restore anything you change with save/restore
+  (clip, dash, transform). Do not call `setTransform` or `resetTransform`; `g.translate/scale/rotate` inside save/restore is fine. No shadows, no filters, no gradients: flat inlay.
+- A board is drawn at 1000 px one moment and 30 px the next. Use `fine(g, size, minPx)` to drop detail.
+  At 90 px it must still read as that game at a glance: strong shapes, few of them.
+- The labyrinth wants short games. A good player should finish in 20 seconds to 2 minutes at `hard` 0.3.
+  `hard` near 0 is a toy, near 1 a real challenge, always winnable (puzzles must be solvable by construction).
+- Boons must always help (or at worst be harmless), must never crash on any slot in any state, and should be the
+  obvious thing a player stuck at that spot would wish for. They must work while it is anybody's turn.
+
+## Look: stone inlay, after the Royal Game of Ur
+Flat pieces of lapis, shell, carnelian, malachite, turquoise, jasper, amethyst, slate and rose set in dark bitumen.
+Colours come only from `M` and `pal`. `pal` changes with the cell the board sits in, so test on dark
+(lapis, carnelian, amethyst, slate) and light tints (shell, gold, rose). You are `pal.me`, the opponent is
+`pal.foe`, each with its rim. `pal.accent` marks goals and what to look at. Gold means "won" or "goal": use it
+for nothing else. Build tiles with `tile(...)`, round pieces with `piece(...)`, goals with `rosette(...)`, text with
+`text(...)`. Silhouettes should be drawn, solid and a little archaic, never emoji or font symbols.
+Everything stays sharp and legible: no text under about 60 units, and no words on the board unless the game needs them.
+
+## Words
+Plain, short, specific. Sentence case. No exclamation marks, no em dashes, no jargon.
+Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bishop".
+
+## Test
+- `node tools/test.mjs <id>`: contract, determinism, solvability by `auto`, fuzzing, timing. Must pass.
+- `node tools/sheet.mjs <id> [out.png]`: a contact sheet of the game at several sizes, tints and stages. Look at it with
+  your image reader, critically, and iterate until it is beautiful and legible, both at 700 px and at 90 px.
+- `node tools/play.mjs <id> [out.png] ['{"type":"tap","slot":"c1"}' ...]`: opens the real app on a world made only of that game, sends the
+  actions, takes a screenshot. The nested boards show here.
+Both load your module directly, so `games/index.js` does not need to list it.

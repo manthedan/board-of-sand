@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Board of Sand</title>
+<meta name="claude:search" content="An endless fractal labyrinth of playable board games and puzzles, sculpted in 3D stone, bone and lamplight. Every cell, tile and piece holds another live game, and winning inside one makes a move on the board around it. Zoom in or out for ever through eighteen games: Tetris, 2048, chess, Rubik's cube, mancala, the Royal Game of Ur, sokoban, minesweeper and more. Some cells lead back to where you have been.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Piazzolla:ital,opsz,wght@0,8..30,400..800;1,8..30,400..600&display=swap">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js" } }</script>
+<!-- everything at once, not one import after another -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/lib.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/games/index.js">
+<link rel="modulepreload" href="js/games/2048.js">
+<link rel="modulepreload" href="js/games/chess.js">
+<link rel="modulepreload" href="js/games/cube.js">
+<link rel="modulepreload" href="js/games/fifteen.js">
+<link rel="modulepreload" href="js/games/four.js">
+<link rel="modulepreload" href="js/games/hanoi.js">
+<link rel="modulepreload" href="js/games/lights.js">
+<link rel="modulepreload" href="js/games/mancala.js">
+<link rel="modulepreload" href="js/games/maze.js">
+<link rel="modulepreload" href="js/games/mines.js">
+<link rel="modulepreload" href="js/games/nonogram.js">
+<link rel="modulepreload" href="js/games/pegs.js">
+<link rel="modulepreload" href="js/games/reversi.js">
+<link rel="modulepreload" href="js/games/snake.js">
+<link rel="modulepreload" href="js/games/sokoban.js">
+<link rel="modulepreload" href="js/games/tetris.js">
+<link rel="modulepreload" href="js/games/tictactoe.js">
+<link rel="modulepreload" href="js/games/ur.js">
+<link rel="modulepreload" href="js/stage/aleph-boards.js">
+<link rel="modulepreload" href="js/stage/aleph-light.js">
+<link rel="modulepreload" href="js/stage/aleph-words.js">
+<link rel="modulepreload" href="js/stage/aleph.js">
+<link rel="modulepreload" href="js/stage/carve.js">
+<link rel="modulepreload" href="js/stage/cube3.js">
+<link rel="modulepreload" href="js/stage/dust.js">
+<link rel="modulepreload" href="js/stage/glyphs.js">
+<link rel="modulepreload" href="js/stage/light.js">
+<link rel="modulepreload" href="js/stage/models-a.js">
+<link rel="modulepreload" href="js/stage/models-b.js">
+<link rel="modulepreload" href="js/stage/models-c.js">
+<link rel="modulepreload" href="js/stage/models.js">
+<link rel="modulepreload" href="js/stage/place.js">
+<link rel="modulepreload" href="js/stage/pool.js">
+<link rel="modulepreload" href="js/stage/post.js">
+<link rel="modulepreload" href="js/stage/sand-grains.js">
+<link rel="modulepreload" href="js/stage/sand-motes.js">
+<link rel="modulepreload" href="js/stage/sand-shade.js">
+<link rel="modulepreload" href="js/stage/sand-title.js">
+<link rel="modulepreload" href="js/stage/sand.js">
+<link rel="modulepreload" href="js/stage/stage.js">
+<link rel="modulepreload" href="js/stage/stone.js">
+<link rel="modulepreload" href="js/vendor/three.module.min.js">
+<link rel="modulepreload" href="js/vendor/three.core.min.js">
+<link rel="modulepreload" href="js/stage/baked-a.js">
+<link rel="modulepreload" href="js/stage/baked-b.js">
+<link rel="modulepreload" href="js/stage/baked-c.js">
+</head>
+<body class="opening dark">
+<div id="curtain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<canvas id="world" tabindex="0" aria-label="The board. Arrow keys move, Enter plays, E falls into a cell, Escape climbs out."></canvas>
+<div class="veil" aria-hidden="true"></div>
+
+<header class="where">
+  <p class="mark">The Board of Sand</p>
+  <ol id="thread" aria-label="The boards around you, outermost first"></ol>
+  <div class="here">
+    <h1 id="name"></h1>
+    <p id="rule"></p>
+    <p id="stake"></p>
+    <p id="law"></p>
+  </div>
+</header>
+
+<p id="inside" aria-live="polite"></p>
+<p id="say" role="status"></p>
+
+<nav class="controls" aria-label="Controls">
+  <button id="climb" class="main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6M15 21h6v-6M3 3l7 7M21 21l-7-7"/></svg><span>Climb out</span></button>
+  <button id="fall" class="main" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h6V4M20 14h-6v6M10 10 3 3M14 14l7 7"/></svg><span>Fall in</span></button>
+  <button id="hint">Hint</button>
+  <button id="deal">Deal again</button>
+  <button id="atlas">Atlas</button>
+  <button id="sound" aria-pressed="true">Sound</button>
+</nav>
+
+<section id="title" hidden>
+  <h2>The Board<br>of Sand</h2>
+  <p>Every cell of every board is another board. Win one, and it becomes a move on the board around it.</p>
+  <p>There is no outermost board and no innermost one.</p>
+  <button id="begin">Play on</button>
+  <p class="how"><span class="mouse">Scroll to fall in or climb out. Hold a cell to fall into it.</span><span class="finger">Pinch to fall in or climb out. Hold a cell to fall into it.</span></p>
+</section>
+
+<dialog id="book" aria-labelledby="book-title">
+  <div class="book-head">
+    <h2 id="book-title">Atlas</h2>
+    <button id="book-close">Close</button>
+  </div>
+  <p id="book-intro"></p>
+  <ul id="cards"></ul>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
