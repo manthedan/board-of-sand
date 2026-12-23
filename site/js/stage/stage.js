@@ -376,4 +376,5 @@ export class Stage extends Engine {
   crown(core, k) { this.sand.won(core, k, k ? null : core.v.hand); }
   carry(core, slot, k) { this.sand.carry(core, slot, k); }
   locked(core, slot, k) { this.sand.locked(core, slot, k); }
+  risen(core, slot) { this.sand.risen(core, slot); }
 }

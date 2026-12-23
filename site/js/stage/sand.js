@@ -3,7 +3,7 @@
 // the slabs (lift) and the lens (stage.kick, stage.jolt) what to do about it.
 import * as THREE from 'three';
 import { clamp, ss, lerp, apply, scaleOf, easeOut } from '../lib.js';
-import { EVENTS, fxUniforms, WIN, PULSE, LOST, POWDER } from './sand-shade.js';
+import { EVENTS, fxUniforms, WIN, PULSE, LOST, RISEN, POWDER } from './sand-shade.js';
 import { Motes, GRIT, BREATH, LEAF, FLASH, CARRY } from './sand-motes.js';
 import { Grains } from './sand-grains.js';
 import { readHeading } from './sand-title.js';
@@ -17,7 +17,7 @@ const RISE = .42;                              // when the new board starts to c
 
 export class Sand {
   constructor(stage) {
-    this.stage = stage; this.slab = null; this.deal = null; this.drawn = new Set(); this.dealM = new THREE.Matrix4(); this.lies = 0; this.list = []; this.slots = Array.from({ length: 12 }, () => ({ m: new THREE.Matrix4() })); this.kick = 0; this.jolt = 0; this.title = null; this.old = 0;
+    this.stage = stage; this.slab = null; this.deal = null; this.drawn = new Set(); this.dealM = new THREE.Matrix4(); this.lies = 0; this.list = []; this.slots = Array.from({ length: 12 }, () => ({ m: new THREE.Matrix4(), in: new THREE.Vector4() })); this.flare = 0; this.kick = 0; this.jolt = 0; this.title = null; this.old = 0;
     const u = v => ({ value: v }); const U = stage.mats.uniforms; this.shared = { uNoise: fxUniforms.uNoise, uEye: U.uEye, uKey: U.uKey, uShCmp: U.uShCmp, uShM: U.uShM, uT: u(0), uPx: u(.001), uRight: u(new THREE.Vector3(1, 0, 0)), uUp: u(new THREE.Vector3(0, 1, 0)) };
     if (stage.reduced) return;
     this.motes = new Motes(stage.scene, this.shared, stage.low ? 700 : 2800); this.grains = new Grains(stage, this.shared, stage.low ? 176 : 384); fxUniforms.uHeap.value = this.grains.heap.texture;
@@ -26,11 +26,12 @@ export class Sand {
   n(x) { return this.stage.low ? Math.ceil(x / 4) : x; }
 
   /* ---------- where stones stand ---------- */
-  lifts(core) { return !this.stage.reduced && !!(core.v.wonAt || core.v.flash || this.slab && this.slab.core === core || this.deal && this.deal.core === core); }
+  lifts(core) { return !this.stage.reduced && !!(core.v.wonAt || core.v.flash || this.flare && core.v.hurt || this.slab && this.slab.core === core || this.deal && this.deal.core === core); }
   /** How far a cell is above its seat, in its own units. */
   lift(core, id) {
     const v = core.v, now = this.stage.now; let z = 0; if (this.stage.reduced) return 0;
     if (this.slab && this.slab.core === core && this.slab.id === id) z += this.slabHeight(now);
+    if (this.flare && v.hurt && v.hurt.id === id && core === this.stage.cam.place.core) z += this.flare * .07;      // the way back in comes to meet your hand
     if (v.wonAt || v.flash || this.deal && this.deal.core === core) {
       const e = v.map && v.map.get(id); if (!e) return z; const m = e.m, x = (m[0] * 500 + m[2] * 500 + m[4]) / 1000 - .5, y = .5 - (m[1] * 500 + m[3] * 500 + m[5]) / 1000;
       if (v.wonAt) { const k = v.wonK || 0, t = (now - v.wonAt) / 1000 - v.wonLead - Math.hypot(x - v.wonXY[0], y - v.wonXY[1]) / wave(k), T = .40; if (t > 0 && t < T * 1.5) z += (t < T ? Math.sin(Math.PI * t / T) : Math.sin(Math.PI * (t - T) / T * 2) * .16) * (.10 + .035 * k); }
@@ -83,7 +84,7 @@ export class Sand {
       if (e.from && e.t0 === now) { if (o && Math.hypot(e.from[4] - e.m[4], e.from[5] - e.m[5]) > 30) moved.push(id); else if (!o) came.push(id); }
       if (o) { const a = sig(o.face), b = sig(c.face); if (a !== b) { changed.push(id); if (!o.face.length && c.face.length) came.push(id); if (has(c.face, 4) && !has(o.face, 4)) gold.push(id); } if (has(c.tile, 4) && !has(o.tile, 4) && !gold.includes(id)) gold.push(id); }
     }
-    for (const [id, c] of was.cells) if (!is.cells.has(id) && c.face.length) gone.push([id, c]);
+    for (const [id, c] of was.cells) if (c.face.length && (!is.cells.has(id) || v.risen && !is.cells.get(id).face.length)) gone.push([id, c]);      // when a board comes back, what is lifted off was never there
     const all = [...new Set([...changed, ...came, ...moved])]; if (all.length) { let x = 0, y = 0; for (const id of all) { const p = this.mid(map.get(id).m); x += p[0]; y += p[1]; } v.changedXY = [x / all.length, y / all.length]; }
     const s = this.motes.space(core, this.now), t = this.now, M = this.motes, quiet = core.game.tick ? .5 : 1, top = id => is.cells.get(id).top / 1000 * scaleOf(map.get(id).m) + .002;
     const f = v.flash, boon = f && now - f.t0 < 60;
@@ -97,7 +98,7 @@ export class Sand {
     const set = came.filter(id => was.cells.has(id)), LEAD = this.lead(core), soft = core.type === 'lights' ? .25 : 1;
     if (!boon) { if (set.length < 5) for (const id of set) land(id, t + LEAD, soft); if (moved.length < 4) for (const id of moved) land(id, t + D * .96, .6); }
     for (const id of gold.slice(0, 6)) this.sparks(s, map.get(id).m, top(id), t + (boon ? .3 : LEAD), boon ? 1 : .6);
-    for (const [id, c] of gone.slice(0, 10)) {                 // what is taken goes to dust, in its own colour
+    for (const [id, c] of gone.slice(0, v.risen ? 40 : 10)) {                 // what is taken goes to dust, in its own colour
       const e = was.where && was.where.get(id); if (!e) continue; const [x, y] = this.mid(e), h = scaleOf(e) / 2, q = c.face[0], col = [q[6] * .7 + .1, q[7] * .7 + .08, q[8] * .7 + .06];
       for (let i = 0, n = this.n(gone.length > 4 ? 7 : 16); i < n; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * h * .7, sp = between(.1, .5) * h * 3; if (i % 3 === 0) M.add(BREATH, s, t, x + Math.cos(a) * r, y + Math.sin(a) * r, .03 + h * .3, Math.cos(a) * sp, Math.sin(a) * sp, .06, between(.5, .9), h * between(.3, .5), 4, .05, ...col, .22); else M.add(GRIT, s, t, x + Math.cos(a) * r, y + Math.sin(a) * r, h * between(.1, .8), Math.cos(a) * sp, Math.sin(a) * sp, between(0, .5), between(.5, .9), between(.0012, .003), 1.5, 5, ...col, 1); }
     }
@@ -133,17 +134,43 @@ export class Sand {
     if (this.drawn.has(core)) return; const v = core.v, S = this.stage, now = S.now, L = this.list, mine = this.deal && this.deal.core === core; if (hops === 0) (S.boardM ||= new THREE.Matrix4()).copy(W4);
     this.motes?.place(core, W4); if (mine) { this.lies = hops ? 1 : 2; this.dealM.copy(W4); }      // whatever is loose goes along with its board, also when you leave it
     if (hops < 0 && !v.wonAt && !v.flash && !mine) return; this.drawn.add(core);
-    const put = (kind, x, y, front, a, b, c, d) => { const e = this.slots[L.length]; if (!e) return; e.m.copy(W4); e.kind = kind; e.x = x; e.y = y; e.front = front; e.a = a; e.b = b; e.c = c; e.d = d; L.push(e); };      // a copy: whoever lays the board may use its matrix again
+    const put = (kind, x, y, front, a, b, c, d) => { const e = this.slots[L.length]; if (!e) return; e.m.copy(W4); e.kind = kind; e.x = x; e.y = y; e.front = front; e.a = a; e.b = b; e.c = c; e.d = d; e.in.set(0, 0, 0, 0); L.push(e); return e; };      // a copy: whoever lays the board may use its matrix again
     if (v.wonAt) {
       const k = v.wonK || 0, t = (now - v.wonAt) / 1000 - v.wonLead, T = 2.6; if (t > T) v.wonAt = 0; else if (t > 0) { const c = v.wonXY || [0, 0]; if (S.reduced) put(WIN, c[0], c[1], 3, 0, 9, .3, ss(0, .4, t) * (1 - ss(1.4, 2.2, t)) * .8); else put(WIN, c[0], c[1], t * wave(k), (1.15 + .34 * k) * (1 - ss(.9, 1.6, t)), .30 + .05 * k, .07 + .012 * k, 1 - ss(1.5, 2.5, t)); S.touch(60); }
     }
     if (v.flash && v.flash.x !== undefined) { const f = v.flash, t = (now - f.t0) / 1000, T = 1.5; if (t > T) v.flash = null; else { const top = f.top ||= this.low(core, f); put(PULSE, f.x, f.y, S.reduced ? 0 : t * (1.7 + .3 * (f.k || 0)), (1.25 + .24 * (f.k || 0)) * (1 - ss(.35, T, t)), f.half * .97, S.reduced ? .5 : .10 + .03 * (f.k || 0), top); S.touch(60); } }
-    if ((core.over === 'lost' || core.over === 'draw') && hops >= 0) { const age = (now - (core.overAt || -1e9)) / 1000 - .35, c = v.changedXY || [0, 0], a = S.reduced ? 1 : ss(0, 1.1, age); if (a > 0) { put(LOST, c[0], c[1], S.reduced ? 9 : .1 + 1.5 * easeOut(clamp(age / 1.7)), a, 0, (core.level * 7.7 + core.deal * 3.1) % 9, 0); if (age < (S.reduced ? 1 : hops ? 2 : 10)) S.touch(60); if (hops === 0) this.trickle(core, age); } }
+    if (core.over !== 'lost' && core.over !== 'draw') { if (v.hurt && !v.risen) v.hurt = null; } else if (hops >= -1) this.broken(core, hops, put);
+    if (v.risen && this.mending(core, put)) v.risen = v.hurt = null;
     if (mine) { const t = (now - this.deal.t0) / 1000; if (t > 3) this.deal = null; else { put(POWDER, 0, 0, 0, .62 * (1 - ss(1.0, 2.9, t)), this.grains?.mode === 'fall' ? 1 : 0, 0, 0); S.touch(60); } }
   }
-  /** A lost board leaks. */
+  /** The cell that beat you, where it is, and how the stone broke around it. Asked once for every loss. */
+  hurt(core) {
+    const v = core.v; if (v.hurt && v.hurt.ver === core.ver) return v.hurt; const id = this.stage.wound(core), e = id && v.map && v.map.get(id), [x, y] = e ? this.mid(e.m) : v.changedXY || [0, 0];
+    return v.hurt = { ver: core.ver, id: e ? id : null, x, y, half: e ? scaleOf(e.m) / 2 : 0, seed: (core.level * 7.7 + core.deal * 3.1) % 9 };
+  }
+  /** A lost board: hops as in Stage.board. */
+  broken(core, hops, put) {
+    const S = this.stage, c = S.cam, h = this.hurt(core), age = (S.now - (core.overAt || -1e9)) / 1000 - .35; if (age <= 0 && !S.reduced) return;
+    const near = hops < 0 ? ss(.35, .9, c.t) : 1, e = put(LOST, h.x, h.y, S.reduced ? 9 : 2.1 * easeOut(clamp(age / 2.2)), near, h.half, h.seed, (!h.half ? 0 : S.reduced ? 1 : ss(.5, 1.9, age)) * (hops > 0 ? .4 : hops ? 1 : 1 - .6 * (S.cam.slot ? c.t : 0))); if (!e) return;
+    const t = c.slot ? c.t : 0, id = hops < 0 ? null : S.way[hops].slot, m = id && core.v.map?.get(id)?.m; if (hops < 1 && (hops < 0 || t < .15)) e.in.w = hops < 0 ? -1 : ss(0, .15, t) - 1; else if (m) { const [x, y] = this.mid(m); e.in.set(x, y, scaleOf(m) / 2 * .97, hops ? 1 : ss(.15, .6, t)); }      // where you have gone, it is not lost
+    if (age < (S.reduced ? 1 : hops ? 2.3 : 10)) S.touch(60); if (hops === 0) this.trickle(core, age);
+  }
+  /** Somebody won inside a lost board, in this cell: the stone closes again from there. */
+  risen(core, slot) { const v = core.v, h = v.hurt; if (!h) return; const e = v.map && v.map.get(slot), [x, y] = e ? this.mid(e.m) : [h.x, h.y]; v.risen = { t0: this.stage.now, x, y }; if (this.motes) this.gather(core, x, y); }
+  /** True when it is whole. */
+  mending(core, put) {
+    const S = this.stage, v = core.v, h = v.hurt, r = v.risen, t = (S.now - r.t0) / 1000, T = S.reduced ? .5 : 1.35; if (!h || t > T) return true;
+    const e = put(RISEN, h.x, h.y, S.reduced ? -9 : 2.2 * (t / T) ** 1.15 - .1, S.reduced ? 1 - t / T : 1, h.half, h.seed, S.reduced ? 0 : 1 - ss(0, .35, t)); if (e) e.in.set(r.x, r.y, 0, S.cam.slot ? 0 : -1); S.touch(60);
+  }
+  /** What had run out over the edge comes back up and lies down in the cracks. */
+  gather(core, x, y) {
+    const M = this.motes, s = M.space(core, this.now), g = 3.4; for (let i = 0, n = this.n(150); i < n; i++) {
+      const c = i % 7, px = Math.sin(c * 12.9 + core.level) * .46, late = between(0, .62), vz = between(1.05, 1.35), z = -between(.10, .16), up = Math.sqrt(vz * vz + 2 * g * z), T = (vz + up) / g, to = between(.03, .34); M.add(GRIT, s, this.now + late, px + between(-.006, .006), -.512, z, (x - px) * to * .8 / T, to / T, vz, T + between(.12, .3), between(.0009, .002), .6, g, ...DUST, 1);
+    }
+  }
+  /** A lost board leaks, until it is empty: every grain asks for another picture, and a board that lies still should cost nothing. */
   trickle(core, age) {
-    if (!this.motes || age < .2 || this.stage.now - (this.leak || 0) < 40) return; this.leak = this.stage.now; const M = this.motes, s = M.space(core, this.now), thin = Math.max(.12, 1 - age / 9); if (rnd() > thin) return;
+    if (!this.motes || age < .2 || age > 9 || this.stage.now - (this.leak || 0) < 40) return; this.leak = this.stage.now; const M = this.motes, s = M.space(core, this.now), thin = Math.max(.12, 1 - age / 9); if (rnd() > thin) return;
     const c = Math.floor(rnd() * 7), px = Math.sin(c * 12.9 + core.level) * .46, n = this.n(5); for (let i = 0; i < n; i++) { M.add(GRIT, s, this.now + rnd() * .04, px + between(-.004, .004), -.503, between(-.004, .002), between(-.02, .02), between(-.05, -.01), 0, between(.5, .7), between(.0008, .0018), 1, 3.4, ...DUST, 1); }
     if (rnd() < .12) M.add(BREATH, s, this.now + .2, px, -.52, -.12, between(-.05, .05), -.05, .02, .9, .035, 3, .02, ...DUST, .16);
   }
@@ -153,7 +180,8 @@ export class Sand {
       if (T && T.core.s.pure) { W.multiply(S.cell3(P, c.slot)); this.board(T.core, W.clone().multiply(FAR), -1); this.motes?.place(T.core, W.multiply(NEAR)); } }      // a cube of cubes draws itself and tells nobody
     // what stands between you and your board is cut away (stone.js, veilOf); but the faces of a cube lean, and on the way in or out that would cut them too
     const G3 = c.slot && P.game.board3; S.mats.uniforms.uClear.value = G3 ? 1 - ss(.12, .4, c.t) * (1 - ss(.86, 1, c.t)) : 1;
-    this.list.sort((a, b) => b.a - a.a); const n = Math.min(EVENTS, this.list.length); u.uEvN.value = n; for (let i = 0; i < n; i++) { const e = this.list[i]; u.uEvM.value[i].copy(e.m).invert(); u.uEvA.value[i].set(e.x, e.y, e.front, e.kind); u.uEvB.value[i].set(e.a, e.b, e.c, e.d); }
+    const h = P.v.hurt, to = h && h.id && P.over && S.settled && S.hover === h.id ? 1 : 0; if (this.flare !== to) { this.flare += (to - this.flare) * (1 - Math.exp(-dt * 9)); if (Math.abs(to - this.flare) < .004) this.flare = to; S.touch(60); }
+    this.list.sort((a, b) => b.a - a.a); const n = Math.min(EVENTS, this.list.length); u.uEvN.value = n; for (let i = 0; i < n; i++) { const e = this.list[i]; u.uEvM.value[i].copy(e.m).invert(); u.uEvA.value[i].set(e.x, e.y, e.front, e.kind); u.uEvB.value[i].set(e.a, e.b, e.c, e.kind === LOST ? e.d * this.coal() : e.d); u.uEvC.value[i].copy(e.in); }
     this.kick *= Math.exp(-dt * 3.2); const k = this.wins && now > this.wins.t ? .16 * Math.exp(-(now - this.wins.t) * 3.4) * ss(0, .12, now - this.wins.t) * (1 + .25 * this.wins.k) : 0; S.kick = S.reduced ? 0 : this.kick + k;
     const j = this.shake, q = j ? now - j.t : 9; S.jolt = q < .7 ? j.a * Math.exp(-q * 8) * Math.sin(q * 46) : 0; if (q < .7) S.touch(60);
     if (!this.motes) return; if (this.warm === undefined) this.warm = 20; else if (this.warm && !--this.warm) this.grains.warm();
@@ -162,6 +190,8 @@ export class Sand {
     this.front(dt); if (this.motes.end(now)) S.touch(60);
     const G = this.grains; if (G.mode) { if (G.mode === 'fall') { G.u.uBoard.value.copy(this.lies === 2 ? S.boardM : this.dealM); if (this.deal?.free) G.u.uBoard.value.copy(this.dealM).multiply(UP); G.points.visible = this.lies > 0; } G.step(dt); if (G.mode === 'fall' && (G.t > 1.75 || !this.deal)) G.end(); if (G.mode === 'title') this.holdTitle(); S.touch(60); }
   }
+  /** How hot the wound is now: it breathes, slowly, and wakes under your hand. Only a number changes, so a lost board at rest is drawn as cheaply as any other. */
+  coal() { const t = this.now; return (this.stage.reduced ? .9 : .86 + .14 * Math.sin(t * 1.9) + .05 * Math.sin(t * 5.3)) + this.flare * .45; }
   /** Leaf and dust thrown up by the running gold. */
   front(dt) {
     const w = this.wins; if (!w || this.now < w.t) return; const t = this.now - w.t, R = t * wave(w.k), c = w.core.v.wonXY, M = this.motes; if (!c || R > 1.35) { this.wins = null; return; }

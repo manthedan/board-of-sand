@@ -236,7 +236,7 @@ export class Engine {
     if (this.lock || !this.settled) return false;
     if (core.over) {
       if (core.over === 'won' || this.now - (core.overAt || 0) < 600) return false;
-      if (action.type === 'tap' && action.slot && action.slot === this.wound(core)) { this.dive(action.slot); return true; }      // the piece that beat you is the way back in
+      const w = action.type === 'tap' && this.wound(core); if (w && (action.slot === w || this.beside(core, w, action.x, action.y))) { this.dive(w); return true; }      // the piece that beat you is the way back in
       if (core.game.undo?.(action) && core.game.act(core.s, action, this.ctx(core))) {   // some puzzles let you take back the losing move
         core.over = core.game.status(core.s); this.changed(core); return true;
       }
@@ -272,6 +272,8 @@ export class Engine {
   }
   /** The cell a lost board can be brought back through. */
   wound(core) { return core.over && core.over !== 'won' && core.game.wound ? core.game.wound(core.s) : null; }
+  /** Did a finger mean this cell and just miss it? (Board units.) A tap anywhere else deals again, and then there is no way back. */
+  beside(core, slot, x, y) { const m = this.cellM(core, slot); if (!m || x == null) return false; const [cx, cy] = apply(m, 500, 500); return Math.max(Math.abs(x - cx), Math.abs(y - cy)) < Math.max(45, scaleOf(m) * 700); }
   /** Can this board only be helped from inside now? Then the cell to go into. */
   shut(core) { if (core.over || !core.game.shut) return null; const k = core.shut; return k?.ver === core.ver ? k.at : (core.shut = { ver: core.ver, at: core.game.shut(core.s) }).at; }
   /** Which of the boards around a place would fall with it, if it were won now? The next one out first. */
