@@ -21,23 +21,36 @@ function rest(b, c) { let i = c; if (b[i]) return -1; while (i + W < N && !b[i +
 const open = b => { for (let c = 0; c < W; c++) if (!b[c]) return true; return false; };
 
 /* ---------- thinking ---------- */
-const own = [null, new Int8Array(LINES.length), new Int8Array(LINES.length)];    // discs of each side in each line
-const wb = new Int8Array(N);
-let nodes = 0, cap = 0;
+// What the search asks for is kept up to date with every disc that goes in or comes out, so nothing is counted twice; and what a last move would lead to is worked out without making it.
+const wb = new Int8Array(N), low = new Int8Array(W);        // the board, and where a disc would come to rest in each column
+const held = new Int8Array(LINES.length), ONE = [0, 5, 1];  // each line: 5 x your discs + theirs
+const hot = [null, new Int8Array(N), new Int8Array(N)];     // in how many lines this hole would be the fourth
+const WORTH = [0, 1, 6, 22, 0], OF = Array.from({ length: 25 }, (_, q) => { const a = (q / 5) | 0, z = q % 5; return !z ? WORTH[a] : !a ? -WORTH[z] : 0; });
+const GAIN = [null, OF.map((v, q) => (OF[q + 5] ?? 0) - v), OF.map((v, q) => (q % 5 < 4 ? OF[q + 1] : 0) - v)];       // what one more disc does to it
+const discs = (q, p) => p === 1 ? (q / 5) | 0 : q % 5;
+let nodes = 0, cap = 0, sum = 0;                            // sum: what all lines are worth to side 1
 function load(b) {
   for (let i = 0; i < N; i++) wb[i] = b[i];
-  LINES.forEach((l, k) => { let a = 0, z = 0; for (const i of l) if (b[i] === 1) a++; else if (b[i]) z++; own[1][k] = a; own[2][k] = z; });
+  for (let c = 0; c < W; c++) low[c] = rest(b, c);
+  hot[1].fill(0); hot[2].fill(0); sum = 0;
+  for (let k = 0; k < LINES.length; k++) { const l = LINES[k]; let q = 0; for (const i of l) q += ONE[b[i]]; held[k] = q; sum += OF[q]; for (const p of [1, 2]) if (discs(q, p) === 3) for (const i of l) hot[p][i]++; }
 }
-const add = (i, p) => { wb[i] = p; const o = own[p], t = THRU[i]; for (let k = 0; k < t.length; k++) o[t[k]]++; };
-const take = (i, p) => { wb[i] = 0; const o = own[p], t = THRU[i]; for (let k = 0; k < t.length; k++) o[t[k]]--; };
-const makes = (i, p) => { const o = own[p], t = THRU[i]; for (let k = 0; k < t.length; k++) if (o[t[k]] === 3) return true; return false; };
-const canWin = p => { for (let c = 0; c < W; c++) { const i = rest(wb, c); if (i >= 0 && makes(i, p)) return i; } return -1; };
-const WORTH = [0, 1, 6, 22];
-function value(p) {
-  let v = 0; const a = own[1], z = own[2];
-  for (let k = 0; k < a.length; k++) if (!z[k]) v += WORTH[a[k]]; else if (!a[k]) v -= WORTH[z[k]];
-  return p === 1 ? v : -v;
+const heat = (k, p, d) => { const l = LINES[k], h = hot[p]; for (let j = 0; j < 4; j++) h[l[j]] += d; };
+/** A disc of side p goes into hole i, the lowest free one of its column. */
+function add(i, p) {
+  wb[i] = p; low[i % W] = i >= W ? i - W : -1; const t = THRU[i], one = ONE[p];
+  for (let j = 0; j < t.length; j++) { const k = t[j], q = held[k], n = discs(q, p); sum += GAIN[p][q]; held[k] = q + one; if (n === 2) heat(k, p, 1); else if (n === 3) heat(k, p, -1); }
 }
+function take(i, p) {
+  wb[i] = 0; low[i % W] = i; const t = THRU[i], one = ONE[p];
+  for (let j = 0; j < t.length; j++) { const k = t[j], q = held[k] - one, n = discs(q, p); held[k] = q; sum -= GAIN[p][q]; if (n === 2) heat(k, p, -1); else if (n === 3) heat(k, p, 1); }
+}
+const makes = (i, p) => hot[p][i] > 0;
+const canWin = p => { const h = hot[p]; for (let c = 0; c < W; c++) { const i = low[c]; if (i >= 0 && h[i] > 0) return i; } return -1; };
+const value = p => p === 1 ? sum : -sum;
+/** If side p puts a disc into hole i: can the other side win at once? And what is the board worth to p then? */
+const opens = (i, p) => { const h = hot[3 - p], c = i % W; if (i >= W && h[i - W] > 0) return true; for (let x = 0; x < W; x++) if (x !== c && low[x] >= 0 && h[low[x]] > 0) return true; return false; };
+const after = (i, p) => { let v = sum; const t = THRU[i], g = GAIN[p]; for (let j = 0; j < t.length; j++) v += g[held[t[j]]]; return p === 1 ? v : -v; };
 const WIN = 10000;
 /** free: how many times side 1 may still move twice in a row */
 function seek(p, d, lo, hi, free) {
@@ -46,11 +59,11 @@ function seek(p, d, lo, hi, free) {
   if (d <= 0) return value(p);
   let must = canWin(3 - p), top = -1e9;
   for (let q = 0; q < W; q++) {
-    const c = MID[q], i = rest(wb, c);
+    const i = low[MID[q]];
     if (i < 0 || (must >= 0 && i !== must && !(p === 1 && free))) continue;
-    add(i, p);
-    const v = p === 1 && free ? seek(1, d - 1, lo, hi, free - 1) : -seek(3 - p, d - 1, -hi, -lo, free);
-    take(i, p);
+    let v;
+    if (d === 1 && !(p === 1 && free)) v = ++nodes > cap ? 0 : opens(i, p) ? -WIN : after(i, p);
+    else { add(i, p); v = p === 1 && free ? seek(1, d - 1, lo, hi, free - 1) : -seek(3 - p, d - 1, -hi, -lo, free); take(i, p); }
     if (v > top) top = v;
     if (v > lo) lo = v;
     if (lo >= hi) break;
@@ -92,8 +105,8 @@ function opening(rng, n, slip = 0) {
   for (let k = 0; k < n; k++) {
     const p = k & 1 ? 2 : 1, must = canWin(3 - p); let at = -1, top = -1e9;
     for (let c = 0; c < W; c++) {
-      const i = rest(wb, c); if (i < 0 || makes(i, p)) continue;
-      add(i, p); const v = (i === must ? 500 : 0) + value(p) - (canWin(3 - p) >= 0 ? 60 : 0) + rng.f() * (p === 1 ? 14 : 14 + slip); take(i, p);
+      const i = low[c]; if (i < 0 || makes(i, p)) continue;
+      const v = (i === must ? 500 : 0) + after(i, p) - (opens(i, p) ? 60 : 0) + rng.f() * (p === 1 ? 14 : 14 + slip);
       if (v > top) { top = v; at = i; }
     }
     if (at < 0) break;
@@ -195,7 +208,7 @@ export default {
     for (let k = 0; k < 40; k++) {
       const b = opening(rng, 2 * rng.range(6, 11)), out = [];
       load(b); if (wins(b, 1) || wins(b, 2) || canWin(2) >= 0 || canWin(1) >= 0) continue;
-      LINES.forEach((l, q) => { if (own[1][q] === 3) out.push(l.find(i => b[i] !== 1)); });
+      LINES.forEach((l, q) => { if (discs(held[q], 1) === 3) out.push(l.find(i => b[i] !== 1)); });
       const theirs = out.filter(i => b[i] === 2), air = out.filter(i => !b[i]);
       const from = theirs.length && (!air.length || rng.chance(.6)) ? theirs : air;
       if (from.length) return { s: fresh(b, hard), home: 'h' + rng.pick(from) };
