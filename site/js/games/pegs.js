@@ -75,6 +75,19 @@ function solve(T, p, max) {
   return r > 0 ? path : r < 0 ? null : [];
 }
 
+/* ---------- the rule of three ----------
+   Colour the holes in slanting stripes, a, b, c, a, b, c. A jump takes a peg from two of the colours and gives one to the third, so all three counts
+   change between odd and even together, for ever. One peg alone is one odd and two even: where all three are odd or all three are even, no jumps
+   will ever leave a single peg. The same for the stripes that slant the other way. */
+function barred(T, p) {
+  for (const way of [1, 2]) {
+    let odd = 0;
+    for (const c of T.cells) if (p[c]) odd ^= 1 << (((c / T.n) | 0) + way * (c % T.n)) % 3;
+    if (odd === 0 || odd === 7) return true;
+  }
+  return false;
+}
+
 /* ---------- dealing ---------- */
 const lines = new Map();
 function shapeLine(k, i) {        // the shapes never change, so each is solved once
@@ -120,6 +133,7 @@ function grace(T, p) {            // compact and nearly symmetric looks meant
   return (touch + 1.4 * best) / on.length;
 }
 // a peg's number is the hole it started from, plus one; it keeps it for life
+// `odd` is the number of the one peg too many, on a board that was dealt with one
 const fresh = (k, p, sol) => ({ k, p: p.map((v, i) => (v ? i + 1 : 0)), sel: -1, top: 0, hist: [], sol, main: [], dead: 0 });
 
 /* ---------- playing ---------- */
@@ -129,6 +143,7 @@ const jumpsOf = (s, c) => (c < 0 || !s.p[c] ? [] : BOARDS[s.k].from[c].filter(i 
 const stuck = s => !BOARDS[s.k].J.some((j, i) => legal(s, i));
 
 function think(s, max = 9000) {
+  if (left(s) > 1 && barred(BOARDS[s.k], s.p)) { s.sol = []; s.dead = 1; return; }
   const r = left(s) > 1 ? solve(BOARDS[s.k], s.p, max) : [];
   s.sol = r || []; s.dead = r && !r.length && left(s) > 1 ? 1 : 0;
 }
@@ -142,7 +157,7 @@ function jump(s, i, ctx) {
   const known = s.sol.length;
   s.hist.push(i, s.p[j.m]);
   s.top = s.p[j.t] = s.p[j.a]; s.p[j.a] = s.p[j.m] = 0;
-  if (!known) think(s);
+  if (!known && !s.dead) think(s);          // once it is certain, no jump changes it
   s.sel = jumpsOf(s, j.t).length ? j.t : -1;
   v.left = j.a; v.took = ctx.now; ctx.sound('place');
 }
@@ -180,6 +195,41 @@ const beside = (s, c) => {
   const d = i => Math.hypot(((i / n) | 0) - r, i % n - x);
   return all.sort((a, b) => d(a) - d(b) || a - b).slice(0, 1);
 };
+/** No single peg can be left any more, and no going back would help either. */
+const sealedIn = s => left(s) > 1 && barred(BOARDS[s.k], s.p);
+const apart = (n, a, b) => Math.hypot(((a / n) | 0) - ((b / n) | 0), a % n - b % n);
+const ways = new Map();
+/** The one peg too many: without it the rest can come down to one. The one that was dealt as such, if it stands; else the one whose going leaves the
+    finest shape. As a cell. */
+function odd(s) {
+  const T = BOARDS[s.k], mark = s.odd ? s.p.indexOf(s.odd) : -1, id = s.k + s.p.map((v, i) => (!v ? 0 : i === mark ? 2 : 1)).join('');
+  if (ways.has(id)) return ways.get(id);
+  const all = T.cells.filter(c => s.p[c]).map(c => { const p = s.p.slice(); p[c] = 0; return { c, p, g: c === mark ? 99 : grace(T, p) }; }), free = all.filter(o => left(s) === 2 || !barred(T, o.p)).sort((a, b) => b.g - a.g || a.c - b.c);
+  let nodes = 4000, best = null;
+  for (const o of free) { if (left(s) === 2 || (solve(T, o.p, Math.min(900, nodes)) || []).length) { best = o; break; } if ((nodes -= 900) <= 0) break; }
+  const c = (best || free[0] || all[0]).c; if (ways.size > 3000) ways.clear(); ways.set(id, c); return c;
+}
+/** Near the end of a board that cannot come down to one: the peg that is too many, as a cell. A thread of gold lies round its foot. */
+const extra = s => (s.dead && left(s) < 5 && sealedIn(s) && !stuck(s) ? odd(s) : -1);
+/** The peg that stands most alone. */
+function stranded(s) {
+  const mark = s.odd ? s.p.indexOf(s.odd) : -1; if (mark >= 0 && sealedIn(s)) return mark;
+  const T = BOARDS[s.k], all = T.cells.filter(c => s.p[c]), m = (T.n * T.n - 1) / 2, q = c => Math.min(9, ...all.filter(x => x !== c).map(x => apart(T.n, c, x))) + apart(T.n, c, m) / 100;
+  const free = sealedIn(s) && left(s) > 2 ? all.filter(c => { const p = s.p.slice(); p[c] = 0; return !barred(T, p); }) : all;
+  return (free.length ? free : all).reduce((a, c) => (q(c) > q(a) + 1e-9 ? c : a));
+}
+/** Without the pegs in `off`: how many jumps have to be taken back before the rest can come down to one? Null if that never helps. */
+function rewind(s, off, most) {
+  const T = BOARDS[s.k], p = s.p.slice(), hist = s.hist.slice();
+  for (let back = 0; back <= most; back++) {
+    const q = p.map(v => (off.includes(v) ? 0 : v)), n = q.reduce((a, v) => a + (v ? 1 : 0), 0); if (n === 1) return { p: q, back, sol: [] };
+    if (!n || barred(T, q)) return null;                                                   // and it stays so, however far back
+    const sol = solve(T, q, 1500); if (sol && sol.length) return { p: q, back, sol };
+    if (!hist.length) return null;
+    const gone = hist.pop(), j = T.J[hist.pop()]; p[j.a] = p[j.t]; p[j.m] = gone; p[j.t] = 0;
+  }
+  return null;
+}
 const cellOf = (s, id) => (id[0] === 'h' ? +id.slice(1) : s.p.indexOf(+id.slice(1)));
 
 /* ---------- look ---------- */
@@ -234,6 +284,33 @@ export default {
     return { s: fresh(k, p, [i]), home: 'p' + (rng.pick([j.a, j.m]) + 1) };
   },
 
+  /** One peg too many. All the jumps can be made, and it is still there. */
+  sealed(rng, { hard }) {
+    for (;;) {
+      const s = this.init(rng, { hard }), T = BOARDS[s.k], n = T.n, used = new Set(s.sol.map(i => T.J[i].t)), on = T.cells.filter(c => s.p[c]);
+      const can = T.cells.filter(c => { if (s.p[c] || used.has(c) || !on.some(x => apart(n, c, x) < 2.3)) return false; const p = s.p.slice(); p[c] = 1; return barred(T, p); });
+      if (!can.length) continue;
+      const c = rng.pick(can); s.p[c] = c + 1; s.sol = []; s.dead = 1; s.odd = c + 1;
+      const t = { ...s, p: s.p.slice(), hist: [], main: [] }; if (odd(s) !== c || lift(t, [c])) continue;
+      return { s, key: 'p' + s.odd };
+    }
+  },
+  shut(s) { return s.dead && left(s) > 1 ? 'p' + s.p[odd(s)] : null; },
+  wound(s) { return 'p' + s.p[stranded(s)]; },
+  /** The peg comes off, and as many jumps are taken back as it needs for the rest to come down to one. */
+  revive(s, id, ctx) {
+    const T = BOARDS[s.k], c = cellOf(s, id), cells = c >= 0 && s.p[c] ? [c] : beside(s, Math.max(0, c)), off = cells.map(i => s.p[i]), n = left(s);
+    let best = rewind(s, off, 99), k = off.length;
+    if (!best || best.back > 4) for (const x of T.cells.filter(i => s.p[i] && !off.includes(s.p[i])).sort((a, b) => apart(T.n, a, cells[0]) - apart(T.n, b, cells[0]) || a - b)) {
+      const q = rewind(s, [...off, s.p[x]], best ? best.back - 3 : 99); if (q) { best = q; k = off.length + 1; }      // another one goes with it, where that saves three jumps
+    }
+    if (!best) { lift(s, cells); return left(s) === 1 ? 'The pegs that stood in the way are gone.' : 'The board opens again.'; }
+    Object.assign(s, { p: best.p, sol: best.sol, sel: -1, top: 0, hist: [], main: [], dead: 0 }); delete ctx.v.left;
+    const who = k === 1 ? 'The peg is lifted off' : `${k === 2 ? 'Two' : k === 3 ? 'Three' : k} pegs are lifted off`;
+    if (left(s) === 1) return n === 2 ? 'The one peg too many is gone.' : 'The pegs that stood in the way are gone.';
+    return who + (best.back ? `, and the last ${best.back > 1 ? best.back + ' jumps are' : 'jump is'} taken back.` : ', and there is a jump again.');
+  },
+
   slots(s, pal, v) {
     const T = BOARDS[s.k], G = T.G, pad = G.s * .025, col = minerals(pal.tint), holes = [], pegs = [];
     for (const c of T.cells) {
@@ -256,18 +333,19 @@ export default {
   },
   /** The board in the round: squares of stone laid close, each with a hole drilled in it. */
   base3(g, s, pal) {
-    const T = BOARDS[s.k], { cut, G } = T, w = G.s * cut, e = 960 - w, hand = s.sel >= 0 ? jumpsOf(s, s.sel).map(i => T.J[i].t) : [], can = s.hist.length;
+    const T = BOARDS[s.k], { cut, G } = T, w = G.s * cut, e = 960 - w, hand = s.sel >= 0 ? jumpsOf(s, s.sel).map(i => T.J[i].t) : [], can = s.hist.length, back0 = s.dead && !sealedIn(s), x0 = extra(s);
     g.fillStyle = mix(pal.bg, M.bitumen, .5); g.at(-60, 11); g.fillRect(0, 0, 1000, 1000); g.at();
     g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
     for (const c of T.cells) {
       const [x, y] = G.at(c % T.n, (c / T.n) | 0), o = { x: x + G.s / 2, y: y + G.s / 2, s: G.s * .985, z: 0 };
       g.solid('drilled', { ...o, color: mix(T.arm[c] > 1 ? pal.cell2 : pal.cell, pal.tint, .12) }); g.solid('drilled nail', { ...o, color: hand.includes(c) ? M.gold : mix(pal.tint, M.shell, .5) });
+      if (c === x0) { g.at(1, 5); g.glow = 1; ring(g, o.x, o.y, G.s * .452, G.s * .026, M.gold); g.glow = 0; g.at(); }
     }
     for (const [x, y] of [[40, 40], [e, 40], [e, e], [40, e]]) {
       const back = x === 40 && y === e, o = { x: x + w / 2, y: y + w / 2, s: w * .985, z: 0 }; g.solid('corner stone', { ...o, color: quiet(pal, .3) });
       if (!back) { g.solid('corner flower', { ...o, z: -.03 * o.s, color: quiet(pal, .62), rim: mix(pal.tint, M.shell, .55) }); continue; }
-      const c = s.dead ? pal.accent : can ? pal.ink : quiet(pal, .6), r = w * .17, a = -Math.PI * .6, cx = o.x, cy = o.y;
-      g.at(-.032 * w, .04 * w); g.glow = s.dead ? .8 : 0; if (s.dead || can) ring(g, cx, cy, w * .345, w * .022, s.dead ? c : mix(pal.tint, M.shell, .5));
+      const c = back0 ? pal.accent : can ? pal.ink : quiet(pal, .6), r = w * .17, a = -Math.PI * .6, cx = o.x, cy = o.y;
+      g.at(-.032 * w, .04 * w); g.glow = back0 ? .8 : 0; if (back0 || can) ring(g, cx, cy, w * .345, w * .022, back0 ? c : mix(pal.tint, M.shell, .5));
       g.at(-.032 * w, .075 * w); g.strokeStyle = c; g.lineWidth = w * .075; g.lineCap = 'butt'; g.beginPath(); g.arc(cx, cy, r, a, Math.PI * .8); g.stroke();
       g.save(); g.translate(cx + r * Math.cos(a), cy + r * Math.sin(a)); g.rotate(-Math.PI * .1); poly(g, [[-w * .14, 0], [w * .03, -w * .11], [w * .03, w * .11]], c); g.restore(); g.at(); g.glow = 0;
     }
@@ -275,7 +353,7 @@ export default {
   base(g, s, pal) {
     if (g.carve) return this.base3(g, s, pal);
     tray(g, pal);
-    const { cut, G } = BOARDS[s.k], w = G.s * cut, o = 40, e = 1000 - o - w, p = w * .06;
+    const { cut, G } = BOARDS[s.k], w = G.s * cut, o = 40, e = 1000 - o - w, p = w * .06, back0 = s.dead && !sealedIn(s);
     // the corners of the cross are free: three quiet flowers, and the way back
     for (const [x, y] of [[o, o], [e, o], [e, e], [o, e]]) {
       const back = x === o && y === e, can = back && s.hist.length;
@@ -283,9 +361,9 @@ export default {
       g.fillStyle = low; rr(g, x + p, y + p, w - 2 * p, w - 2 * p, w * .1); g.fill();
       if (fine(g, w, 14)) ring(g, cx, cy, w * .33, w * .025, mark);
       if (back) {
-        const c = s.dead ? pal.accent : can ? pal.ink : mark, r = w * .145, a = -Math.PI * .6;
-        if (can) disc(g, cx, cy, w * .33, !s.dead ? quiet(pal, .4) : lab(c)[0] > .6 ? mix(pal.bg, M.bitumen, .6) : quiet(pal, .85));
-        if (s.dead) ring(g, cx, cy, w * .33, w * .03, c);           // no way to win from here: go back
+        const c = back0 ? pal.accent : can ? pal.ink : mark, r = w * .145, a = -Math.PI * .6;
+        if (can) disc(g, cx, cy, w * .33, !back0 ? quiet(pal, .4) : lab(c)[0] > .6 ? mix(pal.bg, M.bitumen, .6) : quiet(pal, .85));
+        if (back0) ring(g, cx, cy, w * .33, w * .03, c);            // no way to win from here: go back
         g.strokeStyle = c; g.lineWidth = w * .06; g.lineCap = 'butt';
         g.beginPath(); g.arc(cx, cy, r, a, Math.PI * .8); g.stroke();
         g.save(); g.translate(cx + r * Math.cos(a), cy + r * Math.sin(a)); g.rotate(-Math.PI * .1);
@@ -327,6 +405,7 @@ export default {
       g.strokeStyle = mix(t, '#ffffff', .6); g.lineWidth = r * .13; g.lineCap = 'round';
       g.beginPath(); g.arc(500, y, r * .74, Math.PI * 1.1, Math.PI * 1.42); g.stroke();
     }
+    if (c === extra(s)) ring(g, 500, 528, 392, 22, M.gold);
     if (up) ring(g, 500, y, r, 62, jumpsOf(s, c).length ? pal.accent : pal.soft);
     if (last) { const on = lab(pal.accent)[0] > .6 ? dark : shade(t, .035); disc(g, 500, y, r * .86, on); rosette(g, 500, y, r * .78, pal.accent, on); }
     g.restore();
@@ -363,13 +442,15 @@ export default {
   boon(s, id) {
     const c = cellOf(s, id);
     if (left(s) < 2 || c < 0) return 'Only one peg was left already.';
-    const cells = s.p[c] ? [c] : beside(s, c), n = left(s), k = lift(s, cells), off = n - left(s);
-    if (left(s) === 1) return 'Only one peg is left.';
+    const cells = s.p[c] ? [c] : beside(s, c), n = left(s), was = s.dead, k = lift(s, cells), off = n - left(s);
+    if (left(s) === 1) return n === 2 && was ? 'The one peg too many is gone.' : 'Only one peg is left.';
+    if (was && !k) return `${off > 1 ? 'The pegs around the hole come' : 'The peg comes'} off, and now the rest can come down to one.`;
     if (s.p[c] || id[0] === 'h') return off === 1 ? 'The nearest peg comes off the board.' : `${off} pegs around the hole come off.`;
     return k ? `The peg is lifted off, and ${k === 1 ? 'one more goes' : k + ' more go'} with it to keep the board winnable.` : 'The peg is lifted off the board.';
   },
   stake(s, id) {
     if (left(s) < 2) return 'nothing changes, because only one peg is left';
+    if (s.dead && left(s) > 2 && id === this.shut(s)) return 'the one peg too many comes off, and the rest can come down to one';
     if (id[0] === 'p') return left(s) === 2 ? 'the peg around you comes off, leaving a single peg' : 'the peg around you is lifted off the board';
     return beside(s, cellOf(s, id)).length > 1 ? 'the pegs beside this hole come off the board' : 'the peg nearest this hole comes off the board';
   },
