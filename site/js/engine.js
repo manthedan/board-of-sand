@@ -236,7 +236,7 @@ export class Engine {
     if (this.lock || !this.settled) return false;
     if (core.over) {
       if (core.over === 'won' || this.now - (core.overAt || 0) < 600) return false;
-      if (action.type === 'tap' && action.slot && action.slot === this.wound(core)) { this.dive(action.slot); return true; }      // the piece that beat you is the way back in
+      const w = action.type === 'tap' && this.wound(core); if (w && (action.slot === w || this.beside(core, w, action.x, action.y))) { this.dive(w); return true; }      // the piece that beat you is the way back in
       if (core.game.undo?.(action) && core.game.act(core.s, action, this.ctx(core))) {   // some puzzles let you take back the losing move
         core.over = core.game.status(core.s); this.changed(core); return true;
       }
@@ -272,15 +272,17 @@ export class Engine {
   }
   /** The cell a lost board can be brought back through. */
   wound(core) { return core.over && core.over !== 'won' && core.game.wound ? this.door(core, 'wound') : null; }
+  /** Did a finger mean this cell and just miss it? (Board units.) A tap anywhere else deals again, and then there is no way back. */
+  beside(core, slot, x, y) { const m = this.cellM(core, slot); if (!m || x == null) return false; const [cx, cy] = apply(m, 500, 500); return Math.max(Math.abs(x - cx), Math.abs(y - cy)) < Math.max(45, scaleOf(m) * 700); }
   /** Can this board only be helped from inside now? Then the cell to go into. */
   shut(core) { return core.over || !core.game.shut ? null : this.door(core, 'shut'); }
   /** The cell a game names as the way in, unless nothing can be won there: it holds this very board, or one already won. Then the nearest other cell that does as well. */
   door(core, why) {
     const k = core.door; if (k?.ver === core.ver && k.why === why && k.over === core.over) return k.at; const w = this.world, g = core.game; let at = g[why](core.s) || null; const open = id => !w.loopAt(core, id) && w.child(core, id).over !== 'won';
     if (at && !open(at)) {
-      const all = [...this.layout(core, core.v.tint).values()].filter(e => !e.k.hide).map(e => e.k), a = all.find(c => c.id === at) || all[0], far = c => Math.hypot(c.x + c.w / 2 - a.x - a.w / 2, c.y + c.h / 2 - a.y - a.h / 2);
+      const mid = id => { const m = this.cellM(core, id); return m ? apply(m, 500, 500) : [500, 500]; }, [x, y] = mid(at), far = id => { const [a, b] = mid(id); return Math.hypot(a - x, b - y); }, all = [...this.layout(core, core.v.tint).values()].filter(e => !e.k.hide && e.k.id !== at).map(e => [far(e.k.id), e.k.id]);
       const helps = id => { if (why === 'wound') return true; const s = JSON.parse(JSON.stringify(core.s)); return w.give(core, id, { rng: w.rng(core), v: {}, now: 0, level: core.level, sound() {}, say() {} }, s) !== null && (g.status(s) === 'won' || !g.shut(s)); };
-      at = all.filter(c => c.id !== at).sort((x, y) => far(x) - far(y)).map(c => c.id).find(id => open(id) && helps(id)) || at;
+      at = all.sort((a, b) => a[0] - b[0]).map(c => c[1]).find(id => open(id) && helps(id)) || at;
     }
     return (core.door = { ver: core.ver, why, over: core.over, at }).at;
   }
