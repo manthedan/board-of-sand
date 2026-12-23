@@ -271,9 +271,19 @@ export class Engine {
     this.hint = null; this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
   }
   /** The cell a lost board can be brought back through. */
-  wound(core) { return core.over && core.over !== 'won' && core.game.wound ? core.game.wound(core.s) : null; }
+  wound(core) { return core.over && core.over !== 'won' && core.game.wound ? this.door(core, 'wound') : null; }
   /** Can this board only be helped from inside now? Then the cell to go into. */
-  shut(core) { if (core.over || !core.game.shut) return null; const k = core.shut; return k?.ver === core.ver ? k.at : (core.shut = { ver: core.ver, at: core.game.shut(core.s) }).at; }
+  shut(core) { return core.over || !core.game.shut ? null : this.door(core, 'shut'); }
+  /** The cell a game names as the way in, unless nothing can be won there: it holds this very board, or one already won. Then the nearest other cell that does as well. */
+  door(core, why) {
+    const k = core.door; if (k?.ver === core.ver && k.why === why && k.over === core.over) return k.at; const w = this.world, g = core.game; let at = g[why](core.s) || null; const open = id => !w.loopAt(core, id) && w.child(core, id).over !== 'won';
+    if (at && !open(at)) {
+      const all = [...this.layout(core, core.v.tint).values()].filter(e => !e.k.hide).map(e => e.k), a = all.find(c => c.id === at) || all[0], far = c => Math.hypot(c.x + c.w / 2 - a.x - a.w / 2, c.y + c.h / 2 - a.y - a.h / 2);
+      const helps = id => { if (why === 'wound') return true; const s = JSON.parse(JSON.stringify(core.s)); return w.give(core, id, { rng: w.rng(core), v: {}, now: 0, level: core.level, sound() {}, say() {} }, s) !== null && (g.status(s) === 'won' || !g.shut(s)); };
+      at = all.filter(c => c.id !== at).sort((x, y) => far(x) - far(y)).map(c => c.id).find(id => open(id) && helps(id)) || at;
+    }
+    return (core.door = { ver: core.ver, why, over: core.over, at }).at;
+  }
   /** Which of the boards around a place would fall with it, if it were won now? The next one out first. */
   fuse(p = this.cam.place) {
     const out = [];
