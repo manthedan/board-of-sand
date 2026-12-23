@@ -11,6 +11,7 @@ import { Pool, mineral, STRIDE } from './pool.js';
 import { makeStone, noiseTexture } from './stone.js';
 import { environment, lamps } from './light.js';
 import { Lens } from './post.js';
+import { Hall } from './window.js';
 import { Dust } from './dust.js';
 import { Sand } from './sand.js';
 import { Aleph } from './aleph.js';
@@ -54,7 +55,7 @@ export class Stage extends Engine {
     this.mats = makeStone({ noise: noiseTexture(r, this.low ? 48 : 80), pics: this.pics, low: this.low });
     this.pool = new Pool(r, S, this.mats.stone, this.mats.depth); this.plates = new Pool(r, S, this.mats.picture, this.mats.depth, { points: 4, corners: 6, stones: 500, shadow: false, order: 2 });
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
-    this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 });
+    this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 }); this.hall = new Hall(this);
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
     this.glass = new Map(); this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = [];
     return null;
@@ -361,15 +362,12 @@ export class Stage extends Engine {
     // the board is foreshortened: put the middle of its picture, not its centre, in the frame
     const yt = .5 * ct / (D - .5 * st * -1 + 0) , yb = .5 * ct / (D - .5 * st); const off = (yb - yt) / 2 * f0 * (1 - k);
     eye.aspect = W / H; eye.setViewOffset(W, H, W / 2 - cx, H / 2 - cy + off * 1, W, H); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
-    this.mats.uniforms.uEye.value.copy(eye.position);
+    this.mats.uniforms.uEye.value.copy(eye.position); this.hall.aim();
   }
   shoot() {
     const r = this.r3, u = this.mats.uniforms; u.uTime.value = this.now / 1000; u.uEmber.value = ss(.02, .2, this.rush); r.info.reset();
-    this.lamps.aim(this.look);
-    // some boards bring their own light: game.dusk (0..1) is how far the room steps back for them
-    const c = this.cam, dusk = lerp(c.place.core.game.dusk || 0, c.slot && this.target() ? this.target().core.game.dusk || 0 : 0, c.slot ? ss(.25, 1, c.t) : 0);
-    for (const k in this.lamps) { const l = this.lamps[k]; if (l && l.isLight) l.intensity = (l.userData.day ??= l.intensity) * (1 - dusk * (l === this.lamps.rim ? .25 : 1)); } this.scene.environmentIntensity = (this.day ??= this.scene.environmentIntensity) * (1 - dusk * .8);
-    this.lens.render(this.scene, this.eye, { focus: this.focusAt || this.dist, dof: 1, expo: 1 + (this.kick || 0), rush: this.rushSigned || 0, time: this.now / 1000, mx: this.frame.cx / this.W, my: 1 - this.frame.cy / this.H, fade: this.fade ?? 1, ...this.aleph.lens });
+    this.hall.light();      // the hour, the air and the window (window.js)
+    this.lens.render(this.scene, this.eye, { focus: this.focusAt || this.dist, dof: 1, expo: 1 + (this.kick || 0), rush: this.rushSigned || 0, time: this.now / 1000, mx: this.frame.cx / this.W, my: 1 - this.frame.cy / this.H, fade: this.fade ?? 1, ...this.aleph.lens }); this.hall.rest();
   }
   /** The view leans a little towards your hand. */
   lean(x, y) { this.look.tx = clamp(x, -1, 1); this.look.ty = clamp(y, -1, 1); this.lastIn = performance.now(); this.touch(60); }

@@ -2,6 +2,7 @@
 // focus, bloom, the rush of a fall, the grade. And the governor, which keeps all of it at sixty frames a second.
 import * as THREE from 'three';
 import { LIT, lightUniforms } from './light.js';
+import { WINDOW, winUniforms } from './window.js';
 
 const QUAD = 'varying vec2 uv_; void main(){ uv_ = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const u = v => ({ value: v }), T = () => u(null), v2 = () => u(new THREE.Vector2()), v4 = () => u(new THREE.Vector4());
@@ -53,13 +54,13 @@ export class Lens {
     this.copy = pass(`uniform sampler2D t; uniform vec2 px; void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) c += min(texture2D(t, uv_ + (vec2(float(i & 1), float(i >> 1)) * 2. - 1.) * px).rgb, vec3(3.)); gl_FragColor = vec4(c * .25, 1.); }`, { t: T(), px: v2() });
 
     // haze: the lamp's beam in the air of the room, with the shadows of the stones cut out of it
-    this.haze = pass(`precision highp sampler3D; ${WHERE.replace(/float ign[^\n]+/, '')} ${LIT} uniform sampler3D n3; uniform mat4 cam; uniform vec3 eye, fog; uniform vec4 pool; uniform float time;
+    this.haze = pass(`precision highp sampler3D; ${WHERE.replace(/float ign[^\n]+/, '')} ${LIT} ${WINDOW} uniform sampler3D n3; uniform mat4 cam; uniform vec3 eye, fog; uniform vec4 pool; uniform float time, thick;
       void main(){ float z = min(zAt(uv_), 12.); vec3 v = mat3(cam) * vec3((uv_ * 2. - 1. + pr.zw) * pr.xy, -1.); float len = length(v), t1 = z * len, dt, tr = 1.; vec3 rd = v / len, s = vec3(0.); float t0 = min(.6, t1); dt = (t1 - t0) / float(STEPS);
         float mu = dot(rd, uKey), g = -.45, ph = .30 + .5 * (1. - g * g) / pow(1. + g * g - 2. * g * mu, 1.5);
         for (int i = 0; i < STEPS; i++) { float t = t0 + dt * (float(i) + ign(gl_FragCoord.xy)); vec3 w = eye + rd * t; float smoke = textureLod(n3, w * vec3(.21, .21, .33) + vec3(time * .004, -time * .003, time * .002), 1.).w;
-          float low_ = smoothstep(.35, -1.6, w.z), dn = (.012 + .20 * low_) * (1. + .85 * smoke) , r = length(w - uKey * dot(w, uKey)), beam = 1. - smoothstep(.45, 1.5, r); vec3 L = uKeyC * (beam * ph * shadow1(w)) * .20 + fog;
+          float low_ = smoothstep(.35, -1.6, w.z), dn = (.012 + .20 * low_) * (1. + .85 * smoke) * thick , r = length(w - uKey * dot(w, uKey)), beam = 1. - smoothstep(.45, 1.5, r); vec3 L = uKeyC * windows(w, 0.) * (beam * ph * shadow1(w)) * .20 + fog;
           float a = 1. - exp(-dn * dt); s += tr * a * L; tr *= 1. - a; }
-        gl_FragColor = vec4(s, tr); }`, { ...where(), n3: T(), cam: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), fog: u(new THREE.Color(.030, .043, .078)), pool: v4(), time: u(0), ...lightUniforms() }, { STEPS: 14 });
+        gl_FragColor = vec4(s, tr); }`, { ...where(), n3: T(), cam: u(new THREE.Matrix4()), eye: u(new THREE.Vector3()), fog: u(new THREE.Color(.030, .043, .078)), pool: v4(), time: u(0), thick: u(1), ...lightUniforms(), ...winUniforms }, { STEPS: 14 });
     this.hazeB = pass(`uniform sampler2D t; uniform vec2 px; void main(){ vec4 c = vec4(0.); for (int i = -2; i < 3; i++) for (int j = -2; j < 3; j++) c += texture2D(t, uv_ + vec2(float(i), float(j)) * px); gl_FragColor = c / 25.; }`, { t: T(), px: v2() });
 
     // focus. The alpha of the picture says how sharp each pixel is (stone.js), so edges stay clean and nothing sharp ever leaks into a blur
@@ -145,7 +146,7 @@ export class Lens {
 
   render(scene, camera, o = {}) {
     const r = this.r, st = this.stage, t = this.T, M = st.mats.uniforms, L = st.lamps, e = camera.projectionMatrix.elements; this.tick = (this.tick || 0) + 1; this.govern(performance.now());
-    L.flicker(st.now, st.reduced); L.into(M); M.uAmb.value = scene.environmentIntensity / (this.day ||= scene.environmentIntensity || 1); M.uRes.value.set(1 / this.w, 1 / this.h);
+    L.flicker(st.now, st.reduced, st.hall.gust); L.into(M); M.uAmb.value = scene.environmentIntensity / (this.day ||= scene.environmentIntensity || 1); M.uRes.value.set(1 / this.w, 1 / this.h);
     const W = m => { const a = m.uniforms; a.d.value = this.hdr.depthTexture; a.pr.value.set(1 / e[0], 1 / e[5], e[8], e[9]); a.nf.value.set(camera.near, camera.far); return a; }, bg = scene.background;
     r.autoClear = false; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = false; scene.background = null; r.setClearColor(M.uFog.value, t.ao ? 0 : 1);
     r.setRenderTarget(this.hdr); r.clear(true, true, false);
@@ -169,7 +170,7 @@ export class Lens {
       const D = this.down.uniforms; let s = src, w = this.w, h = this.h; this.mips.forEach((m, i) => { D.t.value = s; D.px.value.set(1 / w, 1 / h); D.first.value = i ? 0 : 1; this.run(this.down, m); s = m.texture; w = m.width; h = m.height; });
       const U = this.upm.uniforms; for (let i = this.mips.length - 1; i > 0; i--) { const m = this.mips[i]; U.t.value = m.texture; U.px.value.set(1 / m.width, 1 / m.height); U.k.value = .85; this.run(this.upm, this.mips[i - 1]); } });
     const F = W(this.final); F.t.value = src; F.b.value = this.mips[0].texture; F.b2.value = this.mips[Math.min(3, this.mips.length - 1)].texture; F.px.value.set(1 / this.w, 1 / this.h); F.rush.value = this.flight(st); F.cam.value.copy(camera.matrixWorld); F.vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    F.time.value = st.reduced ? 0 : (o.time || 0) % 10; F.mid.value.set(o.mx ?? .5, o.my ?? .5); F.fade.value = o.fade ?? 1; F.expo.value = o.expo ?? 1; F.sharp.value = t.scale < .99 ? .17 : .10; this.time('grade', () => this.run(this.final, null));
+    F.time.value = st.reduced ? 0 : (o.time || 0) % 10; F.mid.value.set(o.mx ?? .5, o.my ?? .5); F.fade.value = o.fade ?? 1; F.expo.value = (o.expo ?? 1) * st.hall.expo; F.sharp.value = t.scale < .99 ? .17 : .10; this.time('grade', () => this.run(this.final, null));
     M.uAo.value = M.uSoft.value = this.clean;      // whoever borrows the stones for a picture of their own has no corners measured
     if (this.prof) this.collect(); this.busy = performance.now() - st.now;
   }
