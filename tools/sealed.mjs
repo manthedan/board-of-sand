@@ -14,6 +14,6 @@ console.log(await p.evaluate(async ([id, when, hard, seed]) => {
   if (when === 'lost' || when === 'back') for (let k = 0; k < 400 && !G.status(core.s); k++) { const r = new Rng(k), l = G.slots(core.s, sand.PAL || { tint: '#24499f', cell: '#24499f', cell2: '#24499f', bg: '#111111', sunk: '#111111', accent: '#dda53a', me: '#ece4d3', foe: '#bb3b25' }, core.v, 0); G.act(core.s, { type: 'tap', slot: G.shut(core.s) && k > 40 ? G.shut(core.s) : r.pick(l).id, x: 500, y: 500 }, ctx(k)); settle(); }
   if (when === 'back') { const w = G.wound(core.s); said.push('wound ' + w, (G.revive || G.boon).call(G, core.s, w, ctx(5))); }
   if (when === 'won') { const k = G.shut(core.s); said.push(G.stake(core.s, k), G.boon(core.s, k, ctx(5))); }
-  show(); return JSON.stringify({ key: q.key, shut: G.status(core.s) ? null : G.shut(core.s), status: G.status(core.s), said });
+  delete core.v.wave; show(); return JSON.stringify({ key: q.key, shut: G.status(core.s) ? null : G.shut(core.s), status: G.status(core.s), said });
 }, [id, when, +hard, +seed]));
 await p.waitForTimeout(when === 'lost' ? 3200 : 1700); await p.screenshot({ path: out }); if (errors.length) console.log([...new Set(errors)].join('\n')); await close();
