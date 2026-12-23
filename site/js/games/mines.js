@@ -76,10 +76,103 @@ function reason(s, known, left) {
   if (ways) list.forEach((i, k) => { if (can[k] === 0) safe.add(i); else if (can[k] === ways) mines.add(i); });
   return done(3);
 }
+/** What the numbers on view say about the covered cells that are not `known`: who touches whom, and what each number still asks for. */
+function asked(s, known) {
+  const { n, b } = s, free = [], C = [], of = new Map();
+  for (let i = 0; i < n * n; i++) {
+    if (!(b[i] & OPEN)) { if (!known[i]) free.push(i); continue; }
+    let need = 0; const list = [];
+    for (const j of NEAR[n][i]) { need += b[j] & MINE; if (known[j]) need--; else if (!(b[j] & OPEN)) list.push(j); }
+    if (list.length) { const c = { need, list, free: list.length }; C.push(c); for (const j of list) of.has(j) ? of.get(j).push(c) : of.set(j, [c]); }
+  }
+  return { free, of };
+}
+const lay = (cs, v) => { let ok = true; for (const c of cs) { c.free--; c.need -= v; if (c.need < 0 || c.need > c.free) ok = false; } return ok; };
+const unlay = (cs, v) => { for (const c of cs) { c.free++; c.need += v; } };
+/** Everything that follows, however long you think: every way to lay the scorpions, group by group, with the number that is left over all of them.
+    Null if nothing follows, and that is certain. 0 if there is too much to go through. */
+function ponder(s, known, left, most = 9000) {
+  const { free, of } = asked(s, known), seen = new Set(), groups = [];
+  let nodes = 0;
+  for (const i of free) {
+    if (!of.has(i) || seen.has(i)) continue;
+    const list = [i], ways = new Map(), at = []; seen.add(i);
+    for (let k = 0; k < list.length; k++) for (const c of of.get(list[k])) for (const j of c.list) if (!seen.has(j)) { seen.add(j); list.push(j); }
+    (function go(k, m) {
+      if (++nodes > most || m > left) return;
+      if (k === list.length) { const w = ways.get(m) || [new Set(), new Set()]; ways.set(m, w); at.forEach((v, q) => w[v].add(list[q])); return; }
+      for (const v of [0, 1]) { at[k] = v; if (lay(of.get(list[k]), v)) go(k + 1, m + v); unlay(of.get(list[k]), v); }
+    })(0, 0);
+    if (nodes > most) return 0;
+    groups.push(ways);
+  }
+  const loose = free.filter(i => !of.has(i)), safe = [], mines = [];
+  // the totals that the other groups can come to, with 0 to `slack` more in the cells that no number touches
+  const sums = (but, slack) => { let q = new Set([0]); groups.forEach((g, k) => { if (k !== but) q = new Set([...q].flatMap(a => [...g.keys()].map(m => a + m))); }); return m => { for (const a of q) if (left - m - a >= 0 && left - m - a <= slack) return true; return false; }; };
+  const judge = (i, one, nil) => { if (!one) safe.push(i); else if (!nil) mines.push(i); };
+  groups.forEach((g, k) => { const fits = sums(k, loose.length), ok = [...g].filter(([m]) => fits(m)); for (const i of new Set([...g.values()].flatMap(w => [...w[0], ...w[1]]))) judge(i, ok.some(([, w]) => w[1].has(i)), ok.some(([, w]) => w[0].has(i))); });
+  if (loose.length) { const fits = sums(-1, loose.length - 1), one = fits(1), nil = fits(0); for (const i of loose) judge(i, one, nil); }
+  return safe.length || mines.length ? { safe, mines, tier: 4 } : null;
+}
+const doubts = new Map();     // asked again with every picture, and always the same until somebody moves
+/** Play on as far as thinking goes. What is left then is a guess: `rest`, the cells in doubt, with `left` scorpions among them, and `s`, the board by then.
+    Null if nothing is left, or if nobody can tell in time. */
+function doubt(s) {
+  const id = String.fromCharCode(...s.b.map(v => 65 + (v & (MINE | OPEN))));
+  if (!doubts.has(id)) { if (doubts.size > 200) doubts.clear(); doubts.set(id, end(s)); }
+  return doubts.get(id);
+}
+function end(s0) {
+  const s = { n: s0.n, b: s0.b.map(v => v & (MINE | OPEN)) }, known = Array(s.n * s.n).fill(false); let left = total(s), step, now = true;
+  let todo = s.b.reduce((a, v) => a + (v ? 0 : 1), 0);
+  while (todo) {
+    step = reason(s, known, left) || ponder(s, known, left);
+    if (step === 0) return null;
+    if (!step) return { s, known, left, now, rest: [...s.b.keys()].filter(i => !(s.b[i] & OPEN) && !known[i]) };
+    step.mines.forEach(i => { known[i] = true; left--; });
+    step.safe.forEach(i => { now = false; todo -= flood(s, i).length; });
+  }
+  return null;
+}
+/** Of the cells in doubt, the one to go into: after a win there, scorpion or not, the rest can be worked out. */
+function way(d) {
+  if (d.way !== undefined) return d.way;
+  const n = d.s.n, seen = i => NEAR[n][i].filter(j => d.s.b[j] & OPEN).length, list = [...d.rest].sort((a, b) => seen(b) - seen(a) || a - b);
+  let best = list[0], few = 1e9;
+  for (const i of list.slice(0, 14)) {
+    const t = { n, b: d.s.b.slice() }; clear(t, i); const e = end(t), k = e ? e.rest.length : 0;
+    if (k < few) { best = i; few = k; } if (!k) break;
+  }
+  return d.way = best;
+}
+/** Where nothing but a guess is left, there is no luck: the scorpion is under the hand. Lay those in doubt anew, in a way that every number on
+    the board agrees with, so that one of `want` hides one. */
+function stir(s, want) {
+  const d = doubt(s); if (!d) return;
+  const i = want.find(j => d.rest.includes(j)); if (i === undefined || want.some(j => s.b[j] & MINE)) return;
+  const { of } = asked(d.s, d.known), list = [i, ...d.rest.filter(j => j !== i && of.has(j))], loose = d.rest.filter(j => j !== i && !of.has(j)), at = [];
+  let nodes = 0, done = false;
+  (function go(k, l) {
+    if (l < 0 || ++nodes > 20000) return;
+    if (k === list.length) { done = l <= loose.length; if (done) at.left = l; return; }
+    const was = s.b[list[k]] & MINE, cs = of.get(list[k]) || [];
+    for (const v of k ? [was, 1 - was] : [1]) { at[k] = v; if (lay(cs, v)) go(k + 1, l - v); unlay(cs, v); if (done) return; }
+  })(0, d.left);
+  if (!done) return;
+  list.forEach((j, k) => { s.b[j] = s.b[j] & ~MINE | at[k]; });
+  loose.sort((a, b) => (s.b[b] & MINE) - (s.b[a] & MINE) || a - b).forEach((j, k) => { s.b[j] = s.b[j] & ~MINE | (k < at.left ? MINE : 0); });
+}
+/** Whatever was under this cell is gone, and it is open; its neighbours count again. */
+function clear(s, i, got = []) {
+  const b = s.b[i]; s.b[i] = 0; if (s.hit === i) s.hit = -1;
+  flood(s, i, got);
+  if (b & MINE) for (const j of NEAR[s.n][i]) if (s.b[j] & OPEN && !count(s, j)) NEAR[s.n][j].forEach(k => flood(s, k, got));
+  return got;
+}
 /** The next cells that are certainly safe, given only what the player can see. */
 function certain(s) {
   const known = Array(s.n * s.n).fill(false); let left = total(s), step, mines = [];
-  while ((step = reason(s, known, left))) {
+  while ((step = reason(s, known, left) || ponder(s, known, left))) {
     step.mines.forEach(i => { known[i] = true; left--; mines.push(i); });
     if (step.safe.length) return { safe: step.safe, mines };
   }
@@ -112,6 +205,21 @@ function deal(rng, hard) {
     if (got < N * .13 || got > N * .45) continue;
     const h = solvable(s);
     if (h < 0 || (hard > .4 && h < 1 && t < 8)) continue;
+    return s;
+  }
+}
+
+/** A field that ends in a true guess: two cells, one scorpion, and every number agrees with both. */
+function riddle(rng, hard) {
+  const n = hard < .12 ? 6 : hard < .3 ? 7 : hard < .68 ? 8 : 9, N = n * n, k = n === 6 ? 5 : n === 7 ? 8 : n === 8 ? 11 : 14, all = [...Array(N).keys()];
+  for (;;) {
+    const s = { n, b: Array(N).fill(0), mode: 0, hit: -1 };
+    rng.shuffle(all).slice(0, k).forEach(i => { s.b[i] = MINE; });
+    const start = all.slice(k).find(i => !count(s, i)); if (start === undefined) continue;
+    const got = flood(s, start).length; if (got < N * .13 || got > N * .5) continue;
+    const d = doubt(s); if (!d || d.now || d.rest.length !== 2 || d.left !== 1) continue;
+    if (Math.abs(d.rest[0] - d.rest[1]) !== 1 && Math.abs(d.rest[0] - d.rest[1]) !== n) continue;                  // side by side
+    if (d.rest.some(i => !NEAR[n][i].some(j => d.s.b[j] & OPEN))) continue;
     return s;
   }
 }
@@ -221,6 +329,17 @@ export default {
     const h = first < 0 ? all.find(i => !(s.b[i] & MINE)) : first;
     return { s: { ...s, b: s.b.map((v, i) => (v & MINE ? MINE | FLAG : i === h ? 0 : OPEN)) }, home: 'c' + h };
   },
+  /** Everything can be worked out but the last two cells, and there no number helps. */
+  sealed(rng, { hard }) { const s = riddle(rng, hard); return { s, key: this.shut(s) }; },
+  shut(s) { const d = s.hit < 0 && doubt(s); return d ? 'c' + way(d) : null; },
+  /** The scorpion that was woken. */
+  wound(s) { return 'c' + s.hit; },
+  revive(s, id, ctx) {
+    const h = s.hit, i = idx(id), more = s.b.some((v, j) => v & MINE && j !== h), got = clear(s, h); delete ctx.v.sting;
+    if (i !== h) { this.boon(s, id, ctx); return `The scorpion you woke is gone, and ${s.b[i] & OPEN ? 'this cell is open' : 'you can go on'}.`; }
+    wave(s, ctx.v, h, got, ctx.now);
+    return won(s) ? 'The scorpion you woke is gone, and it was the last.' : more ? 'The scorpion you woke is gone, and the others sleep again.' : 'The scorpion you woke is gone.';
+  },
 
   slots(s, pal, v, now) {
     const K = look(pal), q = SIDE / s.n, p = q * .024, lost = s.hit >= 0;
@@ -237,6 +356,7 @@ export default {
   base(g, s, pal) {
     const K = look(pal), P = K.p; tray(g, P);
     if (!fine(g, 60, 5)) return;
+    this.thread(g, s);
     if (g.carve) return this.rail(g, s, K);
     // the rail: what a tap does, and one peg for every scorpion
     const w = 104, h = 60, y = MID - h / 2;
@@ -250,6 +370,15 @@ export default {
       const x = X0 + SIDE - 16 - (m - 1 - i) * d;
       if (i < f) piece(g, x, MID, 17, P.foe, P.ink === M.bitumen ? M.shell : P.ink); else disc(g, x, MID, 10, mix(P.bg, M.shell, .42));
     }
+  },
+  /** When only the guess is left, a thread of light in the joint round the cells in doubt. */
+  thread(g, s) {
+    if (s.hit >= 0 || won(s)) return;
+    const d = doubt(s); if (!d || !d.now) return;
+    const q = SIDE / s.n, o = d.rest.length < 4 ? d.rest : [way(d)]; if (!fine(g, q, 9)) return;
+    g.strokeStyle = M.gold; g.lineWidth = q * .032; g.at?.(6, 5); g.glow = 1.2;
+    for (const i of o) { rr(g, X0 + i % s.n * q, Y0 + ((i / s.n) | 0) * q, q, q, q * .17); g.stroke(); }
+    g.at?.(); g.glow = 0;
   },
   /** The rail, cut into the frame: a plaque that slides over what a tap does, a socket and a bead for every scorpion. */
   rail(g, s, K) {
@@ -341,6 +470,7 @@ export default {
       if (a.type === 'swipe') return false;
       const near = NEAR[s.n][i], rest = near.filter(j => !(s.b[j] & (OPEN | FLAG)));
       if (!rest.length || near.filter(j => s.b[j] & FLAG).length !== count(s, i)) return false;
+      stir(s, rest);
       const bad = rest.find(j => s.b[j] & MINE), got = [];
       rest.forEach(j => flood(s, j, got));
       wave(s, ctx.v, i, got, ctx.now);
@@ -348,7 +478,8 @@ export default {
       return true;
     }
     if (a.type === 'swipe' || s.mode || b & FLAG) { s.b[i] ^= FLAG; ctx.sound(s.b[i] & FLAG ? 'reply' : 'tick'); return true; }
-    if (b & MINE) { s.hit = i; ctx.v.sting = ctx.now; ctx.sound('drop'); return true; }
+    stir(s, [i]);
+    if (s.b[i] & MINE) { s.hit = i; ctx.v.sting = ctx.now; ctx.sound('drop'); return true; }
     const got = flood(s, i); wave(s, ctx.v, i, got, ctx.now);
     ctx.sound(got.length > 2 ? 'clear' : 'place');
     return true;
@@ -359,11 +490,9 @@ export default {
     const i = idx(id), n = s.n, b = s.b[i], got = [];
     let msg;
     if (!(b & OPEN)) {
-      s.b[i] = 0;                                      // whatever was here is gone; its neighbours count again
-      if (s.hit === i) s.hit = -1;
-      flood(s, i, got);
-      if (b & MINE) for (const j of NEAR[n][i]) if (s.b[j] & OPEN && !count(s, j)) NEAR[n][j].forEach(k => flood(s, k, got));
-      msg = b & MINE ? 'The scorpion is gone, and the cell is open.' : got.length > 1 ? 'No scorpion here. The cells around it open too.' : 'No scorpion here. The cell is open.';
+      const d = s.hit < 0 && doubt(s), pair = d && d.now && d.rest.length === 2 && d.rest.includes(i);
+      clear(s, i, got);
+      msg = pair ? (b & MINE ? 'The scorpion is gone, and the doubt with it.' : 'No scorpion here, so it is under the other one.') : b & MINE ? 'The scorpion is gone, and the cell is open.' : got.length > 1 ? 'No scorpion here. The cells around it open too.' : 'No scorpion here. The cell is open.';
     } else {
       let left = false;
       for (const j of NEAR[n][i]) {
@@ -383,7 +512,7 @@ export default {
   },
   stake(s, id) {
     const i = idx(id);
-    if (!(s.b[i] & OPEN)) return 'this cell opens safely, scorpion or not';
+    if (!(s.b[i] & OPEN)) { const d = s.hit < 0 && doubt(s); return d && d.now && d.rest.includes(i) ? 'this cell opens safely, where no number could help you' : 'this cell opens safely, scorpion or not'; }
     return NEAR[s.n][i].some(j => !(s.b[j] & (OPEN | FLAG))) ? 'the safe cells around this number open and its scorpions are flagged' : 'the nearest safe cell opens';
   },
   auto(s, rng) {
@@ -394,7 +523,8 @@ export default {
       return m !== undefined ? tap(m) : { type: 'tap', slot: null, x: X0 + 52, y: MID };
     }
     if (safe.length) return tap(rng.pick(safe));
-    // Only a boon can leave a board like this. Point at the likeliest cell, and never at a scorpion.
+    if (doubt(s)) return null;                         // nothing on this board tells any more
+    // Too much to think through in time. Point at the likeliest cell, and never at a scorpion.
     const odds = i => Math.max(0, ...NEAR[s.n][i].filter(j => s.b[j] & OPEN).map(j => count(s, j) / NEAR[s.n][j].filter(k => !(s.b[k] & OPEN)).length));
     const rest = [...s.b.keys()].filter(i => !(s.b[i] & (OPEN | MINE)));
     return tap(rest.reduce((x, y) => (odds(y) < odds(x) ? y : x)));
