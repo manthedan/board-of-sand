@@ -56,6 +56,7 @@ export default {
         id: 'c' + i, x: x + p, y: y + p, s: G.s - 2 * p,
         tint: v ? (pal.dark ? M.shell : M.gold) : pal.dark ? pal.sunk : NIGHT,
         label: v ? 'a lit lamp' : 'a dark lamp',
+        air: v ? { dusk: 0, warm: 1, flicker: 1 } : { dusk: .35, warm: -1, flicker: 0 },      // what it is like inside (stage/window.js)
       };
     });
   },
