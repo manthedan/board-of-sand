@@ -19,7 +19,7 @@ import { sculpt } from './models.js';
 import { stand } from './cube3.js';
 import { Painter, PIC } from './painter.js';
 
-const EMBER = '#ff8a3a', GLOW = 1.3;      // the light of a rim behind which something is waiting
+const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, see stone.js)
 const TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -278,7 +278,7 @@ export class Stage extends Engine {
           if (r < .9 && this.world.loopAt(core, id)) this.aleph.orb(core, id, new THREE.Matrix4().set(...w, 0, 0, 0, 1), p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
         } else if (al > .01) this.touch(60);
       }
-      if (on && path.ember > .01) this.put(this.rim(core, p.top, EMBER, 9, 16, path.ember * GLOW), w, 0, 1, sd);
+      if (on && path.ember > .01) this.put(this.rim(core, p.top, EMBER, 17, 15, 10 + path.ember * HEAT), w, 0, 1, sd);
       if (veil < .995) this.put(p.face, w, veil, own, sd, rise, tone, ta, far || cpx < (this.low && !few ? 260 : here || mine ? 60 : 130));
     };
     // the way in comes first: what you look at has first call on the frame's time
