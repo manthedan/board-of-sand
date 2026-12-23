@@ -64,9 +64,28 @@ for (const id of ids) {
       if (k % 7 === 0) check(s, 'fuzz', v);
     }
   });
+  /* ---------- between floors: boards that need a win from inside, and boards that come back from the dead ---------- */
+  const later = (s, k, v = {}, n = 40) => { const r = new Rng(k); for (let i = 0; i < n && !G.status(s); i++) { const a = r.chance(.5) ? G.auto(s, new Rng(k + i)) : { type: 'tap', slot: r.pick(G.slots(s, palette(M.lapis), v, 0)).id, x: 500, y: 500 }; if (a) G.act(s, a, ctx(k + i, v)); if (G.tick && !G.status(s)) G.tick(s, 40, ctx(k + i, v)); settle(s, k + i, v); } };
+  let nSealed = 0, nLost = 0, mShut = 0; const kinds = {};
+  const shut = s => { const b = J(s), t = performance.now(), x = G.shut(s); mShut = Math.max(mShut, performance.now() - t); if (J(s) !== b) err('shut mutated state'); if (x !== null && !G.slots(s, palette(M.lapis), {}, 0).some(k => k.id === x && !k.hide)) err('shut points to no cell: ' + x); return x; };
+  const opens = (s, x, w) => { const c = JSON.parse(J(s)), t = G.boon(c, x, ctx(7)); if (typeof t !== 'string' || !t) err('boon must return a sentence'); if (G.status(c) !== 'won' && G.shut(c) !== null) err(w + ': a win inside the cell shut() names does not open the board'); };
+  if (G.shut) for (const hard of [0, .3, .6, 1]) for (let i = 0; i < 20; i++) guard('shut', () => { const s = G.init(new Rng(i * 17 + 3), { hard }); if (shut(s) !== null) err('a fresh board from init is shut (hard ' + hard + ')'); later(s, i * 71 + 9, {}, 12); if (!G.status(s)) { const x = shut(s); if (x) opens(s, x, 'in play'); } });
+  if (G.sealed) for (const hard of [.2, .4, .7, 1]) for (const pure of [false, true]) for (let i = 0; i < 25; i++) guard('sealed', () => {
+    const t0 = performance.now(), q = G.sealed(new Rng(i * 29 + 11), { hard, pure }), ms = performance.now() - t0; nSealed++; if (ms > 60) err(`sealed slow: over 60 ms`); if (J(q) !== J(G.sealed(new Rng(i * 29 + 11), { hard, pure }))) err('sealed not deterministic');
+    if (G.status(q.s) !== null) err('a sealed board is over'); if (!check(q.s, 'sealed').some(k => k.id === q.key && !k.hide)) err('sealed key is no cell'); const x = shut(q.s); if (!x) err('a sealed board is not shut'); opens(q.s, q.key, 'sealed'); if (x) opens(q.s, x, 'sealed');
+    const s = JSON.parse(J(q.s)); later(s, i * 13 + 5, {}, 150); if (G.status(s) === 'won') err('a sealed board was won from its own floor'); else if (!G.status(s) && !shut(s)) err('a sealed board opened by itself');
+    G.boon(q.s, q.key, ctx(3)); const v = {}; settle(q.s, i, v); for (let k = 0, idle = 0; k < 1500 && !G.status(q.s) && idle < 40; k++) { const a = G.auto(q.s, new Rng(k + i)); if (!a || !G.act(q.s, a, ctx(k, v))) idle++; settle(q.s, k, v); } kinds[G.status(q.s)] = (kinds[G.status(q.s)] || 0) + 1;
+  });
+  if (G.sealed && !(kinds.won > nSealed * .7)) err(`after its win from inside, a sealed board is won by auto only ${kinds.won || 0}/${nSealed}`);
+  for (let i = 0; i < 260 && nLost < 60; i++) guard('lost', () => {
+    const r = new Rng(i * 37 + 1), s = G.init(r, { hard: r.f() }), v = {}; for (let k = 0; k < 400 && !G.status(s); k++) { const sl = G.slots(s, palette(M.lapis), v, 0), c = r.pick(sl), a = r.chance(.12) ? G.auto(s, new Rng(k)) : r.chance(.3) ? { type: 'swipe', dir: r.pick(['left', 'right', 'up', 'down']), x: 500, y: 500, slot: c.id } : { type: 'tap', slot: c.id, x: c.x ?? 500, y: c.y ?? 500 }; if (a) G.act(s, a, ctx(k, v)); if (G.tick && !G.status(s)) G.tick(s, 60, ctx(k, v)); settle(s, k, v); }
+    const st = G.status(s); if (st !== 'lost' && st !== 'draw') return; nLost++; if (!G.wound) return err('can be lost, but has no wound()'); const b = J(s), x = G.wound(s); if (J(s) !== b) err('wound mutated state'); const sl = G.slots(s, palette(M.lapis), {}, 0).filter(k => !k.hide); if (!sl.some(k => k.id === x)) err('wound points to no cell: ' + x);
+    for (const k of sl) { const c = JSON.parse(b), w = {}, t = (G.revive || G.boon).call(G, c, k.id, ctx(i, w)); if (typeof t !== 'string' || !t) err('revive must return a sentence'); const now = G.status(c); if (now === 'lost' || now === 'draw') { err(`a ${st} board is still ${now} after a win inside ${k.id === x ? 'its wound' : 'a cell'}`); continue; } check(c, 'revived', w); if (now) continue; settle(c, i, w); if (G.status(c) === 'lost' && k.id === x) err('revived, and lost again before the player could move'); later(c, i + 5, w, 6); }
+  });
+  if (mShut > 25) err(`shut worst ${mShut.toFixed(0)} ms`);
   if (tInit / n > 4) err(`init slow: ${(tInit / n).toFixed(1)} ms average`); if (mInit > 40) err(`init worst ${mInit.toFixed(0)} ms`);
   if (tAuto / nAuto > (G.ambient === false ? 80 : 10)) err(`auto slow: ${(tAuto / nAuto).toFixed(1)} ms average`); if (mStep > 150) err(`step worst ${mStep.toFixed(0)} ms`);
-  console.log(`${errs.size ? 'FAIL' : 'ok  '} ${id}: init ${(tInit / n).toFixed(2)}/${mInit.toFixed(1)} ms, auto ${(tAuto / nAuto).toFixed(2)}/${mAuto.toFixed(1)} ms, step worst ${mStep.toFixed(1)} ms, auto wins ${J(rate)}, longest ${longest} actions`);
+  console.log(`${errs.size ? 'FAIL' : 'ok  '} ${id}: init ${(tInit / n).toFixed(2)}/${mInit.toFixed(1)} ms, auto ${(tAuto / nAuto).toFixed(2)}/${mAuto.toFixed(1)} ms, step worst ${mStep.toFixed(1)} ms, auto wins ${J(rate)}, longest ${longest} actions${nSealed ? `, ${nSealed} sealed ${J(kinds)}` : ''}${nLost ? `, ${nLost} lost` : ''}`);
   for (const [m, c] of errs) console.log(`   ${c} x ${m}`); if (errs.size) bad = 1;
 }
 process.exit(bad);

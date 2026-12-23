@@ -225,7 +225,7 @@ export class Engine {
   /* ---------- play ---------- */
   ctx(core, quiet) {
     return {
-      rng: new Rng(hash(`${this.world.seed}/${core.addr}/${core.deal}/${core.n}`)),
+      rng: this.world.rng(core),
       v: core.v, now: this.now, level: core.level,
       sound: quiet ? () => {} : (name, o) => this.hooks.sound?.(name, core.level, o),
       say: quiet ? () => {} : t => this.hooks.say?.(t),
@@ -236,6 +236,7 @@ export class Engine {
     if (this.lock || !this.settled) return false;
     if (core.over) {
       if (core.over === 'won' || this.now - (core.overAt || 0) < 600) return false;
+      if (action.type === 'tap' && action.slot && action.slot === this.wound(core)) { this.dive(action.slot); return true; }      // the piece that beat you is the way back in
       if (core.game.undo?.(action) && core.game.act(core.s, action, this.ctx(core))) {   // some puzzles let you take back the losing move
         core.over = core.game.status(core.s); this.changed(core); return true;
       }
@@ -269,10 +270,20 @@ export class Engine {
     this.crumble(); this.world.redeal(core); this.hooks.sound?.('sand', core.level);
     this.hint = null; this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
   }
+  /** The cell a lost board can be brought back through. */
+  wound(core) { return core.over && core.over !== 'won' && core.game.wound ? core.game.wound(core.s) : null; }
+  /** Can this board only be helped from inside now? Then the cell to go into. */
+  shut(core) { if (core.over || !core.game.shut) return null; const k = core.shut; return k?.ver === core.ver ? k.at : (core.shut = { ver: core.ver, at: core.game.shut(core.s) }).at; }
+  /** Which of the boards around a place would fall with it, if it were won now? The next one out first. */
+  fuse(p = this.cam.place) {
+    const out = [];
+    for (let q = p, i = 0; i < 60; i++) { const u = this.up(q); if (u.core !== q.core) { if (u.core === p.core || out.includes(u.core) || !this.world.loaded(u.core, q.slot)) break; out.push(u.core); } q = u; }
+    return out;
+  }
   askHint() {
     const core = this.cam.place.core;
-    if (!this.settled || core.over || this.busy(core)) return null;
-    const a = core.game.auto(core.s, this.ctx(core, true).rng);
+    if (!this.settled || core.over === 'won' || this.busy(core)) return null; const into = this.wound(core) || this.shut(core); if (into) { this.hint = null; return { slot: into, enter: true }; }
+    if (core.over) return null; const a = core.game.auto(core.s, this.ctx(core, true).rng);
     this.hint = a ? { a, t0: this.now } : null; this.touch(2600);
     return a;
   }
@@ -283,6 +294,7 @@ export class Engine {
   crown(core, k) { core.v.wonAt = this.now; core.v.wonK = k; }
   carry(core, slot, k) {}
   locked(core, slot, k) {}
+  risen(core, slot) {}       // a lost board comes back to life
 
   /** A win climbs out and becomes a move on the board around it, for as long as that keeps winning. after: a promise to wait for first. */
   async cascade(after) {
@@ -299,8 +311,7 @@ export class Engine {
         k++;
         if (u.core === p.core) { p = u; continue; }       // a board inside itself: keep going out
         p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
-        if (u.core.over) break;
-        const m = this.cellM(u.core, slot), msg = u.core.game.boon(u.core.s, slot, this.ctx(u.core));
+        const m = this.cellM(u.core, slot), was = u.core.over, msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; this.risen(u.core, slot); }
         u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k);
         this.hooks.sound?.('boon', u.core.level, { k }); this.hooks.say?.(msg);
         this.changed(u.core, true);
@@ -313,8 +324,8 @@ export class Engine {
   /** The same without the show, for a win that was cut short in a place you have left since. */
   settle(core) {
     for (let won = true; won;) {
-      const { core: u, slot } = this.world.parent(core); core.owed = false; if (u.over) return;
-      u.game.boon(u.s, slot, this.ctx(u, true)); this.changed(u, true); won = u.over === 'won'; core = u;
+      const { core: u, slot } = this.world.parent(core); core.owed = false; const was = u.over; if (this.world.give(u, slot, this.ctx(u, true)) === null) return; if (was) u.over = null;
+      this.changed(u, true); won = u.over === 'won'; core = u;
     }
   }
 

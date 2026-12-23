@@ -52,11 +52,23 @@ export class World {
     return this.pickType(addr);
   }
 
-  // Outward boards one win from done come in runs, so that a win can cascade.
+  // Outward boards one win from done come in runs, so that a win can cascade: mostly short ones, and in every third stretch of twelve floors a very long one.
   isNear(n) {
     if (n < this.land) return true;
-    if (n === this.land) return false;
-    return new Rng(hash(this.seed + '/near/' + n)).chance(.42);
+    const i = n - this.land - 1, b = Math.floor(i / 12); if (i < 0) return false;
+    return ((this.runs ||= new Map()).get(b) || this.runs.set(b, this.stretch(b)).get(b))[i % 12];
+  }
+  stretch(b) {
+    if (!b) return [1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0].map(Boolean);      // the first ones are laid by hand: three boards wait for the first win a player earns alone
+    const r = new Rng(hash(this.seed + '/run/' + b)), out = Array(12).fill(false); if (b % 3 === 2) { const n = r.range(7, 10), at = r.int(12 - n) + 1; return out.map((_, i) => i >= at && i < at + n); }
+    for (let i = r.range(1, 3); i < 12; i += r.range(2, 4)) for (let n = r.pick([1, 1, 2, 2, 3]); n-- && i < 11; i++) out[i] = true;
+    return out;
+  }
+  /** Is this a board that cannot be finished from its own floor? Never two of them around each other, and never after a new deal. */
+  isSealed(addr) {
+    const { n, path } = parse(addr), game = GAMES[this.typeOf(addr)]; if (!game.sealed || n <= this.land + 2 && !path.length || n <= this.land && this.law === 'mixed') return false;
+    if (!path.length) return !((n - this.land) & 1) && !this.isNear(n) && new Rng(hash(this.seed + '/' + addr + '/sealed')).chance(.6);
+    return new Rng(hash(this.seed + '/' + addr + '/sealed')).chance(.14) && !this.isSealed(parentAddr(addr));
   }
 
   deal(core) {
@@ -66,6 +78,7 @@ export class World {
     const o = { hard: core.hard, pure: this.law !== 'mixed', law: this.law };
     let home = null, s;
     if (!path.length && core.deal === 0 && this.isNear(n)) ({ s, home } = game.near(rng, o));
+    else if (core.deal === 0 && this.isSealed(addr)) ({ s } = game.sealed(rng, o));
     else s = game.init(rng, o);
     if (!path.length && !this.homes.has(n)) {
       if (home === null) {
@@ -158,6 +171,17 @@ export class World {
       this.homes.set(n, new Rng(hash(`${this.seed}/home/${n}/${p.deal}/${p.n}`)).pick(free.length ? free : ids)); p.kids.clear();
     }
     return { core: p, slot: this.home(n) };
+  }
+
+  /** The chance a board has at this moment: the same whenever and however often it is asked. */
+  rng(core) { return new Rng(hash(`${this.seed}/${core.addr}/${core.deal}/${core.n}`)); }
+  /** What a win inside a cell does: a move on this board, or, if the board is lost, the way back. Null: nothing. */
+  give(core, slot, ctx, s = core.s) { const { game, over } = core; return over === 'won' || over && !game.wound ? null : over && game.revive ? game.revive(s, slot, ctx) : game.boon(s, slot, ctx); }
+  /** Would a win inside this cell finish the board? Tried on a copy, and remembered for as long as nothing changes. */
+  loaded(core, slot) {
+    if (core.over === 'won') return false; const k = core.sure?.ver === core.ver ? core.sure : (core.sure = { ver: core.ver, cells: new Map() }); let is = k.cells.get(slot);
+    if (is === undefined) { try { const s = JSON.parse(JSON.stringify(core.s)); is = this.give(core, slot, { rng: this.rng(core), v: {}, now: 0, level: core.level, sound() {}, say() {} }, s) !== null && core.game.status(s) === 'won'; } catch (e) { is = false; console.error(core.type, e); } k.cells.set(slot, is); }
+    return is;
   }
 
   /** A won board whose move was never made, because the page went away in the middle of it. */

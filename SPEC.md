@@ -99,6 +99,22 @@ for nothing else. Build tiles with `tile(...)`, round pieces with `piece(...)`, 
 `text(...)`. Silhouettes should be drawn, solid and a little archaic, never emoji or font symbols.
 Everything stays sharp and legible: no text under about 60 units, and no words on the board unless the game needs them.
 
+## Between floors
+What makes this a labyrinth and not eighteen toys: some things on a board can only be done from inside it. All optional:
+```js
+  sealed(rng, {hard, pure}) -> {s, key}   // a board that no move of its own can ever finish, though it looks as if it could; a win inside cell `key` makes it
+                                          // possible again, or finishes it. Visible to someone who looks: the key that lies behind its own door
+  shut(s) -> null | slotId                // can this board no longer be won from its own floor, however well it is played? null: it can, or nobody can tell.
+                                          // Else the best cell to go into: after a win there `shut` is null, or the board is won. Under 8 ms, never mutates
+  wound(s) -> slotId                      // games that can be lost: on a lost or drawn board, the one cell that did it (their mating queen, the disc that made four)
+  revive(s, slotId, ctx) -> string        // a win inside `slotId` of a lost or drawn board. Leave it out if `boon` alone brings every lost board back to life
+```
+- After `revive` (or `boon`) on a lost or drawn board, `status(s)` is null or 'won' for **every** slot, it is the player's move or soon will be, and the
+  position is worth playing on: not lost again in one move. The sentence says what happened: "Their queen was never there."
+- `wound` is the obvious culprit, and a win inside it undoes exactly that.
+- A sealed board has something to do first: the player can bring everything else in order, sees what will not go, and then understands.
+- Sealed boards sit only where the board around them is not sealed, and `init` still never deals one.
+
 ## Words
 Plain, short, specific. Sentence case. No exclamation marks, no em dashes, no jargon.
 Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bishop".
