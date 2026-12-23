@@ -107,6 +107,18 @@ function gift(s, id) {
   return s.b[c] ? { c, v: s.b[c] * 2, was: s.b[c] } : { c, v: Math.max(2, Math.min(top(s.b), s.t / 2)), was: 0 };
 }
 
+/** Tiles fall away until `room` cells are free: those worth `like` first, then the smallest, never the one in cell c. Returns their values. */
+function clearOut(s, room, c, like = 0) {
+  const out = [];
+  while (free(s.b).length < room) {
+    let k = -1; s.b.forEach((v, j) => { if (v && j !== c && (k < 0 || (v !== like) - (s.b[k] !== like) < 0 || (v === like) === (s.b[k] === like) && v < s.b[k])) k = j; });
+    out.push(s.b[k]); s.b[k] = s.i[k] = 0;
+  }
+  return out;
+}
+const fell = o => (!o.length ? '' : o.length === 1 ? `, and ${a(o[0])} falls away to make room` : ', and the smallest tiles fall away to make room');
+const wounds = new Map();                                      // asked for in every picture of a lost board
+
 export default {
   id: '2048', name: '2048', age: 'Italy, 2014',
   rule: 'Swipe to slide the tiles. Equal tiles merge: reach the gold number on the frame.',
@@ -235,16 +247,28 @@ export default {
   },
   status(s) { return top(s.b) >= s.t ? 'won' : stuck(s.b) ? 'lost' : null; },
 
-  boon(s, id, ctx) {
+  boon(s, id, ctx, lost) {
     const { c, v, was } = gift(s, id);
     if (was) { s.b[c] = v; Object.assign(ctx.v, { t0: ctx.now - T_SLIDE, joined: [s.i[c]], path: null, born: 0 }); }
     else { add(s, c, v); ctx.v.t0 = -1e9; }
     let said = was ? `The ${was} becomes ${v}.` : `A second ${v} appears.`;
-    if (v < s.t && stuck(s.b)) {                              // never leave the board shut
-      const low = Math.min(...s.b.filter((x, k) => k !== c)), k = s.b.findIndex((x, j) => x === low && j !== c);
-      s.b[k] = s.i[k] = 0; said = said.slice(0, -1) + `, and ${a(low)} falls away to make room.`;
-    }
+    if (v < s.t && (stuck(s.b) || lost)) said = said.slice(0, -1) + fell(clearOut(s, lost ? 3 : 1, c)) + '.';      // never leave the board shut
     return said;
+  },
+  /** The tile that is most in the way: with it gone, the rest gets furthest. */
+  wound(s) {
+    const k = s.t + '/' + s.b.join(); let at = wounds.get(k);
+    if (at === undefined) {
+      let best = -1e9; const high = top(s.b); at = 0;
+      s.b.forEach((v, c) => { if (!v || v === high) return; const b = s.b.slice(); b[c] = 0; const w = look(b, s.t, 1)[0]; if (w > best) { best = w; at = c; } });
+      if (wounds.size > 60) wounds.clear(); wounds.set(k, at);
+    }
+    return 't' + s.i[at];
+  },
+  revive(s, id, ctx) {
+    if (id !== this.wound(s)) return this.boon(s, id, ctx, true);
+    const c = s.i.indexOf(+id.slice(1)), v = s.b[c]; s.b[c] = s.i[c] = 0; ctx.v.t0 = -1e9;
+    const more = clearOut(s, 3, -1, v), same = more.every(q => q === v); return !more.length ? `The ${v} was never there.` : same ? `The ${v}s were never there.` : `The ${v} was never there, and the smallest tiles fall away with it.`;
   },
   stake(s, id) {
     const { v, was } = gift(s, id);

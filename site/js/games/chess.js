@@ -797,6 +797,47 @@ function plan(s) {
 const strongest = s => s.p.filter(e => his(e[1]) && e[1] !== 'k').sort((a, b) => RANK[b[1]] - RANK[a[1]])[0];
 const above = (c, sq) => (c === 'P' && sq < 16 ? 'Q' : 'NBRQ'['PNBR'.indexOf(c)]);
 
+/* ---------- the way back ---------- */
+/** What a win inside cell `id` does to it, before anybody asks whether the game can go on. */
+function gift(s, id) {
+  const i = squareOf(s, id), e = i < 0 ? null : at(s, i), c = e ? e[1] : '.';
+  s.sel = ''; s.last = []; s.q = 0; s.past = [];
+  if (i < 0) return null;
+  if (c === '.') {
+    const k = i < 8 || i > 55 ? 'N' : 'P';
+    if (e) e[1] = k; else { s.p.push([id, k, i]); s.born[i] = (s.born[i] || 0) + 1; }
+    return `A ${word(k)} of yours appears on ${sqName(i)}`;
+  }
+  if (c === 'k') { const v = strongest(s); if (!v) return ''; const say = `The king stays, but the enemy ${word(v[1])} is taken`; v[1] = '.'; return say; }
+  if (his(c)) { e[1] = '.'; return `The enemy ${word(c)} is taken`; }
+  if (above(c, i)) { e[1] = above(c, i); return `The ${word(c)} becomes a ${word(e[1])}`; }
+  s.skip++; return 'The enemy loses a turn';
+}
+/** How it stands for you, in hundredths of a pawn, looked at for a moment. A forced answer is no answer: it looks one further. */
+function outlook(s) {
+  load(s); past = s.past; let w = s.t - 1, sign = w ? -1 : 1;
+  for (let k = 0; k < 5; k++) {
+    const ms = legal(w); if (!ms.length) return hit(kg[w], 1 - w) ? -sign * MATE : 0;
+    if (ms.length > 1) return sign * think(w, 2500).v;
+    make(ms[0], PLY + 1); w = 1 - w; sign = -sign;
+  }
+  return sign * evaluate(w);
+}
+/** Is this a game again: nobody has won it, no mate is in the air, and you are not hopelessly behind? */
+const alive = s => { const st = verdict(s); return st === 'won' || st === null && outlook(s) > -420; };
+/** Take pieces from the enemy, the strongest first, until it is. A last one, or one that is worth more to you, changes sides instead. */
+function mend(s) {
+  const off = [], over = [];
+  while (!alive(s)) {
+    const v = strongest(s); if (!v) { s.yield = 1; break; } const c = v[1];
+    v[1] = '.'; if (alive(s)) { off.push(word(c)); break; }
+    v[1] = c.toUpperCase(); if (alive(s)) { over.push(word(c)); break; }
+    v[1] = '.'; off.push(word(c));
+  }
+  const say = []; if (off.length) say.push(`the enemy ${off.length > 1 ? off.slice(0, -1).join(', ') + ' and ' + off[off.length - 1] + ' go' : off[0] + ' goes'} with it`);
+  if (over.length) say.push(`the enemy ${over[0]} is yours now`); if (s.yield) say.push('the enemy king yields'); return say;
+}
+
 /* ---------- the pieces, in a 1000 x 1000 square ---------- */
 // Each piece is a few flat stones with bitumen joints between them. A stone is a list of points:
 // [x, y] is a line, [cx, cy, x, y] a curve. `cut` holds the dark inlays: discs [x, y, r] and lines [[x, y], ...].
@@ -953,20 +994,7 @@ export default {
   status: verdict,
 
   boon(s, id, ctx) {
-    const i = squareOf(s, id), e = i < 0 ? null : at(s, i), c = e ? e[1] : '.';
-    let say;
-    s.sel = ''; s.last = []; s.q = 0; s.past = [];
-    if (i < 0) return 'There is nothing left here to change.';
-    if (c === '.') {
-      const k = i < 8 || i > 55 ? 'N' : 'P';
-      if (e) e[1] = k; else { s.p.push([id, k, i]); s.born[i] = (s.born[i] || 0) + 1; }
-      say = `A ${word(k)} of yours appears on ${sqName(i)}`;
-    } else if (c === 'k') {
-      const v = strongest(s);
-      if (v) { say = `The king stays, but the enemy ${word(v[1])} is taken`; v[1] = '.'; }
-    } else if (his(c)) { say = `The enemy ${word(c)} is taken`; e[1] = '.'; }
-    else if (above(c, i)) { e[1] = above(c, i); say = `The ${word(c)} becomes a ${word(e[1])}`; }
-    else { s.skip++; say = 'The enemy loses a turn'; }
+    let say = gift(s, id); if (say === null) return 'There is nothing left here to change.';
     // a gift must never end the game against you, and a king left alone by a gift gives up
     for (let st = verdict(s); st !== 'won'; st = verdict(s)) {
       const v = strongest(s);
@@ -976,6 +1004,26 @@ export default {
     }
     if (!s.yield) { stamp(s); forfeit(s); }
     return (say || 'The enemy king yields') + '.';
+  },
+  /** The piece that gives mate. If you cannot move, the king that is shut in; if nothing gets on, the piece that keeps going to and fro. */
+  wound(s) {
+    const o = look(s), by = o.rays.filter(r => !r[2]).map(r => at(s, r[0])), king = c => s.p.find(e => e[1] === c)[0];
+    if (s.t === 1 && !o.mine) return by.length ? (by.find(e => e[2] === s.last[1]) || by.sort((a, b) => RANK[b[1]] - RANK[a[1]])[0])[0] : king('K');
+    if (s.t === 2 && !o.his) return king('k');
+    const e = at(s, s.last[1]); return e && his(e[1]) && e[1] !== 'k' ? e[0] : strongest(s)?.[0] || king('k');
+  },
+  revive(s, id, ctx) {
+    const o = look(s), mated = s.t === 1 && !o.mine && o.chk, shut = s.t === 1 && !o.mine && !o.chk, idle = s.t === 2 && !o.his && !o.foeChk, w = this.wound(s), W = s.p.find(e => e[0] === w), e = s.p.find(q => q[0] === id), c = W[1]; let say, more;
+    const swap = () => { W[1] = '.'; if (alive(s)) return 'was never there'; W[1] = c.toUpperCase(); if (alive(s)) return 'is yours now'; W[1] = '.'; return 'was never there'; };      // gone, or if that is not enough, on your side
+    if (id === w && his(c) && c !== 'k') { s.sel = ''; s.last = []; s.q = 0; s.past = []; say = `Their ${word(c)} ${swap()}`; }
+    else if (id === w && shut) {                             // which of them shut the king in? The least of those that would do
+      s.sel = ''; s.last = []; s.q = 0; s.past = []; const by = s.p.filter(q => his(q[1]) && q[1] !== 'k').sort((a, b) => RANK[a[1]] - RANK[b[1]]);
+      for (const q of by) { const was = q[1]; q[1] = '.'; if (alive(s)) { say = `The ${word(was)} that shut you in was never there`; break; } q[1] = was; }
+      if (!say) say = 'Your king is free';
+    } else if (id === w && idle) { s.sel = ''; s.last = []; s.q = 0; s.past = []; forfeit(s); say = 'They have no move, so you go again'; }
+    else { say = gift(s, id); if (!say) s.yield = 1; if (idle) forfeit(s); if (mated && his(W[1]) && !alive(s)) more = `the ${word(c)} that mated you ${swap()}`; }
+    const all = [say, more, ...mend(s)].filter(Boolean), t = all.length > 1 ? all.slice(0, -1).join(', ') + ', and ' + all[all.length - 1] : all[0]; if (!s.yield) { stamp(s); forfeit(s); }
+    return t[0].toUpperCase() + t.slice(1) + '.';
   },
   stake(s, id) {
     const i = squareOf(s, id), e = i < 0 ? null : at(s, i), c = e ? e[1] : '.';

@@ -67,7 +67,7 @@ function hop(s, ctx) {
 }
 function land(s, ctx) {
   const [who, i, p] = s.hop, foes = men(s, 3 - who), j = shared(p) ? foes.indexOf(p) : -1;
-  men(s, who)[i] = p; s.hop = null; s.ph = 'throw';
+  men(s, who)[i] = p; s.hop = null; s.ph = 'throw'; if (p === HOME && who === 2) s.fin = i;
   if (!isRosette(p)) s.turn = 3 - who;
   if (j >= 0) foes[j] = 0;
   if (!ctx) return;
@@ -341,6 +341,16 @@ export default {
     }
     recheck(s);
     return msg;
+  },
+  /** The piece that came home last. */
+  wound: s => 'q' + (s.fin ?? s.b.length - 1),
+  revive(s, id, ctx) {
+    const at = this.wound(s), w = +at.slice(1), say = id === at ? '' : this.boon(s, id, ctx); if (this.status(s) === 'won') return say;
+    const left = a => a.reduce((x, p) => x + HOME - p, 0), back = []; if (s.b[w] === HOME) { s.b[w] = 0; back.push(w); }
+    for (let i = 0; i < s.b.length && left(s.b) < left(s.a) * .5; i++) if (s.b[i] === HOME) { s.b[i] = 0; back.push(i); }      // one piece that has it all before it, against four of yours that have, is no race
+    s.turn = 1; s.ph = 'throw'; s.hop = null; delete s.fin; const k = back.length;
+    if (!say) return k === 1 ? 'Their last piece was never home. It starts again.' : `${k === 2 ? 'Two' : k === 3 ? 'Three' : 'Four'} of their pieces were never home. They start again.`;
+    return !k ? say : say.slice(0, -1) + (k === 1 ? ', and their last piece starts again.' : `, and ${k === 2 ? 'two' : k === 3 ? 'three' : 'four'} of theirs start again.`);
   },
   stake(s, id) {
     const i = +id.slice(1);
