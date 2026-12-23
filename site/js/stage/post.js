@@ -170,7 +170,7 @@ export class Lens {
       const D = this.down.uniforms; let s = src, w = this.w, h = this.h; this.mips.forEach((m, i) => { D.t.value = s; D.px.value.set(1 / w, 1 / h); D.first.value = i ? 0 : 1; this.run(this.down, m); s = m.texture; w = m.width; h = m.height; });
       const U = this.upm.uniforms; for (let i = this.mips.length - 1; i > 0; i--) { const m = this.mips[i]; U.t.value = m.texture; U.px.value.set(1 / m.width, 1 / m.height); U.k.value = .85; this.run(this.upm, this.mips[i - 1]); } });
     const F = W(this.final); F.t.value = src; F.b.value = this.mips[0].texture; F.b2.value = this.mips[Math.min(3, this.mips.length - 1)].texture; F.px.value.set(1 / this.w, 1 / this.h); F.rush.value = this.flight(st); F.cam.value.copy(camera.matrixWorld); F.vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    F.time.value = st.reduced ? 0 : (o.time || 0) % 10; F.mid.value.set(o.mx ?? .5, o.my ?? .5); F.fade.value = o.fade ?? 1; F.expo.value = (o.expo ?? 1) * st.hall.expo; F.sharp.value = t.scale < .99 ? .17 : .10; this.time('grade', () => this.run(this.final, null));
+    F.time.value = st.reduced ? 0 : (o.time || 0) % 10; F.mid.value.set(o.mx ?? .5, o.my ?? .5); F.fade.value = o.fade ?? 1; F.expo.value = (o.expo ?? 1) * st.hall.expo * (st.world.dim ?? 1); F.sharp.value = t.scale < .99 ? .17 : .10; this.time('grade', () => this.run(this.final, null));
     M.uAo.value = M.uSoft.value = this.clean;      // whoever borrows the stones for a picture of their own has no corners measured
     if (this.prof) this.collect(); this.busy = performance.now() - st.now;
   }

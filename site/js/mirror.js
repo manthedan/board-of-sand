@@ -44,7 +44,7 @@ const kind = k => (k > 2 && k & 1 ? 'fifteen' : 'lights'), nth = k => (k < 3 ? k
 
 export class Mirror extends World {
   constructor({ seed, saved }) {
-    super({ seed, law: 'mirror', saved }); this.falls = true; this.seen = null; this.left = false; this.games = {};
+    super({ seed, law: 'mirror', saved }); this.falls = true; this.seen = null; this.left = false; this.dim = 1; this.games = {};
     for (const id of Object.keys(PLAYED)) this.games[id] = { ...GAMES[id], ...PLAYED[id], act: () => false, status: () => null, undo: undefined, sealed: undefined, shut: undefined, wound: undefined, stake: () => '' };
   }
   typeOf(addr) { return kind(+addr); }
@@ -75,7 +75,7 @@ export class Mirror extends World {
 
   /** Called after the camera has moved: has it gone through a lamp since? */
   follow(e) {
-    const b = e.focus, a = this.seen;
+    const b = e.focus, a = this.seen, on = b.core.s.on, want = on ? 1 - .5 * (on.reduce((x, y) => x + y, 0) / on.length) ** 2 : 1; this.dim = Math.abs(want - this.dim) < .004 ? want : this.dim + (want - this.dim) * .07;      // where every lamp on every floor burns, the eye narrows
     if (!same(a, b)) {
       if (!e.lock) {
         const from = (deep, high) => { const out = []; let p = deep; while (p && !same(p, high) && out.length < 99) { out.push(p.slot); p = p.up; } return p && same(p, high) ? out : null; }, down = from(b, a), up = !down && from(a, b);
