@@ -413,6 +413,7 @@ export class Stage extends Engine {
   pace(d, dt) { return this.aleph.pace(d, dt); }
   crumble() { this.sand.crumble(); }
   crown(core, k) { this.sand.won(core, k, k ? null : core.v.hand); }
+  feast(core, k) { this.sand.rain(core, k); }
   carry(core, slot, k) { this.sand.carry(core, slot, k); }
   locked(core, slot, k) { this.sand.locked(core, slot, k); }
   risen(core, slot) { this.sand.risen(core, slot); }

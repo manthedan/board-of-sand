@@ -157,7 +157,7 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
   won(core) { mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; },
   lost(core, how) { if (core === engine.cam.place.core) say(lament(core, how), true); },
-  settled(place, k) { describe(); foretell(); if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
+  settled(place, k) { describe(); foretell(); if (k > 2) { const e = $('say'), was = e.classList.contains('on') ? e.textContent + ' ' : '', w = num(k); say(`${was}${w[0].toUpperCase()}${w.slice(1)} boards fell.`); sound.play('feast', place.core.level, { k }); } if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
   memory: () => mem,
   // what really happened, for whoever tells stories (stage/aleph-words.js)
   back(core, cell, by) { deed({ back: { game: core.type, cell, by: by.type } }); }, key(core, cell, by) { deed({ key: { game: core.type, cell, by: by.type } }); }, mirror(n) { deed({ mirror: Math.max(n, mem.deeds?.mirror || 0) }); },

@@ -54,6 +54,11 @@ export class Sand {
     const v = core.v; v.wonAt = this.stage.now; v.wonK = k; v.wonLead = k ? .05 : this.lead(core); const e = slot && v.map && v.map.get(slot), f = v.flash; v.wonXY = e ? this.mid(e.m) : f ? [f.x, f.y] : v.changedXY || [0, 0];
     this.wins = { core, k, t: this.now + v.wonLead, out: 0, sp: this.motes ? this.motes.space(core, this.now) : 0 };
   }
+  /** The end of a long chain: the gold that ran over all those boards comes down on this one, slowly, turning in the light. */
+  rain(core, k) {
+    if (!this.motes) return; const s = this.motes.space(core, this.now); this.stage.touch(8500);
+    for (let i = 0, n = this.n(60 + 45 * Math.min(k, 9)); i < n; i++) this.motes.add(LEAF, s, this.now + .3 + 2.6 * Math.sqrt(rnd()), between(-.85, .85), between(-.8, .8), between(.42, 1.05), between(-.05, .05), between(-.05, .05), 0, between(3.6, 6), between(.0032, .0085), 2.4, between(.36, .62), ...GOLD, 1);
+  }
   /** The slab leaves its seat; it will come down when the flight that carries it ends. */
   carry(core, id, k) { if (!this.stage.reduced) this.slab = { core, id, k, t0: this.stage.now, rise: 420 - 30 * k, h: .34 + .03 * k, drop: 190 - 12 * k, flew: false }; }
   /** It is down. The boon goes out from it. */

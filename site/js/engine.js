@@ -304,6 +304,8 @@ export class Engine {
 
   // moments of a win, for whoever paints them
   crown(core, k) { core.v.wonAt = this.now; core.v.wonK = k; }
+  /** Three boards or more have fallen, and here it ends. */
+  feast() {}
   carry(core, slot, k) {}
   locked(core, slot, k) {}
   risen(core, slot) {}       // a lost board comes back to life
@@ -331,7 +333,7 @@ export class Engine {
         await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;
         p = u;
       }
-    } finally { if (!away()) { this.lock = this.brisk = false; this.hooks.settled?.(this.cam.place, k); } }
+    } finally { if (!away()) { this.lock = this.brisk = false; if (k > 2) this.feast(this.cam.place.core, k); this.hooks.settled?.(this.cam.place, k); } }
   }
   /** The same without the show, for a win that was cut short in a place you have left since. */
   settle(core) {

@@ -580,6 +580,11 @@ SOUNDS.aleph = (s, level, big, k) => {
 SOUNDS.fuse = (s, level, big, k) => {
   for (let i = 0; i < Math.min(k, 9); i++) s._string(2 * i - level, big, { at: .25 + i * .15 + rnd(0, .012), gain: .085 * .95 ** i, cut: 2600, fade: 1.5, far: .75, pan: (i % 2 ? 1 : -1) * .06 * i });
 };
+// The end of a long chain: its gold comes down, a note for every board and a few more, from high up, never quite in step.
+SOUNDS.feast = (s, level, big, k) => {
+  const n = home(level), [a, b] = TRIAD[mod(n, 7)], tones = [0, a, b]; let at = .5;
+  for (let i = 0, m = Math.min(14, 5 + k); i < m; i++) { const j = m - 1 - i; s._string(n + tones[j % 3], big * .4, { at, gain: .10 * (1 - .4 * i / m), rate: 2 ** (1 + (j / 6 | 0)), cut: 7500, fade: 1.6, far: .7, pan: rnd(-.45, .45) }); at += .13 + .05 * i / m * 6 + rnd(0, .07); }
+};
 // A lost board comes back: the slack string of its loss is drawn tight again.
 SOUNDS.risen = (s, level, big) => {
   const n = home(level), draw = (from, len) => { const c = new Float32Array(Math.round(60 * len)); for (let i = 0; i < c.length; i++) { const t = i / 60; c[i] = 1 - from * Math.exp(-((t / .34) ** 1.7)) * (1 + .03 * Math.sin(TAU * 6 * t)); } return c; };
