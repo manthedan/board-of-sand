@@ -157,7 +157,7 @@ export class Lens {
       const a = W(this.ao); L.into(a); a.cam.value.copy(camera.matrixWorld); a.c.value = this.fresh ? this.clean : this.echo.texture; a.px.value.set(1 / this.w, 1 / this.h); a.focal.value = this.h / 2 * e[5]; this.time('corners', () => { this.run(this.ao, this.aoA);
         const x = W(this.aoX), y = W(this.aoY); [x.t.value, x.t2.value] = this.aoA.textures; x.px.value.set(2 / this.w, 2 / this.h); this.run(this.aoX, this.aoB); [y.t.value, y.t2.value] = this.aoB.textures; y.px.value.set(2 / this.w, 2 / this.h); this.run(this.aoY, this.aoF); }); M.uAo.value = this.aoF.textures[0]; M.uSoft.value = this.aoF.textures[1];
       } else M.uAo.value = M.uSoft.value = this.clean;
-    if (t.pre) { r.setRenderTarget(this.hdr); r.clear(true, false, false); }
+    if (t.pre) { r.setRenderTarget(this.hdr); r.setClearColor(M.uFog.value, t.ao ? 0 : 1); r.clear(true, false, false); }      // drawing shadows, three.js leaves white behind
     this.time('stone', () => r.render(scene, camera)); r.shadowMap.needsUpdate = false; scene.background = bg;
     let src = this.hdr.texture, hz = this.clean;
     if (t.ao) { const c = this.copy.uniforms; c.t.value = src; c.px.value.set(1 / this.w, 1 / this.h); this.time('echo', () => this.run(this.copy, this.echo)); this.fresh = false; }
