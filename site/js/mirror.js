@@ -60,7 +60,8 @@ export class Mirror extends World {
   turn(e, slot, inward) {
     const c = this.seen.core, s = c.s; if (!inward && !s.path.length) { this.left = true; return; } if (inward && this.left) { this.left = false; return; }      // out of the outermost of them, or back in before it was too late
     const i = +slot.slice(1), at = c.v.at ||= {}; for (const j of around(s.n, i)) { s.on[j] ^= 1; at[j] = (e.now + (j === i ? 0 : 90)) / 1000; } inward ? s.path.push(slot) : s.path.pop();
-    c.ver++; c.n++; c.touched = true; this.stamp(c); e.hint = null; e.hooks.sound?.(inward ? 'place' : 'reply', c.level); e.touch(900); e.hooks.change?.(c);
+    c.ver++; c.n++; c.touched = true; this.stamp(c); e.hint = null; e.touch(900); e.hooks.change?.(c);
+    e.hooks.sound?.(inward ? 'place' : 'reply', c.level - s.path.length);      // every floor has its own note, one step above the floor around it
   }
   redeal(core) { super.redeal(core); core.game = this.game; }
 

@@ -313,7 +313,7 @@ export class Engine {
         p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
         const m = this.cellM(u.core, slot), was = u.core.over, shut = this.shut(u.core), cell = this.cellOf(u.core, slot).label; let msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; this.risen(u.core, slot); this.hooks.back?.(u.core, cell, p.core); }
         u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k);
-        this.changed(u.core, true); if (shut && !u.core.over && !this.shut(u.core)) { msg += ' Now it can be finished.'; this.hooks.key?.(u.core, cell, p.core); }      // the board that could only be helped from inside has been
+        this.changed(u.core, true); if (shut && !u.core.over && !this.shut(u.core)) { msg += ' Now it can be finished.'; this.hooks.key?.(u.core, cell, p.core); this.hooks.sound?.('open', u.core.level); }      // the board that could only be helped from inside has been
         this.hooks.sound?.(was ? 'risen' : 'boon', u.core.level, { k }); this.hooks.say?.(msg);
         if (u.core.over !== 'won') { if (u.core.over) this.hooks.lost?.(u.core, u.core.over); break; }
         await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;

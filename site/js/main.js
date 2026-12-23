@@ -102,6 +102,8 @@ function describe() {
   }
   document.title = 'The Board of Sand';
 }
+/** Three boards or more stand ready to fall: hear it once, when you come under them. */
+const heard = new Set(); function foretell() { const p = engine.cam.place, n = mem.begun && !engine.lock && !p.core.over ? engine.fuse(p).length + 1 : 0, k = p.core.addr + '/' + n; if (n < 3 || heard.has(k)) return; heard.add(k); sound.play('fuse', p.core.level, { k: n }); }
 /** Where a lamp stands, in words. */
 const spotOf = (core, slot) => { const n = core.s.n, i = +slot.slice(1), r = i / n | 0, c = i % n; return r === n >> 1 && c === n >> 1 && n & 1 ? 'the middle lamp' : `lamp ${num(c + 1)} of row ${num(r + 1)}`; };
 /** The gold line, and under it what this board says of itself. Where there is room for one only, the one that matters more. */
@@ -119,6 +121,7 @@ function say(t, hold) {
   e.textContent = t; e.classList.add('on'); $('inside').classList.remove('on');
   if (!hold) sayT = setTimeout(() => e.classList.remove('on'), 3400);
 }
+let pane = null, n = 0;
 function peek(id) {      // what is in the cell under the pointer?
   const e = $('inside');
   if (engine.choosing && engine.settled) { if (id) $('say').classList.remove('on'); else say(CHOOSE, true); }      // while a cell is being chosen, what is in it matters more than the invitation to choose
@@ -128,7 +131,7 @@ function peek(id) {      // what is in the cell under the pointer?
   b.textContent = child === core ? 'this very board' : child.game.name;
   const w = engine.choosing ? omens.inside(core, id) : '', i = document.createElement('i'); i.textContent = w;
   e.replaceChildren(label + ', holding ', b, (child !== core && child.over === 'won' ? ', won' : '') + (w ? '.' : ''), ...(w ? [i] : []));
-  e.classList.add('on');
+  e.classList.add('on'); if (engine.choosing && pane !== core.addr + id) sound.play('glass', core.level, { k: n++ }); pane = engine.choosing ? core.addr + id : null;
 }
 
 /** A board is over, and not won. There are always two ways on. */
@@ -144,11 +147,11 @@ const canvas = $('world');
 world = makeWorld('mixed');
 const flat = /[?&]flat\b/.test(location.search) || !window.DecompressionStream || !document.createElement('canvas').getContext('webgl2');      // the sculptures come packed
 engine = new (flat ? Engine : Stage)(canvas, world, {
-  arrive(p) { describe(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
+  arrive(p) { describe(); foretell(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
   won(core) { mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; },
   lost(core, how) { if (core === engine.cam.place.core) say(lament(core, how), true); },
-  settled(place, k) { if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
+  settled(place, k) { describe(); foretell(); if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
   memory: () => mem,
   // what really happened, for whoever tells stories (stage/aleph-words.js)
   back(core, cell, by) { deed({ back: { game: core.type, cell, by: by.type } }); }, key(core, cell, by) { deed({ key: { game: core.type, cell, by: by.type } }); }, mirror(n) { deed({ mirror: Math.max(n, mem.deeds?.mirror || 0) }); },

@@ -574,3 +574,24 @@ SOUNDS.aleph = (s, level, big, k) => {
   all[0].onended = () => { const at = s._voices.indexOf(rec); if (at >= 0) s._voices.splice(at, 1); nodes.forEach(x => x.disconnect()); };
   s._voices.push(rec);
 };
+
+/* ---------- between the floors ---------- */
+// The boards that would fall, heard from far off before they do: the root of each win to come, one step above the last, as a win would play them.
+SOUNDS.fuse = (s, level, big, k) => {
+  for (let i = 0; i < Math.min(k, 9); i++) s._string(2 * i - level, big, { at: .25 + i * .15 + rnd(0, .012), gain: .085 * .95 ** i, cut: 2600, fade: 1.5, far: .75, pan: (i % 2 ? 1 : -1) * .06 * i });
+};
+// A lost board comes back: the slack string of its loss is drawn tight again.
+SOUNDS.risen = (s, level, big) => {
+  const n = home(level), draw = (from, len) => { const c = new Float32Array(Math.round(60 * len)); for (let i = 0; i < c.length; i++) { const t = i / 60; c[i] = 1 - from * Math.exp(-((t / .34) ** 1.7)) * (1 + .03 * Math.sin(TAU * 6 * t)); } return c; };
+  s._string(n, big, { deep: true, gain: .34, fade: 2.4, bend: draw(.44, 1.2), cut: 3200, far: .25 }); s._string(n + TRIAD[mod(n, 7)][1], big, { at: .16, gain: .24, fade: 2.2, bend: draw(.36, 1.1), cut: 4200, far: .3, pan: -.2 });
+  s._string(n + 7, big * .5, { at: .62, gain: .2, rate: 2, cut: 6000, fade: 1.4, far: .35, pan: .2 });
+};
+// The board that could not be finished can be now: a bolt, and the way stands open.
+SOUNDS.open = (s, level, big) => {
+  const n = home(level), [a, b] = TRIAD[mod(n, 7)]; s._voice('knock', { gain: .3, rate: .8 - .1 * big, far: .2 }); s._voice('tap', { at: .09, gain: .16, rate: .7 });
+  [0, b, 7, 7 + a].forEach((o, i) => s._string(n + o % 7, big * .6, { at: .2 + i * .1, gain: .2, rate: 2 ** Math.floor(o / 7), cut: 6000, fade: 1.3, far: .35, pan: -.18 + .12 * i }));
+};
+// A pane of glass set over a cell.
+SOUNDS.glass = (s, level, big, k, gap) => {
+  const n = home(level), all = [0, ...TRIAD[mod(n, 7)]]; s._voice('seed', { gain: .05, rate: 1.7 * rnd(.94, 1.06), far: .2 }); if (gap > .07) s._string(n + all[k % 3], big * .4, { gain: .055, rate: 2, cut: 7000, fade: .7, far: .5, pan: rnd(-.2, .2) });
+};
