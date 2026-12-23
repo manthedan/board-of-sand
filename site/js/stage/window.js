@@ -25,7 +25,7 @@ vec3 windows(vec3 w, float own) {
 `;
 
 /* ---------- cutting the window ---------- */
-const P = 256, N = 128, SHAPE = .62, SIGMA = [1.2, 3.2, 7.5, 13];      // the drawing; the window; how much of it the shape fills; how soft the four pictures are, in its pixels
+const P = 192, N = 112, SHAPE = .62, SIGMA = [1.05, 2.8, 6.6, 11.4];      // the drawing; the window; how much of it the shape fills; how soft the four pictures are, in its pixels
 const star = (g, x, y, r, n = 8, k = .765) => { g.moveTo(x, y - r); for (let i = 1; i < 2 * n; i++) { const a = i * Math.PI / n, q = i & 1 ? r * k : r; g.lineTo(x + q * Math.sin(a), y - q * Math.cos(a)); } g.closePath(); };
 const arch = (g, x0, x1, y0, y1) => { const m = (x0 + x1) / 2, w = (x1 - x0) / 2; g.moveTo(x0, y1); g.lineTo(x0, y0 + w * 1.15); g.bezierCurveTo(x0, y0 + w * .55, m - w * .42, y0 + w * .26, m, y0); g.bezierCurveTo(m + w * .42, y0 + w * .26, x1, y0 + w * .55, x1, y0 + w * 1.15); g.lineTo(x1, y1); g.closePath(); };
 /** Carved screens for cells with nothing in them: every game has its own. */
@@ -53,33 +53,36 @@ const SAUCER = g => {      // the rim of a cold lamp: all the light there is com
   g.lineWidth = 62; g.beginPath(); g.moveTo(420, 806); g.bezierCurveTo(240, 760, 130, 620, 130, 450); g.bezierCurveTo(130, 240, 300, 80, 500, 80); g.bezierCurveTo(700, 80, 870, 240, 870, 450); g.bezierCurveTo(870, 620, 760, 760, 580, 806); g.bezierCurveTo(545, 830, 540, 880, 500, 930); g.bezierCurveTo(460, 880, 455, 830, 420, 806); g.closePath(); g.stroke();
 };
 
+const curve = (n, f) => Float32Array.from({ length: n }, (_, i) => f(i)), far = (a, b) => curve(3060, i => ss(a, b, Math.sqrt(i * 64) / 255)), SOLID = curve(256, i => ss(150, 235, i)), OTHER = far(.07, .2), LEAD = far(.12, .34);      // from how unlike two colours are, squared, to how much of a line there is between them
+const heap = new Float32Array(4096 * 4), I0 = P * .06 | 0, I1 = Math.ceil(P * .94);
 /** The commonest colour of what light comes through; null if there is nothing there. */
-function common(d, w) { const n = new Float32Array(4096), sum = new Float32Array(4096 * 3); let b = 0; for (let i = 0, j = 0; j < w.length; i += 4, j++) { const a = d[i + 3] > 150 ? w[j] : 0; if (a < .3) continue; const k = d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4; n[k] += a; sum[k * 3] += d[i] * a; sum[k * 3 + 1] += d[i + 1] * a; sum[k * 3 + 2] += d[i + 2] * a; if (n[k] > n[b]) b = k; } return n[b] ? [sum[b * 3] / n[b], sum[b * 3 + 1] / n[b], sum[b * 3 + 2] / n[b]] : null; }
+function common(d, w) { const n = heap; n.fill(0); let b = 0; for (let y = I0; y < I1; y += 2) for (let x = I0, j = y * P + x; x < I1; x += 2, j += 2) { const a = w[j], i = j * 4; if (a < .3 || d[i + 3] < 151) continue; const k = (d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4) * 4; n[k] += a; n[k + 1] += d[i] * a; n[k + 2] += d[i + 1] * a; n[k + 3] += d[i + 2] * a; if (n[k] > n[b]) b = k; } return n[b] ? [n[b + 1] / n[b], n[b + 2] / n[b], n[b + 3] / n[b]] : null; }
 
 export class Windows {
   constructor() { const c = document.createElement('canvas'); c.width = c.height = P; this.g = c.getContext('2d', { willReadFrequently: true }); this.all = new Map(); this.raw = new Float32Array(P * P); this.jobs = []; }
+  paint(f) { const g = this.g, k = P / 1240; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, P, P); g.setTransform(k, 0, 0, k, 120 * k, 120 * k); g.px = .5; g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.save(); try { f(g); } catch { /* a face that cannot be drawn is an empty cell */ } g.restore(); }
+  /** From a drawing to a window. What stands on the tile is where light comes through; a veil over the cell is not (many faces begin with one). If the face is
+      a slab, it is what is let into the slab, or the hole in it. Lines of another colour are the lead between the panes, so that a knight keeps his eye. */
+  *read(lead) {
+    const R = this.raw, D = this.g.getImageData(0, 0, P, P).data; yield; const g0 = (P * .157 | 0) * (P + 1) * 4, slab = D[g0 + 3] > 200 && D[(P * .843 | 0) * (P + 1) * 4 + 3] > 200, r0 = D[g0], a0 = D[g0 + 1], b0 = D[g0 + 2], in0 = Math.ceil(P * .1), in1 = P * .9 | 0;
+    if (!slab) for (let i = 0, j = 3; i < R.length; i++, j += 4) R[i] = SOLID[D[j]];
+    else { R.fill(0); for (let y = in0; y <= in1; y++) for (let x = in0, i = y * P + x, j = i * 4; x <= in1; x++, i++, j += 4) { const o = SOLID[D[j + 3]], r = D[j] - r0, a = D[j + 1] - a0, b = D[j + 2] - b0; R[i] = 1 - o + o * OTHER[r * r + a * a + b * b >> 6]; } }
+    yield; const hue = this.hue = common(D, R); let n = 0;
+    if (lead && hue) { const r0 = hue[0] | 0, a0 = hue[1] | 0, b0 = hue[2] | 0; for (let y = I0; y < I1; y++) for (let x = I0, i = y * P + x, j = i * 4; x < I1; x++, i++, j += 4) if (R[i] && D[j + 3] > 150) { const r = D[j] - r0, a = D[j + 1] - a0, b = D[j + 2] - b0; R[i] *= 1 - .82 * LEAD[r * r + a * a + b * b >> 6]; } }
+    for (let y = P >> 2; y < P * .75; y++) for (let x = P >> 2; x < P * .75; x++) n += R[y * P + x]; n /= P * P / 4; yield; return n > .03 && n < .985;
+  }
   /** How light falls through the piece in this cell: P x P numbers, 0 shut, 1 open. */
-  draw(core, slot, now) {
-    const g = this.g, R = this.raw, pal = palette(core.v.tint || M.lapis), { game, s, v } = core; let n = 0, D = null;
-    const paint = f => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, P, P); const k = P / 1240; g.setTransform(k, 0, 0, k, 120 * k, 120 * k); g.px = .5; g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.save(); try { f(); } catch { /* a face that cannot be drawn is an empty cell */ } g.restore(); return D = g.getImageData(0, 0, P, P).data; };
-    // What stands on the tile is where light comes through; a veil over the cell is not (many faces begin with one). If the face is a slab, it is what is
-    // let into the slab, or the hole in it. Lines of another colour are the lead between the panes, so that a knight keeps his eye.
-    const read = lead => {
-      const g0 = (P * .157 | 0) * (P + 1) * 4, slab = D[g0 + 3] > 200 && D[(P * .843 | 0) * (P + 1) * 4 + 3] > 200, r0 = D[g0], a0 = D[g0 + 1], b0 = D[g0 + 2], in0 = P * .1, in1 = P * .9;
-      for (let i = 0, j = 0; i < R.length; i++, j += 4) { const x = i % P, y = i / P | 0, o = ss(150, 235, D[j + 3]); R[i] = !slab ? o : x < in0 || y < in0 || x > in1 || y > in1 ? 0 : 1 - o + o * ss(.07, .2, Math.hypot(D[j] - r0, D[j + 1] - a0, D[j + 2] - b0) / 255); }
-      this.hue = common(D, R); n = 0; if (lead && this.hue) { const [r, a, b] = this.hue; for (let i = 0, j = 0; i < R.length; i++, j += 4) if (D[j + 3] > 150) R[i] *= 1 - .82 * ss(.12, .34, Math.hypot(D[j] - r, D[j + 1] - a, D[j + 2] - b) / 255); }
-      for (let y = P >> 2; y < P * .75; y++) for (let x = P >> 2; x < P * .75; x++) n += R[y * P + x]; n /= P * P / 4; return n > .03 && n < .985;
-    };
-    if (core.type === 'lights' && slot) { paint(() => (s.on[+slot.id.slice(1)] ? TONGUE : SAUCER)(g)); read(false); this.hue = null; return R; }
-    if (slot) { paint(() => game.face?.(g, s, slot, pal, v, now)); if (read(true)) return R; paint(() => game.cell?.(g, s, slot, pal, v, now)); if (read(true)) return R; }      // nothing stands there, but the tile itself may be carved
-    paint(() => SCREENS[SCREEN[core.type] ?? hash(core.type) % SCREENS.length](g)); read(false); this.hue = null; return R;
+  *draw(core, slot, now) {
+    const pal = palette(core.v.tint || M.lapis), { game, s, v } = core;
+    if (slot && core.type !== 'lights') for (const how of ['face', 'cell']) { this.paint(g => game[how]?.(g, s, slot, pal, v, now)); yield; if (yield* this.read(true)) return; }      // where nothing stands, the tile itself may be carved
+    this.paint(core.type === 'lights' && slot ? s.on[+slot.id.slice(1)] ? TONGUE : SAUCER : SCREENS[SCREEN[core.type] ?? hash(core.type) % SCREENS.length]); yield; yield* this.read(false); this.hue = null;
   }
   /** In small steps, because it is done while the camera flies. */
   *make(e, core, slot, now) {
-    const R = this.draw(core, slot, now); e.hue = this.hue; yield; let x0 = P, x1 = 0, y0 = P, y1 = 0; for (let y = 0, i = 0; y < P; y++) for (let x = 0; x < P; x++, i++) if (R[i] > .3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    yield* this.draw(core, slot, now); const R = this.raw; e.hue = this.hue; let x0 = P, x1 = 0, y0 = P, y1 = 0; for (let y = 0, i = 0; y < P; y++) for (let x = 0; x < P; x++, i++) if (R[i] > .3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     // every shape as large as it can be: a small dot in the middle of a cell is a small dot no longer
-    const w = Math.max(x1 - x0, y1 - y0, P * .22) + 2, k = w / (N * SHAPE), ox = (x0 + x1) / 2, oy = (y0 + y1) / 2; let a = new Float32Array(N * N), b = new Float32Array(N * N); const out = new Uint8Array(N * N * 4), m = Math.max(1, Math.ceil(k * 1.2));
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let q = 0; for (let v = 0; v < m; v++) for (let h = 0; h < m; h++) { const x = Math.round(ox + (i + (h + .5) / m - N / 2) * k), y = Math.round(oy + (N / 2 - j - (v + .5) / m) * k); if (x >= 0 && y >= 0 && x < P && y < P) q += R[y * P + x]; } a[j * N + i] = q / (m * m); }
+    const w = Math.max(x1 - x0, y1 - y0, P * .22) + 1.5, k = w / (N * SHAPE), ox = (x0 + x1) / 2, oy = (y0 + y1) / 2; let a = new Float32Array(N * N), b = new Float32Array(N * N); const out = new Uint8Array(N * N * 4), m = Math.max(1, Math.ceil(k * 1.2));
+    for (let j = 0; j < N; j++) { if (j % 38 === 37) yield; for (let i = 0; i < N; i++) { let q = 0; for (let v = 0; v < m; v++) for (let h = 0; h < m; h++) { const x = Math.round(ox + (i + (h + .5) / m - N / 2) * k), y = Math.round(oy + (N / 2 - j - (v + .5) / m) * k); if (x >= 0 && y >= 0 && x < P && y < P) q += R[y * P + x]; } a[j * N + i] = q / (m * m); } }
     yield; let had = 0;
     for (let c = 0; c < 4; c++) {
       const s = Math.sqrt(SIGMA[c] ** 2 - had ** 2), r = Math.max(1, Math.round((Math.sqrt(4 * s * s + 1) - 1) / 2)); had = SIGMA[c];      // three boxes make a bell
