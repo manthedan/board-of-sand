@@ -150,7 +150,7 @@ the place you are in and the state of the board are one fact: `s.path` is both. 
   the boards after loading, `meet` joins what two windows did.
 - A new game takes part by itself. It needs a sign in `signs.js`, a place in the rings of `games/well.js` and a name in `CALLED`; if people find it harder than `auto` does, a `CAP`.
 - `tools/descent.mjs [part ...] [long]` holds the rules under whole descents, random hands, reloads, crashes, two windows and a full memory. `tools/well.mjs [site] [keys|finger|still|flat]`
-  is a visitor in a real browser. `tools/odds.mjs [descents=40] [home=0] [hand=.06]` plays whole descents and says how many tablets come home, how long it takes and where the lamps go
+  is a visitor in a real browser. `tools/chaos.mjs 240 <seed> well` is one with bad manners. `tools/odds.mjs [descents=40] [home=0] [hand=.06]` plays whole descents and says how many tablets come home, how long it takes and where the lamps go
   out. Run it after touching `lamps`, `floors`, `hard` or a gift.
 
 ## Words

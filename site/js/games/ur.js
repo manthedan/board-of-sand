@@ -217,7 +217,7 @@ export default {
         Object.assign(k, { x: X0 + c * P + IN, y: Y0 + r * P + IN, s: P - 2 * IN, tint: TINT[kindAt[q]] });
       } else {
         Object.assign(k, seat(n, who, i, p ? HOMEY : WAITY), { tint: p ? pal.accent : pal.cell });
-        k.label += p ? ' at home' : ', still waiting';
+        k.label += p ? ' at home' : ' that still waits';
       }
       (s.hop && s.hop[0] === who && s.hop[1] === i ? late : out).push(k);
     });
