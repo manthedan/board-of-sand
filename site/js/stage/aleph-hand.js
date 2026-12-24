@@ -222,10 +222,17 @@ export class Hand {
   }
 
   /* ---------- without motion ---------- */
-  /** Your boards stand around the picture, each quite still. */
+  /** Your boards stand around the picture, each quite still: a place is kept for one whose picture is still being made, and nobody moves over when it comes. Null: not yet. */
   shelf() {
-    const s = this.s, k = s.dpr || 1, f = { cx: s.frame.cx / k, cy: s.frame.cy / k, size: s.frame.size / k }, tall = s.W < s.H, seen = new Set(), all = this.items.filter(it => it.row === undefined && this.can(it.e) && !this.a.boards.want(it.e.layer) && !seen.has(it.e) && seen.add(it.e)), self = all.find(it => it.self), own = all.filter(it => !it.self), n = tall ? 3 : 4, list = self ? [...own.slice(0, n - 1), self] : own.slice(0, n), h = f.size * .4;
-    const w = tall ? Math.min(104, (innerWidth - 40) / 3 - 12) : clamp((f.cx - h) * .5, 84, 190); list.forEach((it, i) => { const [x, y] = tall ? [f.cx + (i - (list.length - 1) / 2) * (w + 14), Math.max(w / 2 + 12, f.cy - h - w / 2 - 26)] : [f.cx + (i & 1 ? 1 : -1) * (h + (f.cx - h) * .5), f.cy + (i < 2 ? -1 : 1) * (list.length > 2 ? .24 : 0) * f.size]; it.quad = { p: [[x - w / 2, y - w / 2], [x + w / 2, y - w / 2], [x + w / 2, y + w / 2], [x - w / 2, y + w / 2]], near: 1, size: w, t: s.now }; it.rect = [x, y, w]; }); for (const it of this.items) if (!list.includes(it)) it.quad = null; return list;
+    const s = this.s, k = s.dpr || 1, f = { cx: s.frame.cx / k, cy: s.frame.cy / k, size: s.frame.size / k }, h = f.size * .4, seen = new Set(), all = this.items.filter(it => it.row === undefined && this.can(it.e) && !seen.has(it.e) && seen.add(it.e)), self = all.find(it => it.self), own = all.filter(it => !it.self);
+    // beside the picture where there is room for them, on one side or on both; if there is none, in a row above it
+    const sides = s.W < s.H ? [] : [[-1, f.cx - h], [1, innerWidth - f.cx - h]].filter(a => a[1] > 108), n = sides.length === 2 ? 4 : 3, list = self ? [...own.slice(0, n - 1), self] : own.slice(0, n), rows = Math.ceil(list.length / (sides.length || 1));
+    const w = sides.length ? clamp(Math.min(...sides.map(a => a[1])) * .5, 84, Math.min(190, f.size * .28)) : Math.min(104, (innerWidth - 40) / 3 - 12);
+    list.forEach((it, i) => {
+      const [side, room] = sides[i % sides.length] || [], [x, y] = side ? [f.cx + side * (h + room * .5), f.cy + (Math.floor(i / sides.length) - (rows - 1) / 2) * (rows > 2 ? .32 : .48) * f.size] : [f.cx + (i - (list.length - 1) / 2) * (w + 14), Math.max(w / 2 + 12, f.cy - h - w / 2 - 26)];
+      it.quad = { p: [[x - w / 2, y - w / 2], [x + w / 2, y - w / 2], [x + w / 2, y + w / 2], [x - w / 2, y + w / 2]], near: 1, size: w, t: s.now }; it.rect = [x, y, w];
+    });
+    for (const it of this.items) if (!list.includes(it) || this.a.boards.want(it.e.layer)) it.quad = null; else it.came ??= s.now; return list.map(it => (it.quad ? it : null));
   }
   /** And the large picture in the middle, if it is one of them. */
   shelved(x, y) { for (const it of this.items) if (it.quad && this.can(it.e) && this.off(it.quad, x, y) <= 12) return it; const { frame: f, dpr: k = 1 } = this.s, m = this.middle; return m && this.can(m.e) && Math.max(Math.abs(x - f.cx / k), Math.abs(y - f.cy / k)) < f.size * .4 / k ? m : null; }
