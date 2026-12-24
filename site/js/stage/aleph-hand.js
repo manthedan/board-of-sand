@@ -60,7 +60,7 @@ export class Hand {
       const to = it === on ? 1 : 0; it.warm = Math.abs(to - it.warm) < .003 ? to : lerp(it.warm, to, to ? .16 : .07); if (it === this.got?.it) continue;
       const W = this.pose(it, u, m3); if (!W || !this.ready(it)) { it.quad = null; if (it === this.sel) this.sel = null; continue; }
       (it.W ||= new THREE.Matrix4()).copy(W); const n = this.mark(), v = this.veil(it, W); this.lean(it, W); this.draw(it, W); if (v > 0) this.each(n, (A, o) => { A[o + 16] = Math.max(A[o + 16], v); }, (A, o) => { A[o + 16] *= 1 - v; });
-      it.quad = v < .6 ? this.quad(W) : null; const l = it.trail ||= []; while (l.length && s.now - l[0].t > LATE) l.shift(); if (it.quad && !(s.now - l.at(-1)?.t < 40)) l.push(it.quad);
+      it.quad = v < .6 ? this.quad(W) : null; const l = it.trail ||= []; while (l.length && s.now - l[0].t > LATE) l.shift(); if (it.quad && !(s.now - l.at(-1)?.t < 40)) { it.quad.over = this.a.others.filter(o => o.near < it.quad.near); l.push(it.quad); }
     }
   }
   /** Is it carved? If not, a little of that work is done now, and it will come by next time. */
@@ -103,13 +103,13 @@ export class Hand {
   }
   /** Which of your boards is at this point? What is nearer to you and not yours stands in the way of it. */
   hit(x, y, kind = 'mouse', late = false) {
-    if (!this.inside || this.got) return null; const touch = kind !== 'mouse'; let best = null, score = 1e9;
+    if (!this.inside || this.got) return null; const touch = kind !== 'mouse', free = (q, l) => !l.some(o => o.near < q.near && !this.off(o, x, y)); let best = null, score = 1e9;
     for (const it of this.items) {
-      const Q = it.quad, can = this.can(it.e); let d = Q && can && Q.size >= (touch ? 26 : 20) ? this.off(Q, x, y) : 1e9; const reach = touch ? Math.max(NEAR.touch, (FINGER - (Q?.size || 0)) / 2) : NEAR.mouse;
-      if (late && can) for (const q of it.trail || []) if (q.size >= 26 && this.s.now - q.t < LATE) d = Math.min(d, this.off(q, x, y) + 1 + (this.s.now - q.t) / 100); if (d > reach) continue;      // a hand is always a little behind what it sees
+      const Q = it.quad, can = this.can(it.e); let d = Q && can && Q.size >= (touch ? 26 : 20) && (late && it.warm > .3 || free(Q, this.a.others)) ? this.off(Q, x, y) : 1e9; const reach = touch ? Math.max(NEAR.touch, (FINGER - (Q?.size || 0)) / 2) : NEAR.mouse;
+      if (late && can) for (const q of it.trail || []) if (q.size >= 26 && this.s.now - q.t < LATE && free(q, q.over)) d = Math.min(d, this.off(q, x, y) + 1 + (this.s.now - q.t) / 100); if (d > reach) continue;      // a hand is always a little behind what it sees, and what slid in front of it meanwhile it has not seen
       const n = d * 1000 + (Q || it.trail.at(-1)).near; if (n < score) { score = n; best = it; }
     }
-    if (best?.quad && !(late && best.warm > .3)) for (const o of this.a.others) if (o.near < best.quad.near && !this.off(o, x, y)) return null; return best;
+    return best;
   }
   under() { const p = this.at; return p && this.s.now - (this.a.skipping || -1e9) > 0 ? this.hit(p[0], p[1]) : null; }
 
