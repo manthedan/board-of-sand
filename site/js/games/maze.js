@@ -12,8 +12,13 @@ const here = s => s.path[s.path.length - 1];
 const toward = (n, a, b) => [0, 1, 2, 3].find(d => beside(n, a, d) === b);
 
 const plans = new Map();
-/** Everything there is to know about a maze, worked out once: passages, doors, and the way from every room. */
+let last = { s: null, P: null };
+/** Everything there is to know about a maze, worked out once: passages, doors, and the way from every room. It is asked about the same maze some hundred times in a row; whether that is still the same takes six looks (doors and keys only ever come and go at the end of their lists, or the lists are new). */
 function plan(s) {
+  const l = last, D = s.doors, K = s.keys; if (l.s === s && l.w === s.w && l.goal === s.goal && l.from === s.path[0] && l.D === D && l.d === D[D.length - 1] && l.nd === D.length && l.K === K && l.k === K[K.length - 1] && l.nk === K.length) return l.P;
+  const P = planned(s); last = { s, P, w: s.w, goal: s.goal, from: s.path[0], D, d: D[D.length - 1], nd: D.length, K, k: K[K.length - 1], nk: K.length }; return P;
+}
+function planned(s) {
   const id = `${s.w}/${s.doors.join(';')}/${s.keys.join(';')}/${s.path[0]}/${s.goal}`; let P = plans.get(id);
   if (P) return P;
   const n = s.n, N = n * n, to = new Int8Array(N * 4).fill(-1), lock = new Int8Array(N * 4).fill(-1), key = new Int8Array(N).fill(-1);

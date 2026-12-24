@@ -9,19 +9,40 @@ const SET = ['fillStyle', 'strokeStyle', 'lineCap', 'lineJoin', 'font', 'textAli
 
 /** Stands in for a 2D context, and writes down what it is told: which stroke, how many numbers, the numbers. A word is written as its place in a list. */
 class Pen {
-  constructor() { this.n = new Float64Array(8192); this.px = 1; this.words = []; this.known = new Map(); this.start(); }
+  constructor() { this.n = new Float64Array(8192); this.room = 8128; this.px = 1; this.words = []; this.known = new Map(); this.start(); }
   start() { this.end = 0; this.wrote = false; this.a = 1; this.kept = []; }
   word(w) { let i = this.known.get(w); if (i === undefined) { this.known.set(w, i = this.words.length); this.words.push(w); } return i; }
+  /** There is always room for one more stroke of up to 62 numbers. */
+  more() { const n = this.n; this.n = new Float64Array(n.length * 2); this.n.set(n); this.room = this.n.length - 64; }
   put(k, a) {
-    let n = this.n, i = this.end; if (i + a.length + 16 > n.length) { this.n = new Float64Array(n.length * 2); this.n.set(n); n = this.n; }
+    while (this.end + a.length + 16 > this.room) this.more(); const n = this.n; let i = this.end;
     n[i++] = k; const at = i++; for (const x of a) if (x === undefined) break; else if (typeof x === 'string') n[i++] = this.word(x); else if (typeof x === 'object') for (const y of x) n[i++] = y; else n[i++] = x; n[at] = i - at - 1; this.end = i;
   }
+  five(k, a, b, c, d, e) { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 5; n[i + 2] = a; n[i + 3] = b; n[i + 4] = c; n[i + 5] = d; n[i + 6] = e; if ((this.end = i + 7) > this.room) this.more(); }
+  /** One word or one number for a property. */
+  one(k, x) { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 1; n[i + 2] = typeof x === 'string' ? this.word(x) : x; if ((this.end = i + 3) > this.room) this.more(); }
   /** Only this is ever read back. */
   get globalAlpha() { return this.a; }
-  set globalAlpha(a) { if (a >= 0 && a <= 1) { this.a = a; this.put(64 + SET.indexOf('globalAlpha'), [a]); } }
+  set globalAlpha(a) { if (a >= 0 && a <= 1) { this.a = a; this.one(ALPHA, a); } }
 }
-DO.forEach((name, k) => { Pen.prototype[name] = function (...a) { if (name === 'save') this.kept.push(this.a); else if (name === 'restore' && this.kept.length) this.a = this.kept.pop(); else if (name === 'fillText') this.wrote = true; this.put(k, a); }; });
-SET.forEach((name, k) => { if (name !== 'globalAlpha') Object.defineProperty(Pen.prototype, name, { set(x) { this.put(64 + k, [x]); } }); });
+const ALPHA = 64 + SET.indexOf('globalAlpha');
+/** What each stroke needs is known by its name: how many numbers. So each gets a writer of its own that puts them straight in their places. Only the few that come in several shapes are looked at one by one (put). */
+const WRITE = {
+  0: k => function () { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 0; if ((this.end = i + 2) > this.room) this.more(); },
+  1: k => function (a) { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 1; n[i + 2] = a; if ((this.end = i + 3) > this.room) this.more(); },
+  2: k => function (a, b) { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 2; n[i + 2] = a; n[i + 3] = b; if ((this.end = i + 4) > this.room) this.more(); },
+  4: k => function (a, b, c, d) { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 4; n[i + 2] = a; n[i + 3] = b; n[i + 4] = c; n[i + 5] = d; if ((this.end = i + 6) > this.room) this.more(); },
+  6: k => function (a, b, c, d, e, f) { const n = this.n, i = this.end; n[i] = k; n[i + 1] = 6; n[i + 2] = a; n[i + 3] = b; n[i + 4] = c; n[i + 5] = d; n[i + 6] = e; n[i + 7] = f; if ((this.end = i + 8) > this.room) this.more(); },
+}, MANY = { stroke: 0, beginPath: 0, closePath: 0, rotate: 1, moveTo: 2, lineTo: 2, translate: 2, scale: 2, quadraticCurveTo: 4, rect: 4, fillRect: 4, strokeRect: 4, clearRect: 4, setTransform: 6, bezierCurveTo: 6 };
+DO.forEach((name, k) => {
+  const none = WRITE[0](k), any = function (...a) { this.put(k, a); };
+  Pen.prototype[name] = WRITE[MANY[name]]?.(k) || {
+    save() { this.kept.push(this.a); none.call(this); }, restore() { if (this.kept.length) this.a = this.kept.pop(); none.call(this); },
+    fill(rule) { rule === undefined ? none.call(this) : this.put(k, [rule]); }, fillText(...a) { this.wrote = true; this.put(k, a); },
+    roundRect(x, y, w, h, r) { if (typeof r === 'number') this.five(k, x, y, w, h, r); else this.put(k, [x, y, w, h, r]); }, arc(x, y, r, a, b, back) { if (back === undefined) this.five(k, x, y, r, a, b); else this.put(k, [x, y, r, a, b, back]); },
+  }[name] || any;
+});
+SET.forEach((name, k) => { if (name !== 'globalAlpha') Object.defineProperty(Pen.prototype, name, { set(x) { this.one(64 + k, x); } }); });
 
 /* ---------- these four also run in the second thread, and must need nothing from outside but DO, SET, WORDS and PIC ---------- */
 /** Do what was written. */
