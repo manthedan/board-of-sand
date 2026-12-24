@@ -149,7 +149,7 @@ export class World {
       }
       return core.aleph === slot ? 1 : 0;
     }
-    if (this.well?.has(core.addr)) return 0; const all = core.loops ||= new Map(); let up = all.get(slot);      // asked for every board in sight in every frame, and always the same
+    if (this.well?.of(core)) return 0; const all = core.loops ||= new Map(); let up = all.get(slot);      // asked for every board in sight in every frame, and always the same
     if (up === undefined) { const r = new Rng(hash(this.seed + '/' + core.addr + '-' + slot + '/loop')); all.set(slot, up = r.chance(.016) ? r.pick([1, 1, 1, 2, 2, 3]) : 0); }
     return up;
   }

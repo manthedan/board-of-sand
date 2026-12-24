@@ -41,23 +41,32 @@ class Bed {
   constructor(pool, points, corners) {
     const g = this.geo = new THREE.BufferGeometry(), m = this.mesh = new THREE.Mesh(g, pool.mat); g.setDrawRange(0, 0);      // three.js sets everything up and draws nothing; then it is our turn
     m.frustumCulled = false; m.castShadow = m.receiveShadow = pool.shadow; m.customDepthMaterial = pool.depth; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.renderOrder = pool.order;
-    m.onBeforeRender = (r, s, eye) => this.order(eye); m.onAfterRender = m.onAfterShadow = r => this.draw(r); this.gaps = []; this.list = []; this.make(points, corners); this.many = [0, 1, 2].map(() => new Int32Array(256));
+    m.onBeforeRender = (r, s, eye) => this.order(eye); m.onAfterRender = m.onAfterShadow = r => this.draw(r); this.gl = pool.r3.getContext(); this.gaps = [[0, points, 0, corners]]; this.list = []; this.size = [points, corners]; this.put('A', new Float32Array(points * 4)); this.put('N', new Float32Array(points * 4)); this.put('I', new Uint32Array(corners)); this.many = [0, 1, 2].map(() => new Int32Array(256));
   }
-  /** Make the bed this big. What lies in it stays where it is. */
-  make(points, corners) {
-    const g = this.geo, was = this.A && [this.A.array, this.N.array, g.index.array], [p, c] = this.size || [0, 0], buf = (n, k) => new THREE.InterleavedBuffer(new Float32Array(n * k), k), at = (b, n, o) => new THREE.InterleavedBufferAttribute(b, n, o); if (was) g.dispose();
-    const A = this.A = buf(points, 4), N = this.N = buf(points, 4); g.setAttribute('position', at(A, 3, 0)); g.setAttribute('shape', at(A, 1, 3)); g.setAttribute('normal', at(N, 3, 0)); g.setAttribute('ao', at(N, 1, 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(corners), 1));
-    if (was) { A.array.set(was[0]); N.array.set(was[1]); g.index.array.set(was[2]); } this.gaps.push([p, points - p, c, corners - c]); this.size = [points, corners];
+  /** Three buffers: where each point is and to which shape it belongs, which way it looks and how deep it lies, and the corners. Put a new one in the place of the old one. */
+  put(what, array) {
+    const g = this.geo, gl = this.gl, flat = what === 'I', old = flat ? g.index : this[what], b = flat ? new THREE.BufferAttribute(array, 1) : new THREE.InterleavedBuffer(array, 4), at = (n, o) => new THREE.InterleavedBufferAttribute(b, n, o);
+    b.onUpload(() => { b.own = gl.getParameter(flat ? gl.ELEMENT_ARRAY_BUFFER_BINDING : gl.ARRAY_BUFFER_BINDING); }); if (old) { array.set(old.array); if (old.own) gl.deleteBuffer(old.own); }      // three.js would only let go of all of them together
+    if (flat) g.setIndex(b); else { this[what] = b; g.setAttribute(what === 'A' ? 'position' : 'normal', at(3, 0)); g.setAttribute(what === 'A' ? 'shape' : 'ao', at(1, 3)); }
   }
   /** Lay a shape down where there is room. */
   take(b) {
-    const { position: P, normal: N, ao: O } = b.geo.attributes, I = b.geo.index, v = P.count, k = I ? I.count : v, g = this.gaps.find(g => g[1] >= v && g[3] >= k); if (!g) { this.make(...this.size.map(n => Math.ceil(n * 1.5))); this.join(); return this.take(b); }
+    const { position: P, normal: N, ao: O } = b.geo.attributes, I = b.geo.index, v = P.count, k = I ? I.count : v, g = this.gap(v, k); if (!g) { while (!this.grow()); return this.take(b); }
     const at = g[0], from = g[2]; g[0] += v; g[1] -= v; g[2] += k; g[3] -= k; if (!g[1] && !g[3]) this.gaps.splice(this.gaps.indexOf(g), 1);
     const p = P.array, n = N.array, o = O.array, X = this.A.array, Y = this.N.array, J = this.geo.index.array, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0, j = at * 4, t = 0; i < v; i++, j += 4, t += 3) { X[j] = p[t]; X[j + 1] = p[t + 1]; X[j + 2] = p[t + 2]; X[j + 3] = b.id; Y[j] = n[t]; Y[j + 1] = n[t + 1]; Y[j + 2] = n[t + 2]; Y[j + 3] = o[i]; for (let e = 0; e < 3; e++) { lo[e] = Math.min(lo[e], p[t + e]); hi[e] = Math.max(hi[e], p[t + e]); } }
     for (let i = 0; i < k; i++) J[from + i] = at + (I ? I.array[i] : i);
     for (const [a, x, y] of [[this.A, at * 4, v * 4], [this.N, at * 4, v * 4], [this.geo.index, from, k]]) { a.addUpdateRange(x, y); a.needsUpdate = true; }
     b.room = [at, v, from, k]; b.mid = lo.map((l, i) => (l + hi[i]) * .5); b.geo.dispose(); b.geo = null; if (b.key[0] === 'M') b.make = null;      // a sculpted shape stays for good: this is the only copy now
   }
+  gap(v, k) { return this.gaps.find(g => g[1] >= v && g[3] >= k); }
+  /** Half as much room again: one of the three buffers at a time, for copying one takes a while. True when it is done. */
+  grow() {
+    const [p, c] = this.size, [P, C] = [p, c].map(n => Math.ceil(n * 1.5));
+    for (const k of ['A', 'N']) if (this[k].count < P) { this.put(k, new Float32Array(P * 4)); return false; }
+    this.put('I', new Uint32Array(C)); this.gaps.push([p, P - p, c, C - c]); this.join(); this.size = [P, C]; return true;
+  }
+  /** Is it getting tight? Then make room now, while nobody is on the move. One step in each frame. */
+  ease() { if (this.A.count > this.size[0] || this.gaps.reduce((n, g) => n + g[1], 0) < this.size[0] * .3 || this.gaps.reduce((n, g) => n + g[3], 0) < this.size[1] * .3) this.grow(); }
   /** Gaps that touch become one. */
   join() { const g = this.gaps.sort((a, b) => a[0] - b[0] || a[2] - b[2]), out = [g[0]]; for (const x of g.slice(1)) { const l = out[out.length - 1]; if (l[0] + l[1] === x[0] && l[2] + l[3] === x[2]) { l[1] += x[1]; l[3] += x[3]; } else out.push(x); } this.gaps = out; }
   /** Where two stones lie in the very same plane, the one drawn last is seen: from near to far by the middle of the shape, and then by age. */
@@ -101,6 +110,8 @@ export class Pool {
     return { b: this.bucket(key, () => solidGeometry({ ...src, x: src.x, y: src.y, t: tq * dim, unit: dim }, bevel, dim)), k: dim / 1000, kz: op.t / tq / 1000 };
   }
   bucket(key, make) { let b = this.map.get(key); if (!b) this.map.set(key, b = new Bucket(make, this, key)); return b; }
+  /** Have this shape ready before any stone has it. False: there has to be more room first; ask again in the next frame. */
+  lay(b) { b.used = Math.max(b.used, this.tick + 1800); if (b.room || b.mesh || b.gone || !b.geo) return true; const I = b.geo.index, v = b.geo.attributes.position.count; if (!this.bed.gap(v, I ? I.count : v)) { this.bed.grow(); return false; } this.bed.take(b); return true; }
   number() { return this.ids.pop() ?? this.top++; }
   /** These stones have a paint of their own: they are drawn by themselves, after the others. */
   alone(b, mat, order) {

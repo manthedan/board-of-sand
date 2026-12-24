@@ -314,6 +314,12 @@ export class Engine {
 
   wait(ms) { if (this.brisk) ms *= .4; return new Promise(done => { this.waits.push({ at: this.now + (this.reduced ? Math.min(ms, 250) : ms), done }); this.touch(ms + 50); }); }
 
+  /** Work that can wait, a few milliseconds of it in every frame. A step that says true has done enough for this one. */
+  async aside(work) {
+    const trip = this.trip;
+    for (;;) { const t = performance.now(); let r; do r = work.next(); while (!r.done && !r.value && performance.now() - t < 5); if (r.done) return r.value; await new Promise(done => this.waits.push({ at: this.now + 1, done })); if (trip !== this.trip) return void work.return(); }
+  }
+
   // moments of a win, for whoever paints them
   crown(core, k) { core.v.wonAt = this.now; core.v.wonK = k; }
   /** Three boards or more have fallen, and here it ends. */
@@ -342,7 +348,7 @@ export class Engine {
         if (u.core === p.core || how === 'pass') { p.core.owed = false; p = u; continue; }       // a board inside itself: keep going out. And so does the tablet, through a board that is won
         if (how === 'home') {
           p.core.owed = false; const m = this.cellM(u.core, slot), said = well.deliver(slot); u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k); glad = true; this.hooks.sound?.('tablet', u.core.level, { k }); this.hooks.say?.(said, false, 9000, u.core); this.hooks.home?.(well.home); this.changed(u.core, true);
-          if (!u.core.owed) break; await this.wait(3600); if (away()) return; p = u; continue;
+          if (!u.core.owed) break; if (well.full(u.core)) this.brace(u); await this.wait(3600); if (away()) return; p = u; continue;
         }
         fell++; p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
         const m = this.cellM(u.core, slot), was = u.core.over, shut = this.shut(u.core), cell = this.cellOf(u.core, slot).label; let msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; well?.back(u.core, true); this.risen(u.core, slot); this.hooks.back?.(u.core, cell, p.core); }
@@ -357,12 +363,19 @@ export class Engine {
   }
   /** Every tablet is home, and the well is won. That win is as strong as all that went into it: it rises without resting through one board for each tablet, and each of them is won as you come by. */
   async flood(p) {
-    const trip = this.trip, well = this.world.well, n = well.size, all = []; for (let q = p, i = 0; i < n; i++) { const u = this.up(q); all.push({ core: u.core, slot: q.slot }); q = u; }
+    const trip = this.trip, n = this.world.well.size, { all, done } = this.braced?.trip === trip ? this.braced : this.brace(p); this.braced = null;
     this.hooks.rise?.(); this.hooks.say?.('The whole well is one win now, and it rises.', true); const t0 = this.now;
-    for (const x of all) { if (x.core.over !== 'won') x.s = well.filled(x.core); await this.wait(40); if (trip !== this.trip) return 0; }
-    await this.wait(Math.max(0, 2600 - this.now + t0)); if (trip !== this.trip) return 0; this.hooks.say?.('');
+    await done; if (trip !== this.trip) return 0; await this.wait(Math.max(0, 2600 - this.now + t0)); if (trip !== this.trip) return 0; this.hooks.say?.('');
     const up = this.climb(n, 860 * n); if (this.flight) this.flight.ease = sweep; this.tide = { all, k: 0 }; await up; this.swell(); this.tide = null; if (trip !== this.trip) return 0;
     p.core.owed = false; this.world.stamp(p.core); this.hooks.change?.(this.cam.place.core); return n;
+  }
+  /** The boards on that way, and all that has to be known about them before it begins: made ready while everybody still looks at the well. */
+  brace(p) {
+    const all = []; return (this.braced = { trip: this.trip, all, done: this.aside(this.rehearse(all, p)) });
+  }
+  *rehearse(all, p) {
+    for (let i = 0; i < this.world.well.size; i++) { const u = this.up(p); all.push({ core: u.core, slot: p.slot }); p = u; yield; }
+    for (const x of all) if (x.core.over !== 'won') x.s = yield* this.world.well.fill(x.core); return p;
   }
   /** The boards you have come to on that way, up to here. */
   swell() {

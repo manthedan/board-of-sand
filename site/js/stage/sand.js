@@ -193,7 +193,7 @@ export class Sand {
     const X = this.shared;
     X.uT.value = now; X.uPx.value = S.H / (S.lens.h || S.H) / S.focal; const e = S.eye.matrixWorld.elements; X.uRight.value.set(e[0], e[1], e[2]); X.uUp.value.set(e[4], e[5], e[6]);
     this.front(dt); if (this.motes.end(now)) S.touch(60);
-    const G = this.grains; if (G.mode) { if (G.mode === 'fall') { G.u.uBoard.value.copy(this.lies === 2 ? S.boardM : this.dealM); if (this.deal?.free) G.u.uBoard.value.copy(this.dealM).multiply(UP); G.points.visible = this.lies > 0; } G.step(dt); if (G.mode === 'fall' && (G.t > 1.75 || !this.deal)) G.end(); if (G.mode === 'title') this.holdTitle(); S.touch(60); }
+    const G = this.grains; if (this.title?.read) this.read(); if (G.mode) { if (G.mode === 'fall') { G.u.uBoard.value.copy(this.lies === 2 ? S.boardM : this.dealM); if (this.deal?.free) G.u.uBoard.value.copy(this.dealM).multiply(UP); G.points.visible = this.lies > 0; } G.step(dt); if (G.mode === 'fall' && (G.t > 1.75 || !this.deal)) G.end(); if (G.mode === 'title') { this.holdTitle(); S.dirty = true; } else S.touch(60); }      // the words blow over a board that stands still
   }
   /** How hot the wound is now: it breathes, slowly, and wakes under your hand. Only a number changes, so a lost board at rest is drawn as cheaply as any other. */
   coal() { const t = this.now; return (this.stage.reduced ? .9 : .86 + .14 * Math.sin(t * 1.9) + .05 * Math.sin(t * 5.3)) + this.flare * .45; }
@@ -207,11 +207,16 @@ export class Sand {
   mute(on) { const u = fxUniforms, all = this.motes ? [this.motes.mesh, this.grains.points, this.grains.old, this.grains.letters, this.grains.dim] : []; if (on) { this.was = [u.uEvN.value, ...all.map(o => o.visible)]; u.uEvN.value = 0; for (const o of all) o.visible = false; } else if (this.was) { u.uEvN.value = this.was[0]; all.forEach((o, i) => (o.visible = this.was[i + 1])); this.was = null; } }
 
   /* ---------- the title ---------- */
-  /** Gather the words of a heading out of the wind. Returns false if this machine should just show the words. */
-  write(el) { if (!this.grains) return false; this.title = { el, key: '', out: false, focus: 0 }; const ok = this.place(); if (!ok) { this.title = null; return false; } const G = this.grains, u = G.u; G.mode = 'title'; G.t = 0; G.left = 0; u.uT.value = 0; u.uWind.value.set(1, -1, 0, 0); u.uFade.value = 0; u.uPos.value = G.state[0].textures[0]; u.uVel.value = G.state[0].textures[1]; u.uGo.value.set(0, 0, 0); G.points.visible = G.old.visible = false; G.letters.visible = G.dim.visible = true; this.fresh = true; return true; }
+  /** Gather the words of a heading out of the wind. Returns false if this machine should just show the words. sorry: called if that turns out only later. */
+  write(el, sorry) { if (!this.grains || !el.getBoundingClientRect().width) return false; this.title = { el, key: '', out: false, sorry }; this.place(); this.stage.touch(60); return true; }
+  rise() { const G = this.grains, u = G.u; G.mode = 'title'; G.t = 0; G.left = 0; u.uT.value = 0; u.uWind.value.set(1, -1, 0, 0); u.uFade.value = 0; u.uPos.value = G.state[0].textures[0]; u.uVel.value = G.state[0].textures[1]; u.uGo.value.set(0, 0, 0); G.points.visible = G.old.visible = false; G.letters.visible = G.dim.visible = true; }
   place() {
-    const S = this.stage, G = this.grains, T = this.title, d = S.dpr || 1, W = S.W / d, H = S.H / d, b = T.el.getBoundingClientRect(), key = [W, H, b.left, b.top, b.width].map(Math.round).join(); if (!b.width) return false; if (key === T.key) return true; T.key = key;
-    const r = readHeading(T.el, d, W, H, G.side, G.goal.image.data); if (!r) return false; G.goal.needsUpdate = true; G.u.uText.value.set(r.x, r.y, r.w, r.h); G.u.uRes.value.set(S.W, S.H); this.dot = Math.sqrt(r.area * d * d / (G.side * G.side)) * 2.3; return true;
+    const S = this.stage, G = this.grains, T = this.title, d = S.dpr || 1, W = S.W / d, H = S.H / d, b = T.el.getBoundingClientRect(), key = [W, H, b.left, b.top, b.width].map(Math.round).join(); if (!b.width || key === T.key) return; T.key = key; T.read = readHeading(T.el, d, W, H, G.side, G.goal.image.data);
+  }
+  /** Read on, a few milliseconds in every frame; and when the last grain knows its place, let them come. */
+  read() {
+    const S = this.stage, G = this.grains, T = this.title, d = S.dpr || 1, t = performance.now(); let k; S.dirty = true; do k = T.read.next(); while (!k.done && performance.now() - t < 5); if (!k.done) return; const r = k.value; T.read = null;
+    if (!r) { if (G.mode !== 'title') { this.title = null; T.sorry?.(); } return; } G.goal.needsUpdate = true; G.u.uText.value.set(r.x, r.y, r.w, r.h); G.u.uRes.value.set(S.W, S.H); this.dot = Math.sqrt(r.area * d * d / (G.side * G.side)) * 2.3; if (G.mode !== 'title') this.rise();
   }
   holdTitle() {
     const S = this.stage, G = this.grains, T = this.title, u = G.u; if (!T) { G.end(); return; } if (!T.out && (S.tick & 15) === 0) this.place();
@@ -219,7 +224,7 @@ export class Sand {
     if (T.out && G.t - T.out > 1.9) { G.end(); this.title = null; S.focusAt = 0; }
   }
   /** Somebody wants to play: let go. */
-  scatter() { const T = this.title; if (!T || T.out) return; T.out = this.grains.t; this.grains.u.uWind.value.y = this.grains.t; this.stage.touch(2000); }
+  scatter() { const T = this.title; if (!T || T.out) return; if (this.grains.mode !== 'title') { this.title = null; return; } T.out = this.grains.t; this.grains.u.uWind.value.y = this.grains.t; this.stage.touch(2000); }
   /** A hand passes over the letters (window pixels). */
   stir(x, y) { const T = this.title; if (!T) return; const S = this.stage, d = S.dpr || 1, H = S.H / d, W = S.W / d, a = (x - W / 2) / H, b = (H / 2 - y) / H, m = this.grains.u.uMouse.value; m.z = clamp((a - m.x) * 12, -1, 1); m.w = clamp((b - m.y) * 12, -1, 1); m.x = a; m.y = b; }
 }

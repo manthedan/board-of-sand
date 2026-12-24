@@ -17,6 +17,8 @@ const quiet = (rng, level) => ({ rng, v: {}, now: 0, level, sound() {}, say() {}
 const AGAINST = new Set(['ur', 'chess', 'mancala', 'tictactoe', 'reversi', 'four']);
 /** Hard for people long before it is hard for a machine. */
 const CAP = { cube: .34, sokoban: .7, nonogram: .75, hanoi: .7, fifteen: .6, chess: .75, 2048: .72 };
+/** Whose own moves are thought over so long that you would see the light stand still. */
+const DEEP_IN_THOUGHT = new Set(['chess', 'fifteen', 'pegs', 'reversi']);
 const SPAN = 3500;      // how much of a board on a clock the knife takes back, in ms
 
 /** The gifts. again: may be found more than once. at: how many tablets must be home before it lies in the well. */
@@ -232,15 +234,17 @@ export class Well {
   /** Is this the well, and is every tablet home? */
   full(core) { return !!this.of(core)?.hub && core.over === 'won'; }
   /** A board as it would be if wins kept coming up into it until it was won. Every step is one that a win inside, or a player, could make. */
-  filled(core) {
+  filled(core) { const f = this.fill(core); let r; do r = f.next(); while (!r.done); return r.value; }
+  /** The same a step at a time: whoever has time to spare may stop between two of them. */
+  *fill(core) {
     const g = core.game, rng = new Rng(hash(`${this.world.seed}/${core.addr}/${core.deal}/filled`)), ctx = quiet(rng, core.level);
     for (let round = 0; round < 6; round++) {
       const s = JSON.parse(JSON.stringify(core.s));
       try {
         for (let i = 0; i < 160; i++) {
-          const st = g.status(s); if (st === 'won') return s; const ids = rng.shuffle(g.slots(s, PAL, {}).filter(k => !k.hide).map(k => k.id));
+          yield; const st = g.status(s); if (st === 'won') return s; const ids = rng.shuffle(g.slots(s, PAL, {}).filter(k => !k.hide).map(k => k.id));
           if (st) { if (!g.wound) break; (g.revive || g.boon).call(g, s, g.wound(s) || ids[0], ctx); continue; }
-          if (ids.slice(0, 12).some(id => g.boon(s, id, ctx) !== null) && i % 3 < 2 || g.status(s)) continue;
+          if (ids.slice(0, 12).some(id => g.boon(s, id, ctx) !== null) && (i % 3 < 2 || DEEP_IN_THOUGHT.has(core.type)) || g.status(s)) continue;
           const a = g.auto(s, rng); if (a) g.act(s, a, ctx); for (let k = 0; k < 30 && g.pending?.(s) && !g.status(s); k++) g.step(s, ctx);
         }
       } catch (e) { console.error(core.type, e); }

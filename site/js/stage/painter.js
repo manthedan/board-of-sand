@@ -73,8 +73,8 @@ export class Painter {
   }
   /** Enough given out for now: what is asked for later may matter more. */
   get full() { return this.out.size > 15; }
-  /** Paint what the pen has written, then call then(big, small). here: at once, on this thread. */
-  paint(then, here) { const { n, end, words, wrote } = this.pen; if (here || !this.up || wrote && !this.writes) then(...paint(this.g ||= easel(), n, end, words)); else this.send(n.slice(0, end), then); }
+  /** Paint what the pen has written, then call then(big, small). */
+  paint(then) { const { n, end, words, wrote } = this.pen; if (!this.up || wrote && !this.writes) then(...paint(this.g ||= easel(), n, end, words)); else this.send(n.slice(0, end), then); }
   send(n, then, face) { if (!this.out.size) this.heard = performance.now(); const id = ++this.id, news = this.pen.words.slice(this.told); this.told = this.pen.words.length; (face === undefined ? this.out : this.tests).set(id, then); this.w.postMessage({ id, n, news, face }, [n.buffer]); }
   /** The other thread has no letters of its own. It is given the files this page has loaded, one after another, until it writes exactly as we do; if it never does, boards with writing on them are painted here. */
   async learn() {

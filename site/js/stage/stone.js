@@ -223,7 +223,7 @@ void main() {
 #endif
   if (uEvN > 0) { fxStone(vW, Ng, length(vec2(length(wx), length(wy))), A, R, M, CT, G); FS *= 1. - fxLeaf; SS *= 1. - fxLeaf; flash.w *= 1. - fxLeaf; }      // gold leaf, cracks, powder (sand-shade.js)
 #ifndef PICTURE
-  vec3 fire = vFx.y > 9.5 ? coal(vFx.y - 10.) : vCol.rgb * vFx.y;
+  vec3 fire = vFx.y > 19.5 ? vCol.rgb * (.55 + .45 * sin(uTime * 2.381)) : vFx.y > 9.5 ? coal(vFx.y - 10.) : vCol.rgb * vFx.y;
 #endif
   // the surface
   float far = clamp(px * 60., 0., 1.); vec3 g = (X * G.x + Y * G.y + Z * G.z) * uBump; g -= Ng * dot(g, Ng); vec3 N = normalize(Ng - g), Nc = normalize(Ng - g * .28); float nv = max(dot(N, V), .02), nc = max(dot(Nc, V), .02);
@@ -262,7 +262,7 @@ void main() {
   if (flash.w > .01) { vec3 nf = normalize(Ng + (X * flash.x + Y * flash.y + Z * flash.z) * .55), h = normalize(uKey + V); float k = pow(max(dot(nf, h), 0.), 90.); spec += mix(vec3(1.), A, M) * key * sh * k * flash.w * mix(.8, 2.6, M) + room(reflect(-V, nf), .12) * F0 * flash.w * so * .7; }
   vec3 o = lit + spec + max(key - uKeyC * pool, 0.) * sh * .012;      // and dust hangs in the light, or black stone would show no window at all
 #ifndef PICTURE
-  o += fire * (vFx.y > 9.5 ? 1. : 1. + pow(1. - nc, 3.)); o += vec3(3.4, 1.35, .32) * ember * 1.6;
+  o += fire * (vFx.y > 9.5 && vFx.y < 19.5 ? 1. : 1. + pow(1. - nc, 3.)); o += vec3(3.4, 1.35, .32) * ember * 1.6;
 #endif
   float d = distance(vW, uEye);
 #ifdef LOW

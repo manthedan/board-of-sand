@@ -272,7 +272,7 @@ function landed() {
   engine.wait(950).then(title);      // a breath of stillness, then the name of the thing
 }
 /** Blown together out of sand if there is a stage for it, plain words if not. */
-function title() { const t = $('title'); say(''); t.hidden = false; t.classList.toggle('sand', !!engine.sand?.write?.(t.querySelector('h2'))); $('begin').focus({ preventScroll: true }); }
+function title() { const t = $('title'); say(''); t.hidden = false; t.classList.toggle('sand', !!engine.sand?.write?.(t.querySelector('h2'), () => t.classList.remove('sand'))); $('begin').focus({ preventScroll: true }); }
 /** Every tablet is home, and eighteen boards have fallen to it. */
 function finale() {
   const trip = engine.trip, t = $('title'), h = t.querySelector('h2'); save(); engine.lock = true; engine.lockedAt = engine.now;

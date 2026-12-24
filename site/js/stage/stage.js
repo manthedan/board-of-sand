@@ -22,7 +22,7 @@ import { yard } from './maze3.js';
 import { Painter, PIC } from './painter.js';
 import { medal } from '../signs.js';
 
-const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, see stone.js)
+const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT, TIDE = 20;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, one of twenty comes and goes; see stone.js. The stones lie still for both)
 const DYES = [M.malachite, M.lapis, M.carnelian, M.turquoise, M.amethyst, M.jasper, M.slate, M.rose];      // for boards so far out that nobody has seen what they lie in
 const TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -61,7 +61,7 @@ export class Stage extends Engine {
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 }); this.hall = new Hall(this);
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
-    this.glass = new Map(); this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = [];
+    this.glass = new Map(); this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = []; this.landed = 0;
     return null;
   }
   pictureArray() {
@@ -160,16 +160,30 @@ export class Stage extends Engine {
   /** While nothing moves: cut what the next flight will need in its first frames. That is the board under your hand, and the boards around this one in the colours they will have
       once one or two more of them have come into view. */
   ahead() {
-    const c = this.cam, id = this.cursor || this.hover, here = c.place.core, tone = (core, slot, tint) => core.game.slots(core.s, palette(tint), core.v, this.now).find(k => k.id === slot)?.tint || M.lapis;
+    const c = this.cam, id = this.cursor || this.hover, here = c.place.core, tone = (core, slot, tint) => this.within(core, slot, tint)?.tint || M.lapis;
     if (id && here.kids.get(id) && !here.kids.get(id).game.board3 && !this.early(here.kids.get(id), this.cellOf(here, id).tint)) return;
     if (this.readied === c.place && this.readiedTo === this.way.length) return;
     const chain = [c.place]; while (chain.length < this.way.length + 2) chain.push(this.up(chain.at(-1)));
-    for (let i = chain.length; --i >= this.way.length;) { const u = this.up(chain[i]).core; this.dye(u); const k = u.game.slots(u.s, palette(u.v.tint || M.lapis), u.v, this.now).find(k => k.id === chain[i].slot); if (k?.pass !== undefined) chain[i].core.v.pass = k.pass; }
+    for (let i = chain.length; --i >= this.way.length;) { const u = this.up(chain[i]).core; this.dye(u); const k = this.within(u, chain[i].slot, u.v.tint || M.lapis); if (k?.pass !== undefined) chain[i].core.v.pass = k.pass; }
     for (let h = this.way.length; h < chain.length; h++) {
       const u = this.up(chain[h]); let tint = tone(u.core, chain[h].slot, u.core.v.tint || M.lapis);
       for (let i = h; i >= this.way.length; i--) { const { core } = chain[i]; if (!core.game.board3 && !this.early(core, tint)) return; tint = tone(core, chain[i - 1].slot, tint); }
     }
     this.readied = c.place; this.readiedTo = this.way.length;
+  }
+  /** A cell of a board that has this colour. */
+  within(core, slot, tint) { return core.game.slots(core.s, palette(tint), core.v, this.now).find(k => k.id === slot); }
+  /** The long way out of the well goes by at a floor a second: every board on it is cut beforehand, as it stands and as it will stand when it is won, and lies ready. */
+  *rehearse(all, p) {
+    p = yield* super.rehearse(all, p); const way = [...all]; for (let i = 0; i < 4; i++) { const u = this.up(p); way.push({ core: u.core, slot: p.slot }); p = u; yield; }
+    const seat = function* (n) { for (const l of [n.base, n.over, ...[...n.cells.values()].flatMap(c => [c.tile, c.face])]) for (const s of l) for (const b of [s[0], s[13]]) if (b) while (!this.pool.lay(b)) yield true; }.bind(this);
+    this.dye(way.at(-1).core);
+    for (let i = way.length - 1; i-- > 0;) {
+      const { core, s } = way[i], v = core.v, u = way[i + 1], k = this.within(u.core, u.slot, u.core.v.tint || M.lapis), tint = v.stones && v.tint || k?.tint || M.lapis; if (k?.pass !== undefined) v.pass = k.pass;
+      do { this.budget = 0; yield; } while (!this.early(core, tint)); core.seen = this.tick + 1800; yield* seat(this.carving(core, tint)); yield;      // nobody sweeps them away before you come by
+      if (!s) continue; const won = Object.assign(Object.create(core), { s, over: 'won', v: { pass: v.pass, calm: this.reduced } }), n = {}; for (const _ of this.cut(won, tint, null, n, this.layout(won, tint))) yield; yield* seat(n);
+    }
+    return p;
   }
   /** A board has the colour of the cell it lies in, and so on outwards without end: one more board around us, and everything in view would change colour. So what is on our way keeps the colour it had in the last frame, and takes that of its cell while it is small and far. */
   dye({ v, level }) { if (!v.stones && !v.dyed) { v.dyed = true; v.map = null; v.tint = DYES[level % DYES.length]; } }
@@ -215,7 +229,7 @@ export class Stage extends Engine {
     if (this.aleph.passage()) return;      // inside the Aleph nothing else is drawn
     const c = this.cam, now = this.now; this.tick++;
     // only the light is moving: the stones may stay where they lie
-    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); this.shoot(); this.budget = 7; this.ahead(); return; }
+    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); if (now > this.landed + 1500 && !this.lock) this.pool.bed.ease(); this.shoot(); this.budget = 7; this.ahead(); return; }
     this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick;
     this.painter.mind(); while (this.wet.length && this.budget > 0) { const [t, ask, ...p] = this.wet.shift(); if (t.ask === ask) this.spend(() => this.hang(t, ...p)); }      // what the painter has finished
     // springs: the cell under your hand rises a little
@@ -321,8 +335,8 @@ export class Stage extends Engine {
       this.put(this.rim(core, c ? c.brim : 0, col, w, z, glow), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
     };
     const door = this.wound(core) || this.choosing && this.shut(core);      // the way on: into a lost board through the piece that beat you, into a shut one through the cell that holds the key
-    if (this.choosing) { for (const e of map.values()) if (!e.k.hide) { const way = e.k.id === door || !core.over && this.world.loaded(core, e.k.id); mark(e.k.id, way ? EMBER : M.gold, way ? 56 : 30, 4, way ? GLOW : .5 + .4 * Math.sin(this.now / 260)); } } else if (door && !this.lock) { mark(door, EMBER, 56, 4, GLOW); this.touch(60); }
-    const falls = this.falls(core), h = this.cursor || this.hover, gold = this.cursor || this.choosing || falls; if (falls && this.world.well.offers(core).length) { for (const [id] of this.world.well.offers(core)) if (id !== h) mark(id, M.gold, 30, 4, this.reduced ? .8 : .55 + .45 * Math.sin(this.now / 420)); if (!this.reduced) this.touch(60); }
+    if (this.choosing) { for (const e of map.values()) if (!e.k.hide) { const way = e.k.id === door || !core.over && this.world.loaded(core, e.k.id); mark(e.k.id, way ? EMBER : M.gold, way ? 56 : 30, 4, way ? GLOW : .5 + .4 * Math.sin(this.now / 260)); } } else if (door && !this.lock) { mark(door, EMBER, 56, 4, GLOW); }
+    const falls = this.falls(core), h = this.cursor || this.hover, gold = this.cursor || this.choosing || falls; if (falls) for (const [id] of this.world.well.offers(core)) if (id !== h) mark(id, M.gold, 30, 4, this.reduced ? .8 : TIDE);
     if (h && !v.grip && map.has(h) && (!core.over || this.choosing || falls)) mark(h, gold ? M.gold : M.shell, gold ? 54 : 26, 6, gold ? 1.4 : .35);
     if (this.hint) {
       const p = (this.now - this.hint.t0) / 2400;
@@ -341,8 +355,9 @@ export class Stage extends Engine {
   /** w: the cell, 12 numbers; the picture is q times its size and lies `top` above its foot. */
   picture(core, tint, w, q, top, alpha, own) {
     const pass = core.v.pass?.key, sort = typeof pass === 'string' ? pass : '', all = core.pics ||= []; let t = null; for (const p of all) if (p.tint === tint && p.sort === sort) { t = p; break; }      // by hand: joining and looking up a name for every picture in every frame adds up
-    if ((!t || t.ver !== core.ver) && (!t?.ask || this.atOnce)) {
-      if (this.budget <= 0 || this.painter.full && !this.atOnce) { this.touch(60); if (!t) return; }
+    if (this.portrait && (!t || t.ver !== core.ver)) this.lacks++;      // it has to wait until every picture on it is there
+    if ((!t || t.ver !== core.ver) && !t?.ask) {
+      if (this.budget <= 0 || this.painter.full) { if (!this.portrait) this.touch(60); if (!t) return; }
       else {
         if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, tint, sort, core }; all.push(t); this.picOf.add(t); }
         this.spend(() => this.drawPicture(core, tint, t));
@@ -357,7 +372,7 @@ export class Stage extends Engine {
   drawPicture(core, tint, t) {
     const g = this.painter.pen, v = core.v, keep = { map: v.map, ver: v.ver, tint: v.tint, ghosts: v.ghosts, wasLive: v.wasLive };
     v.map = null; v.ghosts = null; g.start(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PIC, PIC); g.globalAlpha = 1; const won = v.wonAt, lit = v.flash; v.wonAt = 0; v.flash = null; this.vector(g, core, [PIC / B, 0, 0, PIC / B, 0, 0], tint, 1, false); v.wonAt = won; v.flash = lit; if (keep.map) Object.assign(v, keep);
-    let late = false; const ask = t.ask = { ver: core.ver }; this.painter.paint((...p) => { if (!late) this.hang(t, ...p); else if (t.ask === ask) { this.wet.push([t, ask, ...p]); this.touch(60); } }, this.atOnce); late = true;
+    let late = false; const ask = t.ask = { ver: core.ver }; this.painter.paint((...p) => { if (!late) this.hang(t, ...p); else if (t.ask === ask) { this.wet.push([t, ask, ...p]); this.touch(60); } }); late = true;
   }
   /** The painter is done with it: up on the wall. small: its smaller versions, one behind the other. */
   hang(t, big, small) {
@@ -429,7 +444,7 @@ export class Stage extends Engine {
   // a cell that holds its own board is entered through the Aleph
   dive(slot, dur) { return this.aleph.dive(slot) || super.dive(slot, dur); }
   climb(n = 1, dur) { return this.aleph.climb(n) || super.climb(n, dur); }
-  arrive() { super.arrive(); this.aleph.arrive(); }
+  arrive() { this.landed = this.now; super.arrive(); this.aleph.arrive(); }
   pace(d, dt) { return this.aleph.pace(d, dt); }
   crumble() { this.sand.crumble(); }
   crown(core, k) { this.sand.won(core, k, k ? null : core.v.hand); }
