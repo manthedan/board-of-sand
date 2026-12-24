@@ -19,6 +19,7 @@ The labyrinth had no destination. Now it has one place with a bottom: a well wit
 | The older laws of the labyrinth (`laws`, `floors`, `mirror`, `feel`, `sealed-proof`, `test`, `fair`) | all pass |
 | The older browser checks | `interrupt`, `door` (desktop and phone), `grip`, `fit` (1024 screens, 0 faults), `keys`, `aleph-test`, `pictures`, `chaos` seeds 11 and 12 flat: all fine |
 | Broken on purpose, inside the well (`chaos.mjs 240 <seed> well`) | seeds 24, 25, 26 and 27 flat: nothing wrong in 528 acts, among them about 114 boards won and 38 lost out of hand, 56 wounds, 86 gifts, down to floor 6, with storage full or forbidden, reloads, no network and no graphics |
+| A labyrinth played in the version before, opened in this one | 3 of 3: every board is still there, and the well takes a cell nobody has played in |
 | The last climb, frame times | desktop 1440 x 900: middle 17 ms, p95 20, worst 48. Phone size, processor four times slower: middle 17 ms, p95 28, worst 154, once, at the start |
 | Boards that can be finished by legal steps for the last climb | 1080 of 1080, slowest 114 ms |
 
