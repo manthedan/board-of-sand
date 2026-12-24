@@ -236,7 +236,7 @@ export class Thread {
   /** Is it a coal? One win inside, on the way you would come, and it is done. Asked once, when it comes into view. */
   learn(n) {
     if (n.known) return; n.known = true; if (!n.touched) return; const c = n.core, g = this.tree.glass;
-    if (!c.over) { const ways = n.kids.map(k => k.slot); if (!n.d && n.floor > 0) ways.push(g.homes.get(n.floor)); n.coal = ways.some(s => s && g.loaded(c, s)); if (n.coal) { let f = n; while (f.up) f = f.up; if (f.filled) this.buttonOf(n).textContent = this.spoken(n); if (this.at === n) this.tell(n); } }
+    if (!c.over) { const ways = n.kids.map(k => k.slot); if (!n.d && n.floor > 0) ways.push(g.homes.get(n.floor)); n.coal = ways.some(s => s && g.has(c, s) && g.loaded(c, s)); if (n.coal) { let f = n; while (f.up) f = f.up; if (f.filled) this.buttonOf(n).textContent = this.spoken(n); if (this.at === n) this.tell(n); } }
   }
   /** One tile: the board as it stands, in its frame. px: how large. */
   tile(n, px) {

@@ -376,7 +376,7 @@ export default {
     if (s.full.length) collapse(s, ctx.rng);
     const n = +id.slice(1); let said = 'The row fills in and clears.';
     if (s.p && n >= s.p.id && n < s.p.id + 4) { s.p = plan(s).at; fall(s, ctx); settle(s); findFull(s); said = 'The piece lands, and its row fills in and clears.'; }
-    const m = s.m.find(k => k[0] === n) || s.m.reduce((a, b) => (b[2] > a[2] ? b : a)), y = m[2], o = occ(s);
+    const m = s.m.find(k => k[0] === n) || s.m.reduce((a, b) => (b[2] > a[2] ? b : a), [0, 0, N - 1, 0]), y = m[2], o = occ(s);
     if (s.p) { while (s.p.y > -3 && cells(s.p).some(c => c[1] === y)) s.p = moved(s.p, 0, -1); if (!fits(o, s.p)) s.p = null; }
     const u = s.u++;
     for (let x = 0; x < N; x++) if (!o[y * N + x]) s.m.push([s.id++, x, y, m[3], u]);
