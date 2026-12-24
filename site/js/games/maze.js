@@ -524,9 +524,9 @@ export default {
     if (a.phase === 'start') { v.pull = { x: a.x0, y: a.y0, n: 0, t: ctx.now }; return false; }
     const d = pull(s, a, v), h = v.pull, end = a.phase === 'end', at = d & 1 ? 'y' : 'x', sg = d < 0 ? 0 : D4[d][d & 1];
     if (end) {
-      v.pull = null; if (h.n || h.no !== undefined) return false;
-      if (h.t !== undefined && ctx.now - h.t > 260 && a.slot && Math.hypot(a.x - h.x, a.y - h.y) < 60) return this.act(s, { type: 'tap', slot: a.slot }, ctx);      // a tap that slipped
-      return d >= 0 && run(d);
+      v.pull = null; if (h.n) return false;
+      if (h.t !== undefined && ctx.now - h.t > 200 && a.slot && a.slot !== 'r' + here(s) && Math.hypot(a.x - a.x0, a.y - a.y0) < 60) return this.act(s, { type: 'tap', slot: a.slot }, ctx);      // a tap that slipped, even if it slipped against a wall
+      return h.no === undefined && d >= 0 && run(d);
     }
     if (d < 0) return false;
     if (!free(d)) { h[at] = a[at] - sg * reach(G) * .5; if (h.no !== d) ctx.sound('no'); h.no = d; return false; }
