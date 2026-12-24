@@ -1,6 +1,6 @@
 // Do two versions of the site show the same thing? Both are given the same clock and the same dice, and are flown, played and dealt side by side, frame by frame.
 // node tools/same.mjs <old site path> [new site path] [phone|desktop] [query, such as ?flat]
-// WITHOUT=WEBGL_multi_draw,Worker takes these away from both, as on browsers that lack them. (With a second thread small pictures come when they are done, a frame or two later or earlier: tools/pictures.mjs compares those.)
+// WITHOUT=WEBGL_multi_draw,Worker takes these away from both, as on browsers that lack them. (With a second thread small pictures come when they are done, a frame or two later or earlier: tools/pictures.mjs compares those. "portraits" keeps the boards in the Aleph from being painted, which happens whenever there is time.)
 // Every stone laid (20 numbers each, to the last bit) and every pixel on the screen is compared, in every frame.
 import { open } from './browser.mjs'; import fs from 'node:fs';
 const [was, is = '/site/index.html', what = 'phone', query = ''] = process.argv.slice(2), ph = what === 'phone';
@@ -23,7 +23,7 @@ const clock = () => {
   };
 };
 const which = async () => { const [p, q] = await Promise.all([A, B].map(o => o.p.evaluate(() => laid))), a = []; for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) if (p[k]?.[1] !== q[k]?.[1]) a.push(`${k.slice(0, 24)} ${p[k]?.[0] || 0}/${q[k]?.[0] || 0}`); console.log('    ' + a.length + ' shapes: ' + a.slice(0, 6).join(', ')); };
-const start = async url => { const o = await open({ url: url + query + '#mixed-6-c0', w: ph ? 390 : 1100, h: ph ? 844 : 700, dpr: 1, touch: ph, wait: 2500, init: `(${clock})(); { const no = ${JSON.stringify((process.env.WITHOUT || '').split(','))}, P = WebGL2RenderingContext.prototype, f = P.getExtension; P.getExtension = function (n) { return no.includes(n) ? null : f.call(this, n); }; for (const n of no) if (n in window) window[n] = undefined; }` }); await o.p.evaluate(() => wake()); return o; }, A = await start(was), B = await start(is);
+const start = async url => { const o = await open({ url: url + query + '#mixed-6-c0', w: ph ? 390 : 1100, h: ph ? 844 : 700, dpr: 1, touch: ph, wait: 2500, init: `(${clock})(); { const no = ${JSON.stringify((process.env.WITHOUT || '').split(','))}, P = WebGL2RenderingContext.prototype, f = P.getExtension; P.getExtension = function (n) { return no.includes(n) ? null : f.call(this, n); }; for (const n of no) if (n in window) window[n] = undefined; }` }); await o.p.evaluate(() => wake()); if (/portraits/.test(process.env.WITHOUT)) await o.p.evaluate(() => { const a = sand.engine.aleph; if (a) a.boards.step = () => false; }); return o; }, A = await start(was), B = await start(is);
 let frames = 0, bad = { stones: 0, pixels: 0 }, stones = 0, noise = 0; const seen = new Set();
 const shot = async o => Buffer.from(await o.p.evaluate(() => { let s = ''; for (let i = 0; i < shot.length; i += 8192) s += String.fromCharCode(...shot.subarray(i, i + 8192)); return btoa(s); }), 'base64');
 async function run(name, n, f, a) {
