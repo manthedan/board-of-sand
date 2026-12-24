@@ -9,7 +9,6 @@
 
 import { M, Rng, hash, clamp, lerp, ss, mix, palette } from './lib.js';
 import { parentAddr } from './world.js';
-import { GAMES } from './games/index.js';
 
 const S = 100, TAU = Math.PI * 2;                                  // a board of the spine is 100 wide
 export const sizeAt = d => S * Math.max(.52, .84 ** d);                   // further in is smaller, but never too small to know

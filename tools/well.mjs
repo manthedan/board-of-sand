@@ -1,0 +1,44 @@
+// node tools/well.mjs [site path]   The well as a visitor finds it, in a real browser: by keyboard alone, by finger, with motion turned down, and flat.
+// The boards themselves are played by auto (tools/descent.mjs looks after the rules); everything else goes through real keys and taps.
+import { open } from './browser.mjs';
+const base = process.argv[2] || '/site/index.html'; let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n, c ? '' : x); };
+async function visit(name, { flat, touch, still, w = 1280, h = 800 }) {
+  const { p, errors, close } = await open({ url: `${base}${flat ? '?flat' : ''}#mixed-6`, w, h, dpr: touch ? 2 : 1, touch, wait: 300, init: still ? () => { const m = window.matchMedia.bind(window); window.matchMedia = q => /reduced-motion/.test(q) ? { matches: true, addEventListener() {}, addListener() {} } : m(q); } : undefined });
+  const say = (t, c, x) => ok(`${name}: ${t}`, c, x), key = async (k, ms = 60) => { await p.keyboard.press(k); await p.waitForTimeout(ms); };
+  const rest = () => p.evaluate(() => new Promise(done => { let n = 0; const t0 = performance.now(), f = () => { const e = sand.engine; n = e.settled && !e.lock && !e.waits.length ? n + 1 : 0; n > 6 ? done(true) : performance.now() - t0 > 40000 ? done(false) : requestAnimationFrame(f); }; f(); }));
+  const see = () => p.evaluate(() => { const e = sand.engine, c = e.cam.place.core, W = sand.world.well, t = W.tally(c), a = document.activeElement, vis = q => { const x = document.querySelector(q), r = x?.getBoundingClientRect(); return !!r && r.width > 0 && getComputedStyle(x).visibility !== 'hidden'; }; return { at: c.addr, type: c.type, over: c.over, hub: !!t?.hub, d: t?.d, lit: t?.lit, home: Object.keys(W.hub?.s.tablets || {}).length, cursor: e.cursor, focus: a.id || a.tagName, inside: document.getElementById('inside').classList.contains('on') ? document.getElementById('inside').textContent : '', said: document.getElementById('say').classList.contains('on') ? document.getElementById('say').textContent : '', stake: document.getElementById('stake').textContent, run: document.getElementById('run').hidden ? '' : document.getElementById('run').textContent, offers: [...document.querySelectorAll('button.offer')].map(b => b.innerText), wide: document.documentElement.scrollWidth > innerWidth, vis: vis('button.offer') }; });
+  const force = st => p.evaluate(st => { const e = sand.engine, c = e.cam.place.core, g = c.game; if (st === 'lost' && c.type === 'mines' && c.s.hit < 0) c.s.hit = c.s.b.findIndex(v => v & 1); c.game = Object.create(g, { status: { value: () => st } }); e.changed(c); c.game = g; }, st);
+  const over = async st => { await force(st); await p.waitForTimeout(300); await rest(); await p.waitForTimeout(250); };
+  const tapAt = async slot => { const q = await p.evaluate(s => { const e = sand.engine, m = e.cellM(e.cam.place.core, s), f = e.toScreen ? e.toScreen(m[0] * 500 + m[2] * 500 + m[4], m[1] * 500 + m[3] * 500 + m[5]) : null; if (f) return [f[0] / e.dpr, f[1] / e.dpr]; const F = e.frame; for (let y = 0; y < innerHeight; y += 6) for (let x = 0; x < innerWidth; x += 6) if (e.slotAt(x * e.dpr, y * e.dpr) === s && e.slotAt((x + 12) * e.dpr, (y + 12) * e.dpr) === s) return [x + 6, y + 6]; }, slot); await p.touchscreen.tap(...q); await p.waitForTimeout(120); };
+  await p.waitForFunction(() => window.sand && !document.body.classList.contains('dark'), null, { timeout: 60000 }); await p.waitForTimeout(500); await rest(); let x;
+  // to the well
+  const road = p.locator('#law button'); say('a button leads to the well', await road.innerText() === 'Go to the well', await road.innerText());
+  if (touch) await road.tap(); else { let n = 0; for (; n < 40; n++) { await key('Tab', 15); if (await p.evaluate(() => document.activeElement.closest('#law'))) break; } say('Tab reaches it', n < 40); await key('Enter'); }
+  await p.waitForTimeout(300); await rest(); x = await see(); say('and it is reached', x.hub, JSON.stringify(x)); say('the words stay on the screen', !x.wide);
+  // into a shaft
+  let slot;
+  if (touch) { slot = 'reversi'; await tapAt(slot); await p.waitForTimeout(500); x = await see(); await p.screenshot({ path: `shots/w/${name}-0.png` }); say('the first tap tells what is there', x.hub && /./.test(x.inside), JSON.stringify(x)); await tapAt(slot); }
+  else { await key('ArrowRight', 500); x = await see(); say('an arrow picks a shaft and says what it is', !!x.cursor && /./.test(x.inside), JSON.stringify(x)); await key('ArrowDown', 300); slot = (await see()).cursor; await key('Enter'); }
+  await p.waitForTimeout(300); await rest(); x = await see(); say('it is a fall into the shaft', x.d === 1 && x.type === slot, JSON.stringify([slot, x])); say('three lamps burn', x.lit === 3, x.lit);
+  await p.screenshot({ path: `shots/w/${name}-1.png` });
+  // won: three gifts, one taken
+  await over('won'); x = await see(); say('a won board holds out three gifts', x.offers.length === 3 && x.vis, JSON.stringify(x)); await p.screenshot({ path: `shots/w/${name}-2.png` });
+  if (touch) { await p.locator('button.offer').nth(1).tap(); await p.waitForTimeout(500); x = await see(); await p.screenshot({ path: `shots/w/${name}-2b.png` }); say('a tap on a gift tells what it does', x.d === 1 && /Under it/.test(x.inside), JSON.stringify(x)); await p.locator('button.offer').nth(1).tap(); } else { let n = 0; for (; n < 40; n++) { await key('Tab', 15); if (await p.evaluate(() => document.activeElement.matches('button.offer'))) break; } say('Tab reaches the gifts', n < 40); const ring = await p.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 || s.boxShadow !== 'none'; }); say('with a ring that shows', ring); await p.screenshot({ path: `shots/w/${name}-ring.png` }); await key('Enter'); }
+  await p.waitForTimeout(400); await rest(); x = await see(); say('taking one leads down', x.d === 2 && !x.offers.length, JSON.stringify(x)); say('the focus is somewhere', touch || x.focus !== 'BODY', x.focus);
+  // lost: a lamp goes out; through the wound; won there; the lamp burns again
+  await over('lost'); x = await see(); say('a lost board puts a lamp out', x.lit === 2 && /lamp/.test(x.said), JSON.stringify(x)); await p.screenshot({ path: `shots/w/${name}-3.png` });
+  const wound = await p.evaluate(() => sand.engine.wound(sand.engine.cam.place.core));
+  if (touch) { await p.locator('#fall').tap(); await p.waitForTimeout(400); await tapAt(wound); } else { await p.focus('#world'); await key('e', 300); for (let i = 0; i < 40 && (await see()).cursor !== wound; i++) { const c = await p.evaluate(w => { const e = sand.engine, m = s => { const q = e.cellM(e.cam.place.core, s); return [q[0] * 500 + q[2] * 500 + q[4], q[1] * 500 + q[3] * 500 + q[5]]; }, a = m(e.cursor), b = m(w); return Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? b[0] > a[0] ? 'ArrowRight' : 'ArrowLeft' : b[1] > a[1] ? 'ArrowDown' : 'ArrowUp'; }, wound); await key(c, 60); } await key('Enter'); }
+  await p.waitForTimeout(400); await rest(); x = await see(); say('you can go in through the wound', x.d === 3, JSON.stringify([wound, x]));
+  await over('won'); await p.waitForTimeout(400); await rest(); x = await see(); say('a win there relights the lamp', x.lit === 3, JSON.stringify(x));
+  // down to the tablet, up with it, home
+  for (let i = 0; i < 12; i++) { const c = await p.evaluate(() => { const e = sand.engine, W = sand.world.well, c = e.cam.place.core, t = W.tally(c); if (t.tablet || t.hub) return 'stop'; if (t.d >= t.floors) return 'bottom'; const k = e.layout(c, c.v.tint).keys().next().value; e.dive(k); return 'on'; }); if (c === 'stop') break; await p.waitForTimeout(300); await rest(); if (c === 'bottom') { await over('won'); break; } }
+  x = await see(); say('the lowest win gives the tablet', /tablet/i.test(x.run + x.stake), JSON.stringify(x)); await p.screenshot({ path: `shots/w/${name}-4.png` });
+  for (let i = 0; i < 14 && !(x = await see()).hub; i++) { if (!x.over) await over('won'); else { if (touch) await p.locator('#climb').tap(); else await key('Escape'); await p.waitForTimeout(300); await rest(); } }
+  await p.waitForTimeout(1500); x = await see(); say('and it comes home', x.hub && x.home === 1, JSON.stringify(x)); await p.screenshot({ path: `shots/w/${name}-5.png` });
+  say('no errors', !errors.length, errors.join(' ').slice(0, 400)); await close();
+}
+const only = process.argv[3];
+const all = { keys: {}, finger: { touch: true, w: 390, h: 844 }, still: { still: true }, flat: { flat: true }, 'finger-flat': { touch: true, flat: true, w: 390, h: 844, still: true } };
+for (const k in all) if (!only || only === k) await visit(k, all[k]);
+console.log(bad ? bad + ' failures' : 'all fine'); process.exit(bad ? 1 : 0);
