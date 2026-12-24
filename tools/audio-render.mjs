@@ -6,6 +6,7 @@ const J = [];
 for (const [n, s, l] of [['place', 4, 0], ['reply', 4, 0], ['slide', 1.6, 0], ['turn', 1.6, 0], ['clear', 4, 0], ['tick', 1, 0], ['no', 1.6, 0], ['dice', 1.8, 0], ['drop', 1.8, 0], ['win', 5, 0], ['lose', 4, 0], ['boon', 6, 1], ['sand', 3, 0]])
   J.push([n, s, [[.05, 'play', n, l, n === 'boon' ? { k: 1 } : undefined]]]);
 J.push(['fuse', 5, [[.05, 'play', 'fuse', 0, { k: 4 }]]], ['fuse-deep', 6, [[.05, 'play', 'fuse', 6, { k: 9 }]]], ['risen', 5, [[.05, 'play', 'lose', 1], [2.6, 'play', 'risen', 1]]], ['feast', 8, [[.05, 'play', 'feast', 3, { k: 4 }]]], ['open', 4, [[.05, 'play', 'open', 1]]], ['glass', 3, [0, .2, .4, .9, 1.4].map((t, k) => [.05 + t, 'play', 'glass', 0, { k }])]);
+J.push(['out', 5, [[.05, 'play', 'lose', 1], [.05, 'play', 'out', 1, { k: 2 }]]], ['out-last', 5, [[.05, 'play', 'lose', 1], [.05, 'play', 'out', 1, { k: 0 }]]], ['gift', 5, [[.05, 'play', 'gift', 1]]], ['dark', 7, [[.05, 'play', 'dark', 2]]], ['tablet', 7, [[.05, 'play', 'tablet', 5]]]);
 J.push(['aleph', 14, [...[0, 1.2, 2.7, 4.2, 5.7, 7.2, 8.7].map((t, k) => [.05 + t, 'play', 'aleph', 6, { k }]), [12, 'play', 'place', 6]]]);
 J.push(['win-k6', 5, [[.05, 'play', 'win', 6, { k: 6 }]]]);
 J.push(['place-700', 5, [[.05, 'play', 'place', 700]]], ['place-minus700', 5, [[.05, 'play', 'place', -700]]]);

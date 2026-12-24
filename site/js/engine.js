@@ -330,8 +330,8 @@ export class Engine {
         this.crown(p.core, k); this.touch(1400);
         this.hooks.sound?.('win', p.core.level, { k });
         const u = this.up(p), slot = p.slot, how = well?.next(p.core, u.core), run = how === 'pass' && k ? 300 : k ? Math.max(260, 640 - 95 * k) : 860;
-        if (how === 'stay') {      // in the well a win stays where it is if there is nothing above it to help; and from there you go on down
-          p.core.owed = false; await this.wait(run); if (away()) return; const low = well.lowest(p.core); if (low !== p.core) { await this.travel(low.addr); if (away()) return; } this.hooks.change?.(this.cam.place.core); break;
+        if (how === 'stay') {      // in the well a win stays where it is if there is nothing above it to help; and from there you go on down. With the tablet in your hand you come out on the board that has to be won next
+          p.core.owed = false; await this.wait(run); if (away()) return; if (well.carries(p.core)) { await this.climb(); if (away()) return; break; } const low = well.lowest(p.core); if (low !== p.core) { await this.travel(low.addr); if (away()) return; } this.hooks.change?.(this.cam.place.core); break;
         }
         await this.wait(run * .45); if (away()) return; this.carry(u.core, slot, k); await this.wait(run * .55); if (away()) return;     // the gold runs; the slab works loose; we leave while it still runs
         await this.climb(1, Math.max(640, 1160 - 115 * k) * (this.brisk ? .5 : 1)); if (away()) return;
@@ -524,6 +524,7 @@ export class Engine {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = M.bitumen; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.paint(g, p.core, m, tint, 1, this.cellOf(up.core, p.slot).pass, way.length - 1);
     this.shade(g);
+    const dim = this.world.dim ?? 1; if (dim < .997) { const { cx, cy, size } = this.frame, d = g.createRadialGradient(cx, cy, size * .1, cx, cy, size * .8); d.addColorStop(0, 'rgb(12 9 8 / .28)'); d.addColorStop(1, 'rgb(12 9 8 / .86)'); g.globalAlpha = Math.min(1, 2 * (1 - dim)); g.fillStyle = d; g.fillRect(0, 0, this.canvas.width, this.canvas.height); g.globalAlpha = 1; }      // no lamp burns (descent.js), or every lamp (mirror.js)
     this.drawGrains(g);
     if (this.tick % 120 === 0) { this.tidy(); this.sweep(); }
   }
@@ -605,11 +606,11 @@ export class Engine {
       while (x > 0 && y > 0 && x < B && y < B && l.length < 20) { const b = a + (r.f() - .5) * 1.3; x += Math.cos(b) * 95; y += Math.sin(b) * 95; l.push([x, y]); if (l.length === 3 && i & 1) { const c = a + (r.f() < .5 ? .9 : -.9); lines.push([14, [[x, y], [x + Math.cos(c) * 130, y + Math.sin(c) * 130], [x + Math.cos(c + .4) * 260, y + Math.sin(c + .4) * 260]]]); } }
       lines.push([22, l]);
     }
-    const edge = i => { g.beginPath(); if (i < 0) g.rect(0, 0, B, B); if (k) { const w = Math.max(0, i); [[w, w], [w, B - w], [B - w, B - w], [B - w, w]].forEach(([u, v], n) => { const p = apply(k, u, v); n ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); } }, thin = clamp(.36 / g.px, .4, 1.2);
+    const edge = i => { g.beginPath(); if (i < 0) g.rect(0, 0, B, B); if (k) { const w = Math.max(0, i); [[w, w], [w, B - w], [B - w, B - w], [B - w, w]].forEach(([u, v], n) => { const p = apply(k, u, v); n ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); } }, thin = clamp(.36 / g.px, Math.min(.4, .9 / g.px), 1.2);
     fade(g, .4, () => { g.fillStyle = M.bitumen; edge(-1); g.fill('evenodd'); });
     g.lineJoin = 'round'; g.lineCap = 'round';
     for (const [dx, col, wide] of [[5 * thin, M.shell, .5], [0, M.bitumen, 1]]) for (const [w, l] of lines) { g.strokeStyle = col; g.lineWidth = w * wide * thin; fade(g, wide < 1 ? .35 : 1, () => { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x + dx, y + dx) : g.moveTo(x + dx, y + dx))); g.stroke(); }); }
-    if (k) { g.strokeStyle = '#ff8a3a'; g.lineWidth = 16 * thin; edge(8 / scaleOf(k)); g.stroke(); }
+    if (k) { g.strokeStyle = '#ff8a3a'; g.lineWidth = 16 * thin; edge(8 * thin / scaleOf(k)); g.stroke(); }
   }
   loopMark(g) {
     g.strokeStyle = M.gold; g.lineWidth = 34; g.beginPath(); g.arc(500, 500, 430, 0, 7); g.stroke();

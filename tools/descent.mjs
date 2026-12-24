@@ -1,6 +1,6 @@
 // node --no-warnings --experimental-vm-modules tools/descent.mjs [long]
 // The well, held against what it promises, on the real page without a browser: whole descents, down and up again.
-import { Page, GAMES, Storage } from './laws/page.mjs';
+import { Page, GAMES, Storage } from './laws/page.mjs'; import { Rng } from '../site/js/lib.js';
 const long = process.argv.includes('long'), only = process.argv.slice(2).filter(a => a !== 'long'), J = JSON.stringify, bad = new Map(), n = {}, t0 = Date.now(), SHAFTS = Object.keys(GAMES).map(id => (/^\d/.test(id) ? 'g' + id : id));
 const no = (law, what, how) => { const k = law + ': ' + what; bad.set(k, [...(bad.get(k) || []), how]); }, count = (k, x = 1) => { n[k] = (n[k] || 0) + x; };
 const lit = p => p.until(() => !p.doc.body.classList.contains('dark')), W = p => p.world.well, floor = p => W(p).where(p.at.addr)?.d ?? 0, runOf = (p, s) => W(p).hub.s.runs[s];
@@ -71,6 +71,94 @@ await part('lamps', async () => {
     want('dark', p.at.addr === W(p).addr, 'the dark did not carry you up', how + ' ' + p.at.addr); clean(p, shaft, how, 1); want('dark', W(p).home === 0, 'a tablet out of nowhere', how); await p.run(3000); want('dark', p.world.dim > .97, 'it stays dark', how + p.world.dim);
     const a = p.world.core(`${W(p).addr}-${shaft}`); want('dark', (g === 'tictactoe' || J(a.s) !== J(c.s)) && a !== c, 'the shaft was not dealt anew', how); p.tap(shaft); await rest(p, how); want('dark', floor(p) === 1 && W(p).lit(runOf(p, shaft)) === 3, 'no new descent', how); p.close();
   }
+});
+
+/* ---------- each gift does what it says ---------- */
+/** Win this board, with these gifts on it, and fall through the first. */
+async function gain(p, ids, how) { await win(p, how); const o = W(p).offers(p.at); if (o.length !== 3) return no('gain', 'no gifts here', how + ' ' + p.at.addr); ids.forEach((id, i) => (o[i][1] = id)); p.call(() => { for (const [s] of o) W(p).renew(p.at, s); }); const slot = o[0][0]; p.tap(slot); await rest(p, how); }
+await part('gifts', async () => {
+  const start = async (shaft, seed, how) => { const p = await open({ random: seed }); W(p).hub.s.tablets = Object.fromEntries(SHAFTS.filter(s => s !== shaft).slice(0, 7).map((s, i) => [s, { lamps: 1, floors: 4, at: i }])); W(p).planned = null; await into(p, shaft, how); return [p, runOf(p, shaft), W(p)]; };
+  for (const shaft of SHAFTS) for (const seed of long ? [3, 4, 5, 6] : [3]) {
+    const g = GAMES[shaft] ? shaft : shaft.slice(1), h = id => `${id} ${shaft} ${seed}`, can = GAMES[g].wound && GAMES[g].revive;
+    { const [p, r, w] = await start(shaft, seed, h('oil')); const out = can && (await lose(p, h('oil')), await dive(p, p.e.wound(p.at), h('oil')), await win(p, h('oil')), 0); await gain(p, ['oil'], h('oil')); want('oil', w.lit(r) === 4 && r.cap === 4, 'no fourth lamp', h('oil') + w.lit(r)); want('oil', p.el('run').kids[1]?.kids.length === 4, 'the page shows another number', h('oil')); p.close(); }
+    { const [p, r] = await start(shaft, seed, h('reeds')); await gain(p, ['reeds'], h('reeds')); want('hints', r.hints === 7, `${r.hints} hints, not 7`, h('reeds'));
+      const c = p.at, n = c.n; p.press('hint'); await p.run(300); want('hints', r.hints === 6, 'a hint costs nothing', h('reeds') + r.hints); if (c.n === n && !c.over) { p.press('hint'); await p.run(300); want('hints', r.hints === 6, 'the same question is paid for twice', h('reeds')); } r.hints = 0; r.paid = ''; p.e.hint = null; const e0 = p.el('say').textContent; p.press('hint'); await p.run(300); want('hints', r.hints === 0 && !p.e.hint && p.el('say').textContent !== e0, 'a hint without hints', h('reeds') + p.el('say').textContent); p.close(); }
+    { const [p, r] = await start(shaft, seed, h('honey')); await gain(p, ['honey'], h('honey')); const n = r.hints; await win(p, h('honey')); want('honey', r.hints === n + 1, 'no hint for a win', h('honey')); p.close(); }
+    { const [p, r, w] = await start(shaft, seed, h('ease')); const c = p.at, hard = {}; for (const g2 of ['', 'wine', 'sand']) { if (g2) r.gifts = [g2]; const s = p.slots()[1]; hard[g2] = ['chess', 'lights'].map(t => w.hard(t, `${c.addr}-${s}`)); } want('ease', hard.wine[0] < hard[''][0] && hard.wine[1] === hard[''][1], 'wine does nothing, or too much', h('ease') + J(hard)); want('ease', hard.sand[1] < hard[''][1] && hard.sand[0] === hard[''][0], 'sand does nothing, or too much', h('ease') + J(hard)); p.close(); }
+    { const [p, r, w] = await start(shaft, seed, h('bread')); await gain(p, ['bread'], h('bread')); const c = p.at, s = J(c.s); r.gifts = []; const t = p.world.core(c.addr); w.deal(t); want('bread', J(t.s) !== s, 'a board begins as without it', h('bread') + c.type); r.gifts = ['bread']; w.deal(t); want('bread', J(t.s) === s, 'it is not the same board twice', h('bread') + c.type); want('bread', !c.game.status(c.s), 'over before it begins', h('bread')); p.close(); }
+    { const [p, r] = await start(shaft, seed, h('shell')); await gain(p, ['shell'], h('shell')); const c = p.at; await dive(p, p.slots()[0], h('shell')); await win(p, h('shell')); want('shell', p.at === c || c.over, 'the win did not come up', h('shell')); count('shell heard', / shell answers/.test(p.el('say').textContent) ? 1 : 0); p.close(); }
+    { const [p, r] = await start(shaft, seed, h('scales')); await gain(p, ['scales'], h('scales')); await finish(p, 'draw', h('scales')); want('scales', r.won === 2, 'a draw is no win', h('scales')); p.close(); }
+    if (can) {
+      { const [p, r, w] = await start(shaft, seed, h('beads')); r.gifts.push('beads'); p.press('deal'); p.press('deal'); await rest(p, h('beads')); want('beads', r.out === 1, 'dealing again is free', h('beads')); await lose(p, h('beads')); want('beads', w.lit(r) === 1, 'counted wrongly', h('beads')); await dive(p, p.e.wound(p.at), h('beads')); await win(p, h('beads')); want('beads', w.lit(r) === 3 && !r.out, 'the lamp that was out for good stays out', h('beads') + w.lit(r)); p.close(); }
+      { const [p, r, w] = await start(shaft, seed, h('thread')); await lose(p, h('thread')); const c = p.at, at = p.e.wound(c), a = `${c.addr}-${at}`; const one = J(p.world.core(a).s); r.gifts.push('thread'); w.forget(c.addr); await dive(p, at, h('thread')); want('thread', p.at.hard === 0, 'the board in the wound is not easy', h('thread') + p.at.hard); want('thread', J(p.at.s) !== one || !w.help(p.at.game, p.at.s, new Rng(5), 0), 'nothing is done in it already', h('thread') + p.at.type); await win(p, h('thread')); want('thread', p.at === c && !c.over, 'the lost board did not come back', h('thread')); p.close(); }
+    }
+  }
+  // the knife, on moves really made
+  for (const g of Object.keys(GAMES)) for (const seed of [1, 2, 3]) {
+    const shaft = SHAFTS.find(s => s.endsWith(g)), how = `knife ${g} ${seed}`, p = await open({ random: seed }); await into(p, shaft, how); const r = runOf(p, shaft), c = p.at; r.gifts.push('knife'); r.knife = 3; r.hints = 99;
+    const plain = s => { const o = { ...s }; for (const k of ['sel', 'cur', 'pick', 'held', 'hold']) delete o[k]; return J(o); }, seen = [plain(c.s)]; for (let i = 0; i < 40 && seen.length < 6 && !c.over; i++) { p.hint(); await p.run(c.game.tick ? 700 : 900); const s = plain(c.s); if (s !== seen.at(-1)) seen.push(s); }
+    if (c.over) { p.close(); continue; } const now = plain(c.s); const ok = p.call(() => (p.cutOk = W(p).cut(p.e))) || p.cutOk; await p.run(300); const s = plain(c.s); want('knife', ok && s !== now && r.knife === 2, 'nothing was taken back', how); if (!c.game.tick) want('knife', seen.includes(s), 'the board stands as it never stood', how); errs(p, how);
+    if (GAMES[g].wound && GAMES[g].revive) { const w = W(p); p.call(() => w.keep(c, p.e.now)); const before = plain(c.s); if (c.game.tick) await p.run(4000); if (c.over) { p.close(); continue; } p.hint(); await p.run(60); await lose(p, how); want('knife', r.dead.length === 1, 'not lost', how); p.call(() => (p.cutOk = w.cut(p.e))); want('knife', p.cutOk && !c.over && !r.dead.length && w.lit(r) === 3 && r.knife === 1, 'the loss was not taken back', how + J([p.cutOk, c.over, r.dead, r.knife, p.el('say').textContent])); await p.run(300); errs(p, how); }
+    p.close();
+  }
+});
+
+/* ---------- a draw is neither ---------- */
+await part('draws', async () => {
+  for (const g of ['chess', 'four', 'reversi', 'tictactoe']) { const how = 'draw ' + g, p = await open({ random: 4 }); await into(p, g, how); const c = p.at, r = runOf(p, g), d = c.deal; await finish(p, 'draw', how); want('draw', c.over === 'draw' && W(p).lit(r) === 3 && !r.over, 'a draw costs a lamp', how); const w = p.e.wound(c); if (w) { await dive(p, w, how); await win(p, how); want('draw', p.at === c && !c.over, 'a win inside does not break the tie', how); await finish(p, 'draw', how); } p.press('deal'); await rest(p, how); want('draw', c.deal === d + 1 && !c.over && W(p).lit(r) === 3, 'dealing again after a draw is not free', how); p.close(); }
+});
+
+/* ---------- somebody who does anything at all, on a page that may go away at any moment ---------- */
+/** What is true of the well whenever it is at rest. */
+function sane(p, how) {
+  const w = W(p), s = w.hub.s; for (const shaft in s.runs) {
+    const r = s.runs[shaft], top = `${w.addr}-${shaft}`, mine = [...p.world.cores.values()].filter(c => c.touched && (c.addr + '-').startsWith(top + '-')), lost = mine.filter(c => c.over === 'lost').map(c => c.addr);
+    want('sane', r.out >= 0 && w.lit(r) + r.dead.length + r.out === r.cap, 'the lamps do not add up', how + J([r.cap, r.out, r.dead.length])); want('sane', lost.every(a => r.dead.includes(a)), 'a lost board without a lamp', how + ' ' + lost + ' / ' + r.dead); want('sane', r.dead.every(a => p.world.core(a).over === 'lost'), 'a lamp waits for a board that is not lost', how + ' ' + r.dead);
+    want('sane', Object.values(r.got).length === r.gifts.length && r.hints >= 0 && r.knife >= 0, 'the gifts do not add up', how); want('sane', mine.every(c => c.try === w.try(shaft)), 'a board of an old descent', how); for (const a in r.offers) want('sane', p.world.core(a).over === 'won' && r.got[w.where(a).d] === undefined, 'gifts that nobody can take', how + a);
+    for (const c of mine) want('sane', !c.owed || c === p.at, 'a win that never went up', how + ' ' + c.addr);
+  }
+}
+/** Straight home from wherever you are, by winning. */
+async function home(p, how) {
+  const w = W(p), now = w.of(p.at)?.shaft, shaft = now && now !== 'deep' ? now : 'pegs', n = () => w.try(shaft), n0 = n(); let i = 0; const path = [];
+  for (; i < 90 && n() === n0; i++) { const c = p.at; path.push(c.addr.slice(w.addr.length) + (c.over || '')); if (!w.of(c) || w.of(c).hub || w.of(c).shaft === 'deep') await into(p, shaft, how); else if (c.over === 'won' && (runOf(p, shaft).tablet || w.of(c).d > runOf(p, shaft).floors)) { p.press('climb'); await rest(p, how); } else if (c.over === 'won') { const o = w.offers(c); await dive(p, o[0]?.[0] || p.slots()[0], how); } else if (c.over && p.e.wound(c)) await dive(p, p.e.wound(c), how); else await win(p, how); }
+  want('home', i < 90, 'no way home', how + ' ' + path.slice(-12)); count('steps home', i);
+}
+const DRAW = new Set(['chess', 'four', 'reversi', 'tictactoe']);
+await part('wander', async () => {
+  for (let seed = 1; seed <= (long ? 240 : 40); seed++) {
+    let r = seed * 7919 + 13; const R = n => (r = (r * 48271) % 2147483647) % n; let p = await open({ random: seed }), log = []; const how = () => `wander ${seed}: ${log.slice(-9).join(' > ')}`, again = async st => { const at = p.t0 + p.t + 1000; p = await Page.open({ storage: st, random: seed + log.length, at }); await lit(p); await rest(p, how()); };
+    await into(p, pickOf(SHAFTS, seed), how());
+    for (let i = 0; i < 36; i++) {
+      const w = W(p), c = p.at, at = w.of(c), k = R(20), s = p.slots(), can = GAMES[c.type]?.wound && GAMES[c.type]?.revive, hurry = R(5) === 0; const act = k < 5 ? 'dive' : k < 9 ? 'win' : k < 12 ? 'lose' : k === 12 ? 'climb' : k === 13 ? 'deal' : k === 14 ? 'deal twice' : k === 15 ? 'reload' : k === 16 ? 'crash' : k === 17 ? 'knife' : k === 18 ? 'draw' : 'other shaft'; log.push(act); count(act);
+      if (act === 'dive') { if (at?.hub) p.tap(pickOf(SHAFTS, R(18))); else if (at) { const o = w.offers(c); p.call(() => p.e.dive(o.length && R(3) ? o[R(3)][0] : c.over && p.e.wound(c) || s[R(s.length)])); } else p.call(() => p.e.travel(w.addr)); }
+      else if (act === 'win' && at && !at.hub && !c.over) { const g = c.game; c.game = Object.create(g, { status: { value: () => 'won' } }); p.call(() => p.e.changed(c)); c.game = g; }
+      else if (act === 'lose' && at && !at.hub && !c.over && can) { if (c.type === 'mines' && c.s.hit < 0) c.s.hit = c.s.b.findIndex(v => v & 1); const g = c.game; c.game = Object.create(g, { status: { value: () => 'lost' } }); p.call(() => p.e.changed(c)); c.game = g; }
+      else if (act === 'draw' && at && !at.hub && !c.over && DRAW.has(c.type) && (c.type !== 'tictactoe' || s.includes(c.game.wound(c.s)))) { const g = c.game; c.game = Object.create(g, { status: { value: () => 'draw' } }); p.call(() => p.e.changed(c)); c.game = g; }
+      else if (act === 'climb') p.press('climb'); else if (act === 'deal') p.press('deal'); else if (act === 'deal twice') { p.press('deal'); p.press('deal'); } else if (act === 'knife') p.call(() => { const q = at && !at.hub && runOf(p, at.shaft); if (q && !q.knife && R(2)) { q.gifts.push('knife'); q.got['x' + i] = 'knife'; q.knife = 3; } w.cut(p.e); });
+      else if (act === 'other shaft') p.call(() => p.e.travel(w.addr));
+      else if (act === 'reload' || act === 'crash') { if (hurry) await p.run(R(1500)); const quiet = p.quiet && !hurry, hub = J({ ...w.hub.s, last: 0 }), a = p.at.addr, st = p.close(act === 'reload'); await again(st.copy()); if (act === 'reload' && quiet) { want('reload', p.at.addr === a, 'you are somewhere else', how() + ` ${a} -> ${p.at.addr}`); want('reload', J({ ...W(p).hub.s, last: 0 }) === hub, 'the well is another one', how() + '\n    ' + hub + '\n    ' + J({ ...W(p).hub.s, last: 0 })); } }
+      if (hurry) await p.run(R(900)); else { await rest(p, how()); sane(p, how()); }
+    }
+    await rest(p, how()); sane(p, how()); log.push('home'); await home(p, how()); sane(p, how()); p.close();
+  }
+});
+
+/* ---------- two windows on one well ---------- */
+await part('two', async () => {
+  for (let i = 0; i < SHAFTS.length; i++) {
+    const a = SHAFTS[i], b = SHAFTS[(i + 5) % 18], how = `two ${a} ${b}`, st = new Storage(), p = await open({ storage: st, random: 3 }); await into(p, a, how); await win(p, how); await p.run(1500); const q = await open({ storage: st, random: 8, at: p.t0 + p.t + 50 }); const go = async (x, s) => { if (W(x).of(x.at)?.shaft !== s) await into(x, s, how); await home(x, how); };
+    // one after the other, each in a shaft of its own
+    await go(q, b); await q.run(1500); await p.run(1500); await go(p, a); await p.run(1500); want('two', !!W(p).hub.s.tablets[a] && !!W(p).hub.s.tablets[b], 'a tablet is lost', how + J(Object.keys(W(p).hub.s.tablets))); sane(p, how); errs(p, how); errs(q, how);
+    // both in the same shaft: the one that is slower is told so
+    const c = SHAFTS[(i + 9) % 18]; await into(p, c, how); await into(q, c, how); await win(q, how); await q.run(1500); await go(q, c); await q.run(1500); p.press('hint'); await p.run(200); p.press('sound'); await p.run(1500); p.press('sound'); await p.run(12000); await rest(p, how); want('two', p.at.addr === W(p).addr, 'still in a descent that is over', how + ' ' + p.at.addr); want('two', /another window/.test(p.el('say').textContent) || p.at.addr === W(p).addr, 'not told', how); sane(p, how);
+    await into(p, c, how); want('two', floor(p) === 1 && W(p).lit(runOf(p, c)) === 3, 'no new descent there', how); await home(p, how); p.close(); q.close(); const z = await open({ storage: st, random: 2, at: p.t0 + p.t + 90000 }); want('two', W(z).home === 3, `${W(z).home} tablets, not 3`, how); sane(z, how); errs(z, how); z.close();
+  }
+});
+
+/* ---------- no room left to write ---------- */
+await part('full', async () => {
+  for (const shaft of ['chess', 'g2048', 'maze', 'ur']) { const how = 'full ' + shaft, st = new Storage(), p = await open({ storage: st, random: 6 }); await into(p, shaft, how); await win(p, how); await p.run(1500); st.refuse = true; await home(p, how); await p.run(1500); want('full', st.hits > 0 && W(p).home === 1, 'a full memory stops the game', how); st.refuse = false; p.close(); const q = await open({ storage: st, random: 7, at: p.t0 + p.t + 1000 }); want('full', W(q).home === 1, 'not written down once there was room', how); sane(q, how); q.close(); }
 });
 
 if (bad.size) { console.log(`\n${bad.size} things that should not be:`); for (const [k, v] of bad) console.log(`- ${k} (${v.length}x)\n    ${v.slice(0, 3).join('\n    ')}`); }

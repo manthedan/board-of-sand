@@ -37,7 +37,7 @@ const DEEP = 3;      // so many tablets open the shaft that has no bottom
 const slotOf = id => (/^\d/.test(id) ? 'g' + id : id), gameOf = slot => (GAMES[slot] ? slot : slot.slice(1));
 
 export class Well {
-  constructor(world) { this.world = world; this.memo = new Map(); this.vers = 1; this.pressed = null; }
+  constructor(world) { this.world = world; this.memo = new Map(); this.vers = 1; this.pressed = null; this.ended = new Set(); this.told = new Set(); }      // descents that another window has ended, and those it has gone on with
 
   /* ---------- where things are ---------- */
   /** The well lies in a cell of the first open board: always the same one, unless you have already played something else there. */
@@ -67,10 +67,27 @@ export class Well {
   run(shaft) {
     const r = this.hub.s.runs[shaft]; if (r) return r; const k = shaft + this.home; if (this.planned?.k !== k) this.planned = { k, r: this.plan(shaft) }; return this.planned.r;
   }
-  begin(shaft) { const s = this.hub.s; if (!s.runs[shaft]) { s.runs[shaft] = this.plan(shaft); this.note(); } return s.runs[shaft]; }
+  begin(shaft) { const s = this.hub.s; if (!s.runs[shaft]) { s.runs[shaft] = this.plan(shaft); this.note(s.runs[shaft]); } return s.runs[shaft]; }
   lit(r) { return Math.max(0, r.cap - r.out - r.dead.length); }
   /** Something about a descent has changed: write it down. */
-  note() { const h = this.hub; h.touched = true; h.ver++; this.world.stamp(h); }
+  note(r) { const h = this.hub; if (r) r.t = Math.max(Date.now(), (r.t || 0) + 1); h.touched = true; h.ver++; this.world.stamp(h); }
+  /** The well has just been read from memory. What it says of lamps has to agree with the boards that lie in it. */
+  mend(hub, only) {
+    const s = hub.s, all = Object.entries(this.world.saved); for (const k of ['tablets', 'runs', 'tries']) s[k] ||= {};
+    for (const shaft of only ? [only] : Object.keys(s.runs)) { const r = s.runs[shaft], top = `${hub.addr}-${shaft}`; if (!r.over) r.dead = all.filter(([a, b]) => b.over === 'lost' && (a + '-').startsWith(top + '-') && (b.try || 0) === (s.tries[shaft] || 0)).map(x => x[0]); }
+  }
+  /** Another window has written its own story of the well. Nothing that either has brought up is lost; of each descent the later telling counts. */
+  meet(old) {
+    const h = this.hub, s = h.s, o = old.s; if (!h.touched || !o?.tablets || old.t <= (this.met || 0)) return; if (old.t >= h.t) h.t = old.t + 1; this.met = h.t; const was = JSON.stringify([s.tablets, s.runs, s.tries, s.deep]), T = this.home;
+    for (const k in o.tablets) { const a = s.tablets[k], b = o.tablets[k]; s.tablets[k] = a ? { lamps: Math.max(a.lamps, b.lamps), floors: Math.max(a.floors, b.floors), at: Math.min(a.at, b.at) } : b; } s.deep = Math.max(s.deep || 0, o.deep || 0);
+    for (const k of new Set([...Object.keys(o.runs), ...Object.keys(o.tries)])) {
+      const a = this.try(k), b = o.tries[k] || 0, r = o.runs[k]; if (b < a) continue; if (b === a && !(r && (r.t || 0) > (s.runs[k]?.t || 0))) continue;
+      if (b > a && s.runs[k]) this.ended.add(k); s.tries[k] = b; if (r) { s.runs[k] = r; this.told.add(k); } else delete s.runs[k];
+    }
+    if (JSON.stringify([s.tablets, s.runs, s.tries, s.deep]) === was) return; this.planned = null; this.memo.clear(); h.ver++; this.world.stamp(h); if (this.home !== T) this.fresh();
+  }
+  /** Every shaft that has not been begun is another one now. */
+  fresh() { const w = this.world, s = this.hub.s; for (const k in GAMES) if (!s.runs[slotOf(k)] && !this.ended.has(slotOf(k))) { const a = `${this.addr}-${slotOf(k)}`; this.forget(a); if (!w.cores.get(a)?.touched) w.cores.delete(a); } this.hub.kids.clear(); }
   try(shaft) { return this.hub.s.tries[shaft] || 0; }
 
   /* ---------- what lies where ---------- */
@@ -151,30 +168,30 @@ export class Well {
       const far = Math.min(...t.flatMap((a, j) => t.slice(j + 1).map(b => Math.hypot(a.x - b.x, a.y - b.y))), 900), v = 700 * new Set(t.map(c => c.type)).size + Math.min(far, 420); if (v > most) { most = v; best = t; }
     }
     const what = rng.shuffle(pool); if (!r.gifts.includes('oil') && this.lit(r) < 2 && !what.slice(0, n).includes('oil')) what.unshift('oil');      // where it is nearly dark there is always oil
-    r.offers[core.addr] = best.map((c, i) => [c.id, what[i]]); for (const c of best) this.renew(core, c.id); this.note();
+    r.offers[core.addr] = best.map((c, i) => [c.id, what[i]]); for (const c of best) this.renew(core, c.id); this.note(r);
   }
   /** What lies under this cell is dealt again, unless you have been there. */
   renew(core, slot) { const a = `${core.addr}-${slot}`, c = this.world.cores.get(a); if (c?.touched) return this.forget(a); this.forget(a); if (c) { this.world.cores.delete(a); core.kids.delete(slot); } }
   take(e, core, slot, r, d) {
     const id = r.offers[core.addr].find(o => o[0] === slot)[1]; r.got[d] = id; for (const a in r.offers) if (this.where(a).d === d) delete r.offers[a]; r.gifts.push(id); if (id === 'oil') r.cap++; if (id === 'reeds') r.hints += 4; if (id === 'knife') r.knife = 3;
-    for (const k of [...core.kids.keys()]) if (k !== slot) this.renew(core, k); core.ver++; this.note();
+    for (const k of [...core.kids.keys()]) if (k !== slot) this.renew(core, k); core.ver++; this.note(r);
     e.hooks.sound?.('gift', core.level); e.hooks.say?.(`${GIFTS[id].name}. ${GIFTS[id].does}`, false, 5200); return id;
   }
 
   /* ---------- what happens to a board, told by the engine ---------- */
   judge(core, st) { const at = this.of(core); return st === 'draw' && at && !at.hub && this.run(at.shaft).gifts.includes('scales') ? 'won' : st; }
   won(core) {
-    const at = this.of(core); if (!at || at.hub) return; const r = this.begin(at.shaft); r.won++; r.best = Math.max(r.best, at.d); this.revived(core, r);
-    if (r.gifts.includes('honey')) r.hints++; if (at.shaft === 'deep') this.hub.s.deep = Math.max(this.hub.s.deep, at.d); if (at.d === r.floors) r.tablet = true; else this.offer(core); this.note();
+    const at = this.of(core); if (!at || at.hub || this.ended.has(at.shaft)) return; const r = this.begin(at.shaft); r.won++; r.best = Math.max(r.best, at.d); this.revived(core, r);
+    if (r.gifts.includes('honey')) r.hints++; if (at.shaft === 'deep') this.hub.s.deep = Math.max(this.hub.s.deep, at.d); if (at.d === r.floors) r.tablet = true; else this.offer(core); this.note(r);
   }
   /** Lost: a lamp goes out. In the dark it is the end. */
   lost(core, e) {
-    const at = this.of(core); if (!at || at.hub || core.over === 'draw') return; const r = this.begin(at.shaft), dark = !this.lit(r);
-    if (dark) r.over = true; else { r.dead.push(core.addr); this.forget(core.addr); e.hooks.sound?.('out', core.level, { k: this.lit(r) }); } this.note();
+    const at = this.of(core); if (!at || at.hub || core.over === 'draw' || this.ended.has(at.shaft)) return; const r = this.begin(at.shaft), dark = !this.lit(r);
+    if (dark) r.over = true; else { r.dead.push(core.addr); this.forget(core.addr); e.hooks.sound?.('out', core.level, { k: this.lit(r) }); } this.note(r);
   }
   /** A lost board goes on: its lamp burns again. by: it was won back from inside. */
   back(core, by) {
-    const at = this.of(core); if (!at || at.hub) return; const r = this.run(at.shaft); if (this.revived(core, r) && by && r.gifts.includes('beads') && r.out) r.out--; this.forget(core.addr); this.note();
+    const at = this.of(core); if (!at || at.hub) return; const r = this.run(at.shaft); if (this.revived(core, r) && by && r.gifts.includes('beads') && r.out) r.out--; this.forget(core.addr); this.note(r);
   }
   revived(core, r) { const i = r.dead.indexOf(core.addr); if (i >= 0) r.dead.splice(i, 1); return i >= 0; }
 
@@ -184,6 +201,7 @@ export class Well {
     const at = this.of(core); if (!at || at.hub) return; const r = this.run(at.shaft), u = this.of(above);
     if (u.hub) return r.tablet ? 'home' : 'stay'; if (above.over === 'won') return r.tablet ? 'pass' : 'stay'; return core.owed ? undefined : 'stay';
   }
+  carries(core) { const at = this.of(core); return !!at && !at.hub && this.run(at.shaft).tablet; }
   /** Does the tablet wait here to be taken further up? */
   due(core) {
     const at = this.of(core); if (!at || at.hub || core.over !== 'won') return false; if (core.owed) return true; const above = this.world.core(up(core.addr)); return ['pass', 'home'].includes(this.next(core, above));
@@ -198,8 +216,7 @@ export class Well {
   end(shaft) {
     const s = this.hub.s, w = this.world, top = `${this.addr}-${shaft}`; s.tries[shaft] = this.try(shaft) + 1; delete s.runs[shaft]; this.planned = null; this.memo.clear();
     for (const a in w.saved) if (a === top || a.startsWith(top + '-')) delete w.saved[a];
-    this.forget(top, true); w.cores.delete(top); for (const k in GAMES) if (!s.runs[slotOf(k)]) { const a = `${this.addr}-${slotOf(k)}`; this.forget(a); if (!w.cores.get(a)?.touched) w.cores.delete(a); }      // with one more tablet home, every shaft that has not been begun is another one
-    this.hub.kids.clear(); this.note();
+    this.forget(top, true); w.cores.delete(top); this.fresh(); this.note();      // with one more tablet home, every shaft that has not been begun is another one
   }
   /** The tablet is set in its place. Returns what there is to say. */
   deliver(slot) {
@@ -213,20 +230,22 @@ export class Well {
   follow(e) {
     const p = e.cam.place; if (!p) return; const w = this.world, at = this.of(p.core), r = at && !at.hub && this.hub.s.runs[at.shaft], want = r && !this.lit(r) ? .5 : 1, d = w.dim ?? 1;
     if (Math.abs(want - d) > .003) { w.dim = e.reduced ? want : d + (want - d) * .05; e.touch(60); } else w.dim = want;
+    if (this.ended.size && e.settled && !e.lock) { if (at && this.ended.has(at.shaft)) return void this.perish(e, at.shaft, true); for (const k of this.ended) { this.forget(`${this.addr}-${k}`, true); w.cores.delete(`${this.addr}-${k}`); } this.ended.clear(); this.hub.kids.clear(); }
+    if (this.told.size && !e.cam.slot && !e.lock) for (const k of this.told) if (at?.shaft !== k) { this.told.delete(k); w.serialize(); this.forget(`${this.addr}-${k}`, true); w.cores.delete(`${this.addr}-${k}`); this.hub.kids.clear(); if (this.hub.s.runs[k]) this.mend(this.hub, k); }
     if (!r || !e.settled || e.lock) return; if (r.over) this.perish(e, at.shaft); else if (this.due(p.core)) e.cascade(e.lit);
   }
   /** The camera has come to rest on a board. */
   arrive(e, p) {
-    const at = this.of(p.core); if (!at || at.hub) return; const r = this.begin(at.shaft), above = p.up?.core;
+    const at = this.of(p.core); if (!at || at.hub || this.ended.has(at.shaft)) return; const r = this.begin(at.shaft), above = p.up?.core;
     if (above && !r.tablet && !r.over && at.d > 1 && above.addr === up(p.core.addr) && this.gift(above, p.slot)) this.take(e, above, p.slot, r, at.d - 1);
-    if (!p.core.touched) { p.core.touched = true; this.world.stamp(p.core); } if (this.hub.s.last !== p.core.addr) { this.hub.s.last = p.core.addr; this.note(); }      // you have been here: from now on it stays as it is
+    if (!p.core.touched) { p.core.touched = true; this.world.stamp(p.core); } if (this.hub.s.last !== p.core.addr) { this.hub.s.last = p.core.addr; this.note(r); }      // you have been here: from now on it stays as it is
   }
-  /** The last light is out. */
-  async perish(e, shaft) {
-    const trip = e.trip, gone = () => trip !== e.trip, r = this.run(shaft), name = shaft === 'deep' ? null : CALLED[gameOf(shaft)]; e.lock = true; e.brisk = false; e.lockedAt = e.now; e.soon = [];
+  /** The last light is out. other: it went out in another window, or the tablet came home there. */
+  async perish(e, shaft, other) {
+    const trip = e.trip, gone = () => trip !== e.trip, best = this.run(shaft).best, name = shaft === 'deep' ? null : CALLED[gameOf(shaft)]; e.lock = true; e.brisk = false; e.lockedAt = e.now; e.soon = [];
     try {
-      await e.lit; if (gone()) return; e.hooks.sound?.('dark', e.cam.place.core.level); e.hooks.say?.('That was the last light. The dark carries you up.', true); await e.wait(2300); if (gone()) return;
-      const n = this.of(e.cam.place.core).d; await e.climb(n, clamp(1100 + 520 * n, 1600, 5200)); if (gone()) return; const best = r.best; this.end(shaft); e.hooks.change?.(this.hub);
+      await e.lit; if (gone()) return; if (!other) e.hooks.sound?.('dark', e.cam.place.core.level); e.hooks.say?.(other ? 'This descent has ended in another window.' : 'That was the last light. The dark carries you up.', true); await e.wait(2300); if (gone()) return;
+      const n = this.of(e.cam.place.core).d; await e.climb(n, clamp(1100 + 520 * n, 1600, 5200)); if (gone()) return; if (other) return void e.hooks.change?.(this.hub); this.end(shaft); e.hooks.change?.(this.hub);
       e.hooks.say?.(name ? `${best ? `You had won ${best === 1 ? 'the first floor' : `floors down to the ${ORD[best] || best + 'th'}`}. ` : ''}The tablet of ${name} still lies there, under new boards.` : best ? `You came through ${best} ${best === 1 ? 'floor' : 'floors'} of the shaft without a bottom.` : 'The shaft is as deep as before.', false, 7000);
     } finally { if (!gone()) { e.lock = e.brisk = false; e.hooks.settled?.(e.cam.place, 0); } }
   }
@@ -257,7 +276,7 @@ export class Well {
     const plain = s => { const o = typeof s === 'string' ? JSON.parse(s) : { ...s }; for (const k of ['sel', 'cur', 'pick', 'held', 'hold']) delete o[k]; return JSON.stringify(o); }, now = plain(core.s), p = core.past || []; let was = null;
     while (p.length) { const k = p.pop(); if (plain(k.s) === now || core.game.tick && e.now - k.t < SPAN && p.length) continue; was = k; break; }
     if (!was) { e.hooks.say?.('There is no move to take back.'); return false; }
-    core.s = JSON.parse(was.s); r.knife--; if (core.over) { core.over = null; this.back(core, false); } core.v.run = false; e.awake.delete(core); e.hint = null; core.ver++; core.n++; this.world.stamp(core); this.note();
+    core.s = JSON.parse(was.s); r.knife--; if (core.over) { core.over = null; this.back(core, false); } core.v.run = false; e.awake.delete(core); e.hint = null; core.ver++; core.n++; this.world.stamp(core); this.note(r);
     e.hooks.sound?.('risen', core.level); e.hooks.say?.(`The move is scraped away. ${r.knife ? `The knife is good for ${NUM[r.knife]} more.` : 'The knife is blunt.'}`); e.wake(core); e.touch(800); e.hooks.change?.(core); return true;
   }
 
@@ -269,14 +288,14 @@ export class Well {
       this.pressed = { core, n: core.n, t: e.now };
       e.hooks.say?.(lost ? 'Dealt again, this board keeps its lamp for good. Press once more if you want that.' : lit ? 'A new deal costs a lamp. Press once more if you want that.' : 'No lamp burns. A new deal now ends this descent. Press once more if you want that.', true); return false;
     }
-    this.pressed = null; if (lost) { this.revived(core, r); r.out++; } else if (lit) { r.out++; e.hooks.sound?.('out', core.level, { k: lit - 1 }); } else { r.over = true; this.note(); return false; }
-    core.past = []; this.forget(core.addr); this.note(); return true;
+    this.pressed = null; if (lost) { this.revived(core, r); r.out++; } else if (lit) { r.out++; e.hooks.sound?.('out', core.level, { k: lit - 1 }); } else { r.over = true; this.note(r); return false; }
+    core.past = []; this.forget(core.addr); this.note(r); return true;
   }
 
   /** A hint costs one here. The way into a lost board is no secret, and the same question is not paid for twice. */
   hint(core) { const at = this.of(core); if (!at || at.hub) return true; const r = this.run(at.shaft); return r.hints > 0 || r.paid === this.asked(core); }
   asked(core) { return `${core.addr}/${core.deal}/${core.n}`; }
-  pay(core) { const at = this.of(core); if (!at || at.hub) return; const r = this.begin(at.shaft), k = this.asked(core); if (r.paid === k) return; r.paid = k; r.hints--; this.note(); }
+  pay(core) { const at = this.of(core); if (!at || at.hub) return; const r = this.begin(at.shaft), k = this.asked(core); if (r.paid === k) return; r.paid = k; r.hints--; this.note(r); }
 
   /* ---------- words ---------- */
   /** What there is to see of a descent: null outside of one. */
@@ -284,12 +303,14 @@ export class Well {
     const at = this.of(core); if (!at) return null; const s = this.hub.s; if (at.hub) return { hub: true, home: this.home, of: IDS.length, deep: s.deep };
     const r = this.run(at.shaft); return { shaft: at.shaft, game: at.shaft === 'deep' ? null : gameOf(at.shaft), called: CALLED[gameOf(at.shaft)] || '', d: at.d, floors: r.floors, lit: this.lit(r), ember: r.dead.length, out: r.out, cap: r.cap, hints: r.hints, knife: r.knife, gifts: r.gifts, tablet: r.tablet, dark: !this.lit(r) };
   }
+  get score() { const n = this.home, w = NUM[n]; return n === IDS.length ? 'Every tablet is home.' : n ? `${w[0].toUpperCase()}${w.slice(1)} of ${NUM[IDS.length]} tablets ${n === 1 ? 'is' : 'are'} home.` : ''; }
   /** The gold line under a board of the well. */
   stake(e, p) {
     const core = p.core, at = this.of(core), s = this.hub.s; if (!at) return null;
-    if (at.hub) { const n = this.home; return n === IDS.length ? 'Every tablet is home.' : n ? `${NUM[n] ? NUM[n][0].toUpperCase() + NUM[n].slice(1) : n} of ${IDS.length} tablets ${n === 1 ? 'is' : 'are'} home.` : 'Choose a shaft.'; }
+    if (at.hub) { return this.score || 'Choose a shaft.'; }
     const r = this.run(at.shaft), above = e.up(p).core, carry = r.tablet ? `You carry the tablet of ${CALLED[gameOf(at.shaft)]}. ` : '';
-    if (core.over === 'won') return r.tablet ? carry : this.offers(core).length ? 'Three gifts lie here. Fall through one, and it is yours.' : 'Fall through any cell to go further down.';
+    if (core.over === 'won') return r.tablet ? carry + 'Climb out, and win your way up.' : this.offers(core).length ? 'Three gifts lie here. Fall through one, and it is yours.' : r.floors && at.d > r.floors ? 'The tablet lies above you. Climb out to it.' : 'Fall through any cell to go further down.';
+    if (r.over) return 'No lamp burns any more.';
     if (core.over) { const w = e.wound(core); return w ? `This board is lost${core.over === 'draw' ? '' : ', and a lamp is out'}. Win inside ${e.cellOf(core, w).label}, and ${core.over === 'draw' ? 'it goes on' : 'both come back'}.` : ''; }
     if (at.d === r.floors && !r.tablet) return `The tablet of ${CALLED[gameOf(at.shaft)]} lies under this board.`;
     if (this.of(above).hub || above.over === 'won') return r.tablet ? carry + 'Win here, and it rises.' : this.helped(core) ? 'Win here, and you go on from the board you have won below.' : r.got[at.d] === undefined ? 'Win here, and three gifts are laid out.' : 'Win here, and go on down.';

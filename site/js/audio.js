@@ -600,3 +600,27 @@ SOUNDS.open = (s, level, big) => {
 SOUNDS.glass = (s, level, big, k, gap) => {
   const n = home(level), all = [0, ...TRIAD[mod(n, 7)]]; s._voice('seed', { gain: .05, rate: 1.7 * rnd(.94, 1.06), far: .2 }); if (gap > .07) s._string(n + all[k % 3], big * .4, { gain: .055, rate: 2, cut: 7000, fade: .7, far: .5, pan: rnd(-.2, .2) });
 };
+
+/* ---------- the well ---------- */
+// A lamp goes out: a breath, the wick, and one low string under it. k: how many still burn; the fewer, the lower.
+SOUNDS.out = (s, level, big, k) => {
+  const low = Math.max(0, 2 - k), n = home(level) - 2 * low; s._voice('slide', { at: .10, gain: .20, rate: .52, cut: 1500, fade: .16, far: .35 }); s._voice('seed', { at: .30, gain: .06, rate: .6, far: .4 }); s._voice('seed', { at: .39, gain: .04, rate: .52, far: .4 });
+  s._string(n, big, { deep: true, at: .34, gain: .26 + .05 * low, rate: k ? 1 : .5, cut: 900, fade: 2.2 + .8 * low, far: .5 });
+};
+// A gift: clay set down, and an open chord that is not finished yet.
+SOUNDS.gift = (s, level, big) => {
+  const n = home(level), [a, b] = TRIAD[mod(n, 7)]; s._voice('knock', { gain: .16, rate: 1.3, far: .15 }); s._voice('tap', { at: .05, gain: .10, rate: .9, pan: .1 });
+  [0, b, 7 + a, 14].forEach((o, i) => s._string(n + o % 7, big * .5, { at: .10 + i * .115 + rnd(0, .01), gain: [.26, .22, .19, .11][i], rate: 2 ** Math.floor(o / 7), cut: 6200, fade: 1.7, far: .4, pan: -.24 + .16 * i }));
+};
+// The last light is out: everything lets go, from the top down, and what is left is very low.
+SOUNDS.dark = (s, level, big) => {
+  const n = home(level), [a, b] = TRIAD[mod(n, 7)], sink = (deep, len) => { const c = new Float32Array(Math.round(60 * len)); for (let i = 0; i < c.length; i++) c[i] = 1 - deep * (1 - Math.exp(-((i / 60 / 1.3) ** 1.6))); return c; };
+  s._voice('slide', { gain: .24, rate: .4, cut: 1100, fade: .4, far: .5 }); [[7 + a, 0, .16], [b, .22, .2], [0, .5, .3]].forEach(([o, at, gain], i) => s._string(n + o % 7, big, { deep: i > 0, at, gain, rate: 2 ** Math.floor(o / 7), bend: sink(.34 + .06 * i, 2.4), cut: 2200 - 500 * i, fade: 3.4, far: .55, pan: .22 - .2 * i }));
+  s._voice('gong', { at: 1.15, gain: .17, rate: .42, cut: 520, fade: 2.6, far: .7 }); s._string(n, big, { deep: true, at: 1.2, gain: .30, rate: .5, cut: 620, fade: 3.4, far: .6 });
+};
+// The tablet is set into its place: stone on stone, a gong, and then the whole circle of strings, up and over.
+SOUNDS.tablet = (s, level, big) => {
+  const n = home(level), [a, b] = TRIAD[mod(n, 7)], f = SCALE[mod(n, 7)]; s._voice('knock', { gain: .42, rate: .62, far: .3 }); s._voice('dull', { at: .02, gain: .22, rate: .7 });
+  for (const [o, g] of [[.5, .13], [1, .17], [2, .06]]) s._voice('gong', { at: .06, gain: g, rate: f * o * rnd(.999, 1.001), cut: 3200, fade: 3, far: .6, pan: (o - 1) * .2 });
+  [0, a, b, 7, 7 + a, 7 + b, 14, 14 + a, 14 + b, 21].forEach((o, i) => s._string(n + o % 7, big * .4, { at: .42 + i * .085 + rnd(0, .008), gain: .24 * [1, .85, .5, .3][Math.floor(o / 7)], rate: 2 ** Math.floor(o / 7), cut: 7500, fade: 2.1, far: .5, pan: Math.sin(i * 1.3) * .34 }));
+};
