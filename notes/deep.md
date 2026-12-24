@@ -27,7 +27,7 @@ how often the board inside itself was solved.
 ## House rules
 - You are in your own git worktree. Commit there, in small clear commits, on the branch you are on. Never push, merge, rebase or touch other branches or worktrees. No network services, no new
   dependencies, nothing personal about the user anywhere.
-- `tools/node_modules` is not in git: `ln -s /home/ddbb/.t3/scratch/2026-12-23-i-m-thinking-about-fractal-4768e298/tools/node_modules tools/node_modules` (ignored by git; do not commit it).
+- `tools/node_modules` is not in git: `ln -s <the main checkout>/tools/node_modules tools/node_modules` (ignored by git; do not commit it).
 - Only touch the files named in your task. If you need a hook elsewhere, make the smallest possible edit, and list it in your report so that it can be merged by hand.
 - Look at your own pictures with your image reader, at full size, critically, like an art director at Weta, for at least five rounds. A thing that merely works is not done.
 - Everything also works with `prefers-reduced-motion`, on a phone (`stage.low`, 390x844 with touch), with `?flat` (2D fallback: it may be plainer, never broken), and
