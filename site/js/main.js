@@ -236,18 +236,20 @@ function setHash() { ownHash = '#' + world.law + '-' + engine.cam.place.core.add
 addEventListener('hashchange', () => { if (location.hash === ownHash) return; const h = fromHash(); if (h) enter(h.law, h.addr); });
 
 let gliding = 0;
+/** Some hosts pin their badge to the lower right corner: our buttons stand above it then. */
+const badge = () => (document.getElementById('nl-badge-frame') ? 50 : 0);
 /** Where the board goes, and with it the words and buttons: above and below it (tall), in a column at its left, or on either side of it in a low window (low, wings). Whichever leaves the largest board. */
-function plan(w, h) {
-  const low = h < 560, small = h < 700, top = small ? 158 : 172, bot = small ? 112 : 124, col = low ? Math.min(256, w * .44) : 292, gap = low ? 16 : 44;
+function plan(w, h, sill) {
+  const low = h < 560, small = h < 700, top = small ? 158 : 172, bot = (small ? 112 : 124) + sill, col = low ? Math.min(256, w * .44) : 292, gap = low ? 16 : 44;
   const tall = { is: 'tall', size: Math.min(w - 16, h - top - bot), cx: w / 2, cy: top + (h - top - bot) / 2 };
   let side = { is: low ? 'low wings' : '', size: Math.min(h - gap, w - 2 * (low ? 184 : col)), cx: w / 2, cy: h / 2 };
   if (side.size < (h - gap) * (low ? 1 : .76)) side = { is: low ? 'low' : '', size: Math.min(h - gap, w - col - (low ? 8 : 40)), cx: col + (w - col) / 2, cy: h / 2 };
   return tall.size >= side.size ? tall : side;
 }
 function resize() {
-  const d = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, put = plan(w, h), body = document.body; let { size, cx, cy } = put;
+  const d = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, sill = badge(), put = plan(w, h, sill), body = document.body; let { size, cx, cy } = put;
   for (const c of ['tall', 'low', 'wings']) body.classList.toggle(c, put.is.split(' ').includes(c));
-  body.style.setProperty('--cx', cx + 'px'); body.style.setProperty('--half', Math.min(cx, w - cx) + 'px'); body.style.setProperty('--col', cx - size / 2 + 'px');
+  body.style.setProperty('--sill', sill + 'px'); body.style.setProperty('--cx', cx + 'px'); body.style.setProperty('--half', Math.min(cx, w - cx) + 'px'); body.style.setProperty('--col', cx - size / 2 + 'px');
   if (document.body.classList.contains('opening')) {      // one board, and room for one sentence under it
     const foot = Math.max(92, Math.min(150, h * .15)); size = Math.min(h - foot - 26, w - Math.max(32, w * .1)); cx = w / 2; cy = (h - foot) / 2 + 6;
     const low = cy + size * .47; document.body.style.setProperty('--under', Math.round(Math.min((low + h) / 2, low + 74)) + 'px');
@@ -255,7 +257,7 @@ function resize() {
   gliding++; engine.frame = { cx: cx * d, cy: cy * d, size: size * d };
   engine.resize(Math.round(w * d), Math.round(h * d)); engine.dpr = d; squeeze();
 }
-addEventListener('resize', resize);
+addEventListener('resize', resize); new MutationObserver(() => { if (parseFloat(document.body.style.getPropertyValue('--sill')) !== badge()) resize(); }).observe(document.body, { childList: true });
 /** From the opening's view to the one you play in, without a jump. */
 function reframe(ms) {
   const a = engine.frame; resize(); const b = engine.frame, t0 = engine.now, me = ++gliding; if (engine.reduced) return;

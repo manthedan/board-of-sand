@@ -68,5 +68,8 @@ Ten findings. Eight fixed; `node tools/edges.mjs` asks for them and fails on the
 - Not changed: which of several won positions a Reversi board shows after the ending is another one than before (on purpose, it is found faster). A strict content policy would stop the second thread; neither place we serve from sets one.
 - The sixth fix gives some small pictures another place to be kept, and with it another grain: up to 53 of 255 in single pixels, the picture itself is the same. Without that one line 0 of 5106 frames differ.
 
+## Where it is served
+- Netlify adds a badge to pages on its free plan. On a phone it lay over the Atlas and Sound buttons. The page now sees it (`badge()` in `main.js`) and keeps 50 px free under the buttons; without a badge nothing moves. `BADGE=1 node tools/fit.mjs`: 1848 faults before, 2 now, both on the smallest phone held sideways (568 x 320), where it touches a line of text and no button.
+
 ## Not tried
 A real phone or tablet, Safari, Firefox, a screen reader, the sound by ear. The slowed processor does not slow the graphics card or the second thread.
