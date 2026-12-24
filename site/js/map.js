@@ -8,7 +8,7 @@
 // Nothing here changes the world: the boards are looked at in a mirror of it.
 
 import { M, Rng, hash, clamp, lerp, ss, mix, palette } from './lib.js';
-import { World, parentAddr } from './world.js';
+import { parentAddr } from './world.js';
 import { GAMES } from './games/index.js';
 
 const S = 100, TAU = Math.PI * 2;                                  // a board of the spine is 100 wide
@@ -24,11 +24,11 @@ export function gather(world, here) {
   const all = new Map(), nodes = new Map();
   for (const [a, o] of Object.entries(world.saved || {})) if (GAMES[o.type]) all.set(a, o);
   for (const c of world.cores.values()) if (c.touched) all.set(c.addr, { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, ...(!c.addr.includes('-') && { home: world.homes.get(+c.addr) }) });
-  const glass = new World({ seed: world.seed, law: world.law, intro: world.intro, landing: world.landing, saved: Object.fromEntries(all) });
+  const glass = world.twin(Object.fromEntries(all));
   const node = addr => {
     let n = nodes.get(addr); if (n) return n;
     const o = all.get(addr), i = addr.lastIndexOf('-'), type = glass.typeOf(addr), ok = o && o.type === type;      // a save from an older labyrinth may name boards that are not here any more
-    n = { addr, type, game: GAMES[type], floor: parseInt(addr), d: addr.split('-').length - 1, slot: i < 0 ? null : addr.slice(i + 1), up: null, kids: [], touched: !!ok, won: 0, here: addr === here, x: 0, y: 0, a: 0 };
+    n = { addr, type, game: glass.games?.[type] || GAMES[type], floor: parseInt(addr), d: addr.split('-').length - 1, slot: i < 0 ? null : addr.slice(i + 1), up: null, kids: [], touched: !!ok, won: 0, here: addr === here, x: 0, y: 0, a: 0 };
     n.core = ok ? { addr, type, game: n.game, level: world.level(addr), deal: o.deal, n: o.n, ver: 1, over: o.over, s: o.s, v: {}, kids: new Map() } : null;
     nodes.set(addr, n); if (i >= 0) { n.up = node(parentAddr(addr)); n.up.kids.push(n); } return n;
   };
@@ -54,6 +54,7 @@ export function places({ nodes, glass }) {
 /** The cell a board sits in: its colour, for that comes from the board outside, and its name. Asked for only when the board is painted or named, since for a floor you never saw it takes dealing out that floor. */
 function cellOf({ glass }, n) {
   if (n.cell) return n.cell; const lost = { tint: M.slate, label: 'a cell that is gone' }, set = k => (n.cell = k ? { tint: k.tint || M.lapis, label: k.label } : lost);
+  if (glass.falls) return set(look(glass, n, M.lapis).find(k => k.id === glass.parent(n.core || glass.core(n.addr)).slot));      // it lies in itself
   if (n.up) return set((n.up.looks ||= look(glass, n.up, cellOf({ glass }, n.up).tint)).find(k => k.id === n.slot));
   const o = n.out && !n.out.run ? n.out : { addr: String(n.floor + 1), core: null, cell: { tint: M.lapis } }, all = o.looks ||= look(glass, o, cellOf({ glass }, o).tint);
   if (!glass.homes.has(n.floor + 1)) glass.core(o.addr); let id = glass.homes.get(n.floor + 1);
@@ -228,7 +229,7 @@ export class Thread {
   words(n) {
     if (n.run) return [`${n.run} floors`, `, ${n.from} to ${n.to}, where you never stopped.`];
     const o = n.core?.over, s = !n.touched ? 'You passed through.' : o === 'won' ? 'Won.' : o === 'lost' ? 'Lost.' : o ? 'Nobody won.' : n.coal ? 'One win inside finishes it.' : !DUEL.has(n.type) ? 'Unfinished.' : n.game.pending?.(n.core.s) ? 'Their move.' : 'Your move.';
-    return [n.game.name, `, in ${cellOf(this.tree, n).label}. ${n.here ? 'You are here.' + (n.touched ? ' ' + s : '') : s}`];
+    return [n.game.name, `${this.tree.glass.falls ? '' : ', in ' + cellOf(this.tree, n).label}. ${n.here ? 'You are here.' + (n.touched ? ' ' + s : '') : s}`];
   }
   tell(n) { const b = document.createElement('b'), [a, c] = this.words(n); b.textContent = a; this.says.replaceChildren(b, c); }
 

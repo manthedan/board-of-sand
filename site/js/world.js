@@ -33,6 +33,8 @@ export class World {
   }
 
   level(addr) { const p = parse(addr); return p.n - p.path.length; }
+  /** Another world just like this one, with these boards in it: to look at, and to try things in. */
+  twin(saved) { return new World({ seed: this.seed, law: this.law, intro: this.intro, landing: this.landing, saved }); }
 
   pickType(addr, parent) {
     if (this.law !== 'mixed') return this.law;

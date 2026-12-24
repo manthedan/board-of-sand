@@ -48,6 +48,7 @@ export class Mirror extends World {
     for (const id of Object.keys(PLAYED)) this.games[id] = { ...GAMES[id], ...PLAYED[id], act: () => false, status: () => null, undo: undefined, sealed: undefined, shut: undefined, wound: undefined, stake: () => '' };
   }
   typeOf(addr) { return kind(+addr); }
+  twin(saved) { return new Mirror({ seed: this.seed, saved }); }
   isNear() { return false; }
   isSealed() { return false; }
   core(addr) { const c = super.core(addr); c.game = this.games[c.type]; return c; }

@@ -419,7 +419,7 @@ function turn(to, focus) {
   if (focus) $('leaf-' + to).focus();
 }
 /** Along the thread to a board, as soon as the one you are on is done with its own affairs. */
-function follow(addr) { $('book').close(); if (addr === engine.cam.place.core.addr && engine.settled) return; (function go() { engine.lock ? setTimeout(go, 120) : engine.travel(addr); })(); }
+function follow(addr) { $('book').close(); if (world.falls || addr === engine.cam.place.core.addr && engine.settled) return; (function go() { engine.lock ? setTimeout(go, 120) : engine.travel(addr); })(); }
 $('atlas').onclick = () => { $('book').showModal(); hush(true); turn(leaf); };
 $('book-close').onclick = () => $('book').close();
 $('book').addEventListener('close', () => { map?.close(); hush(false); });
@@ -439,18 +439,18 @@ function gained() {
   return !all ? '' : own < 1 ? ` ${boards(all)} have turned to gold.`.replace(/[a-z]/, c => c.toUpperCase()) : ` You have won ${boards(own)}` + (fell ? `, and ${n(fell)} more fell to ${own === 1 ? 'it' : 'them'}.` : '.');
 }
 function fillBook() {
-  $('book-intro').textContent = `${IDS.length} games repeat without end. Winning inside a cell always does something to the board around it, shown here in gold.` + gained();
+  $('book-intro').textContent = `${IDS.length} games repeat without end. Winning inside a cell always does something to the board around it, shown here in gold.` + gained() + (mem.worlds.mirror || mem.deeds?.mirror ? '' : mem.aleph?.n ? ' One board is not in this book. It goes by in the light, and it can be caught.' : ' One board is not in this book. The way to it leads through a cell that holds its own board.');
   sample ||= new World({ seed: 'atlas', law: 'mixed', intro: [], saved: {} });
   const tints = [M.lapis, M.carnelian, M.malachite, M.shell, M.amethyst, M.turquoise];
-  $('cards').replaceChildren(...IDS.map((id, i) => {
+  const el = (tag, txt, cls) => { const x = document.createElement(tag); x.textContent = txt; if (cls) x.className = cls; return x; }, times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
+  $('cards').replaceChildren(...(mem.worlds.mirror || mem.deeds?.mirror ? [itself(el, times)] : []), ...IDS.map((id, i) => {
     const g = GAMES[id], li = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), t = document.createElement('div');
     c.width = c.height = 216;
     const core = { addr: 'atlas' + id, game: g, type: id, v: {}, ver: 1, s: null, kids: new Map(), over: null };
     const w = new World({ seed: 'atlas' + id, law: id }); core.s = w.core('9').s;
     engine.vector(c.getContext('2d'), core, [.216, 0, 0, .216, 0, 0], tints[i % tints.length], 1, false);
     const n = mem.wins[id] || 0;
-    const el = (tag, txt, cls) => { const x = document.createElement(tag); x.textContent = txt; if (cls) x.className = cls; return x; };
-    t.append(el('h3', g.name), el('small', g.age + (n ? `. Won ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'}.` : '')));
+    t.append(el('h3', g.name), el('small', g.age + (n ? `. Won ${times(n)}.` : '')));
     const go = el('div', '', 'go'), find = el('button', 'Find one'), only = el('button', `Nothing but this`);
     find.onclick = () => { $('book').close(); findOne(id); };
     only.onclick = () => { $('book').close(); enter(id); };
@@ -458,6 +458,14 @@ function fillBook() {
     d.append(el('p', g.rule), el('p', g.boonRule, 'boon'), go);
     li.append(c, t, d); return li;
   }));
+}
+/** The one board that is in no list until you have found it. Its picture has its picture in every lamp. */
+function itself(el, times) {
+  const li = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), t = document.createElement('div'), go = el('div', '', 'go'), back = el('button', 'Go back in'), n = mem.deeds?.mirror || 0, w = new Mirror({ seed: 'atlas', saved: {} }), core = w.core('1'), g = c.getContext('2d');
+  c.width = c.height = 216; engine.vector(g, { ...core, v: {}, kids: new Map() }, [.216, 0, 0, .216, 0, 0], M.lapis, 1, false);
+  for (let i = 0; i < 3; i++) { const was = document.createElement('canvas'); was.width = was.height = 216; was.getContext('2d').drawImage(c, 0, 0); for (const k of core.game.slots(core.s, palette(M.lapis), {}, 0)) { const m = k.m || [k.s / 1000, 0, 0, k.s / 1000, k.x, k.y]; g.globalAlpha = core.s.on[+k.id.slice(1)] ? .62 : .9; g.drawImage(was, (m[4] + m[0] * 120) * .216, (m[5] + m[3] * 120) * .216, m[0] * 760 * .216, m[3] * 760 * .216); } g.globalAlpha = 1; }
+  back.onclick = () => { $('book').close(); if (world.law !== 'mirror') enter('mirror'); };
+  t.append(el('h3', core.game.name), el('small', 'Out of the light' + (n ? `. Won ${times(n)}.` : '.'))); go.append(back); d.append(el('p', core.game.rule), go); li.append(c, t, d); return li;
 }
 function findOne(id) {
   if (engine.lock || !engine.settled) return;
