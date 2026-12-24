@@ -582,12 +582,26 @@ export class Engine {
     }
     g.setTransform(...m); g.px = unit; v.way = way; if (kids) this.held(core, pass, map, way?.slot);
     if (unit * B < view * 3) game.over?.(g, s, pal, v, this.now);
-    if (core.over === 'won') this.gild(g, 16);
+    if (core.over === 'won') this.gild(g, 16); else if (core.over && game.wound) this.crack(g, core, map);
     if (kids && g === this.g) this.effects(g, core, m, pal);
     g.restore();
   }
   gild(g, w, a = 1) {
     fade(g, a, () => { g.strokeStyle = M.gold; g.lineWidth = w; g.strokeRect(w / 2, w / 2, B - w, B - w); });
+  }
+  /** A lost board, small or flat: the colour has gone out of it, and it is cracked from the piece that beat you, which alone still glows. */
+  crack(g, core, map) {
+    const at = this.wound(core), k = at && map.get(at)?.m, [x0, y0] = k ? apply(k, 500, 500) : [500, 420], half = k ? scaleOf(k) * 500 : 0, r = new Rng(hash(`${core.addr}/${core.deal}/crack`)), lines = [], n = 5, a0 = r.f() * 7;
+    for (let i = 0; i < n; i++) {
+      let a = a0 + (i + (r.f() - .5) * .5) / n * Math.PI * 2, x = x0 + Math.cos(a) * half, y = y0 + Math.sin(a) * half; const l = [[x, y]];
+      while (x > 0 && y > 0 && x < B && y < B && l.length < 20) { const b = a + (r.f() - .5) * 1.3; x += Math.cos(b) * 95; y += Math.sin(b) * 95; l.push([x, y]); if (l.length === 3 && i & 1) { const c = a + (r.f() < .5 ? .9 : -.9); lines.push([14, [[x, y], [x + Math.cos(c) * 130, y + Math.sin(c) * 130], [x + Math.cos(c + .4) * 260, y + Math.sin(c + .4) * 260]]]); } }
+      lines.push([22, l]);
+    }
+    const edge = i => { g.beginPath(); if (i < 0) g.rect(0, 0, B, B); if (k) { const w = Math.max(0, i); [[w, w], [w, B - w], [B - w, B - w], [B - w, w]].forEach(([u, v], n) => { const p = apply(k, u, v); n ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); } }, thin = clamp(.36 / g.px, .4, 1.2);
+    fade(g, .4, () => { g.fillStyle = M.bitumen; edge(-1); g.fill('evenodd'); });
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const [dx, col, wide] of [[5 * thin, M.shell, .5], [0, M.bitumen, 1]]) for (const [w, l] of lines) { g.strokeStyle = col; g.lineWidth = w * wide * thin; fade(g, wide < 1 ? .35 : 1, () => { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x + dx, y + dx) : g.moveTo(x + dx, y + dx))); g.stroke(); }); }
+    if (k) { g.strokeStyle = '#ff8a3a'; g.lineWidth = 16 * thin; edge(8 / scaleOf(k)); g.stroke(); }
   }
   loopMark(g) {
     g.strokeStyle = M.gold; g.lineWidth = 34; g.beginPath(); g.arc(500, 500, 430, 0, 7); g.stroke();
