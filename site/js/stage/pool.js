@@ -56,7 +56,7 @@ class Bed {
     const p = P.array, n = N.array, o = O.array, X = this.A.array, Y = this.N.array, J = this.geo.index.array, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0, j = at * 4, t = 0; i < v; i++, j += 4, t += 3) { X[j] = p[t]; X[j + 1] = p[t + 1]; X[j + 2] = p[t + 2]; X[j + 3] = b.id; Y[j] = n[t]; Y[j + 1] = n[t + 1]; Y[j + 2] = n[t + 2]; Y[j + 3] = o[i]; for (let e = 0; e < 3; e++) { lo[e] = Math.min(lo[e], p[t + e]); hi[e] = Math.max(hi[e], p[t + e]); } }
     for (let i = 0; i < k; i++) J[from + i] = at + (I ? I.array[i] : i);
     for (const [a, x, y] of [[this.A, at * 4, v * 4], [this.N, at * 4, v * 4], [this.geo.index, from, k]]) { a.addUpdateRange(x, y); a.needsUpdate = true; }
-    b.room = [at, v, from, k]; b.mid = lo.map((l, i) => (l + hi[i]) * .5); b.geo.dispose(); b.geo = null; if (b.key[0] === 'M') b.make = null;      // a sculpted shape stays for good: this is the only copy now
+    b.room = [at, v, from, k]; b.mid = lo.map((l, i) => (l + hi[i]) * .5); const X1 = Math.max(-lo[0], hi[0]), Y1 = Math.max(-lo[1], hi[1]); b.wide = Math.hypot(X1, Y1); b.tall = hi[2]; b.span = Math.hypot(X1, Y1, Math.max(-lo[2], hi[2])); b.geo.dispose(); b.geo = null; if (b.key[0] === 'M') b.make = null;      // a sculpted shape stays for good: this is the only copy now
   }
   gap(v, k) { return this.gaps.find(g => g[1] >= v && g[3] >= k); }
   /** Half as much room again: one of the three buffers at a time, for copying one takes a while. True when it is done. */
