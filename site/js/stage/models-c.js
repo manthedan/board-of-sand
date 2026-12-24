@@ -282,8 +282,16 @@ export function ropeEnd(off, out, thick, [r0, r1, z0], z1, low) {
   // a horn with straight sides, twisted the tighter the thinner it is: no matter how close you are, it looks the same. Whole turns, and turned like the rooms' own cords, so that it goes on from the one and into the other
   const y0 = .46, R0 = r0 + r1, K = 400, wide = t => R0 + (thick - R0) * t ** 1.15, sum = [0]; for (let i = 0; i < K; i++) sum.push(sum[i] + (out - y0) / K / wide((i + .5) / K));
   const turns = 1 + Math.round(sum[K] / 4.2), N = (low ? 14 : 30) + (low ? 20 : 40) * turns, at = []; for (let i = 0, j = 0; i <= N; i++) { const q = sum[K] * i / N; while (j < K - 1 && sum[j + 1] < q) j++; at.push(clamp((j + (q - sum[j]) / (sum[j + 1] - sum[j])) / K)); }
-  const strand = k => tube(at.map((t, i) => { const R = wide(t), q = -TAU * turns * i / N + Math.PI * k, r = lerp(r0 / R0, .43, t) * R; return [off * (1 - ss(0, 1, t)) + sin(q) * r, y0 + (out - y0) * t, lerp(z0, z1, (R - R0) / (thick - R0)) + cos(q) * r]; }), (u, a) => { const t = at[Math.round(u * N)]; return lerp(r1 / R0, .57, t) * wide(t) * (low ? 1 : .975 + .035 * abs(cos(4 * a + u * turns * 9)) ** .7 * ss(0, .3, u)); }, low ? 12 : 40, N, true);      // eight yarns to a strand
-  return [strand(0), strand(1)];
+  // at both ends it goes on for a little, thinner, inside the cord it meets: two cuts across a twisted strand never fit
+  const E = low ? 2 : 4, spot = j => { const i = clamp(j, E, N + E) - E, t = at[i], R = wide(t), d = (j - E - i) * .6 * R / E; return { t, R, y: y0 + (out - y0) * t + d, q: -TAU * (turns * i / N + d / (R * 4.17)), in: 1 - .2 * min(1, abs(d) / R / .3) }; };
+  const strand = k => tube(Array.from({ length: N + 2 * E + 1 }, (_, j) => { const { t, R, y, q } = spot(j), a = q + Math.PI * k, r = lerp(r0 / R0, .43, t) * R; return [off * (1 - ss(0, 1, t)) + sin(a) * r, y, lerp(z0, z1, (R - R0) / (thick - R0)) + cos(a) * r]; }), (u, a) => { const { t, R, in: s } = spot(Math.round(u * (N + 2 * E))); return lerp(r1 / R0, .57, t) * R * s * (low ? 1 : .975 + .035 * abs(cos(4 * a + u * turns * 9)) ** .7 * ss(0, .3, u)); }, low ? 12 : 40, N + 2 * E, true);      // eight yarns to a strand
+  const M = low ? 4 : 7; return [0, 1].flatMap(k => { const g = strand(k); return Array.from({ length: M }, (_, i) => ({ k, along: i / (M - 1), geo: part(g, i / M, (i + 1) / M) })); });      // in lengths, so that it can change its colour on the way
+}
+/** A length of a tube, from a to b (0..1). */
+function part(g, a, b) {
+  const all = g.index.array, n = all.length / 6, ix = all.slice(Math.round(a * n) * 6, Math.round(b * n) * 6), at = new Map(), A = g.attributes, o = { position: [], normal: [], ao: [] };
+  const idx = Array.from(ix, i => { if (!at.has(i)) { at.set(i, at.size); for (const k in o) { const s = A[k].itemSize; for (let c = 0; c < s; c++) o[k].push(A[k].array[i * s + c]); } } return at.get(i); });
+  const h = new THREE.BufferGeometry(); for (const k in o) h.setAttribute(k, new THREE.Float32BufferAttribute(o[k], A[k].itemSize)); return h.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
 }
 function labyrinth(pool) {
   const add = (name, f, ...a) => pool.model(name, f(...a, false), f(...a, true));

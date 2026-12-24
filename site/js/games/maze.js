@@ -441,7 +441,7 @@ export default {
     const G = grid(s.n), L = look(pal), own = laid(s, v), me = here(s), [d] = through(s.n, own, me), [x, y] = mid(G, me), k = (G.s - wallW(G)) / 1000; g.lift = 1;
     reel(g, x + D4[d][0] * far * G.s, y + D4[d][1] * far * G.s, s, pal, L, G, (FLOOR + 4 + (me === s.goal ? Math.max(0, 90 - 300 * far) : 0)) * k, AIM[(d + 2) & 3], -far / RAD);
   },
-  thread: pal => look(pal).thread, gates,
+  thread: (pal, age = 0) => (age ? aged(look(pal), age) : look(pal).thread), gates,
   /** What stands in a room: the thread, a key, a door, the spool, the flower in the middle. */
   furnish(g, s, k, pal, i, G, L, move, v) {
     g.lift = 1000 / k.s; const own = laid(s, v), at = through(s.n, own, i), z = FLOOR + 4, c = mid(G, i), q = keyAt(s, i);
