@@ -1,0 +1,19 @@
+// A first evening, start to finish, as somebody new would spend it: the opening, the first lamps, what falls when they are lit, the Aleph, the board inside itself, the thread.
+// node tools/evening.mjs <prefix> [w h dpr] [reduced] [flat]
+import { open } from './browser.mjs';
+const [pre, w = 1440, h = 900, dpr = 1, ...how] = process.argv.slice(2), phone = +w < 600, flat = how.includes('flat'), reduced = how.includes('reduced');
+const { p, errors, close } = await open({ url: `/site/index.html${flat ? '?flat' : ''}`, w: +w, h: +h, dpr: +dpr, touch: phone, wait: 2500, init: reduced ? 'const m = matchMedia; window.matchMedia = q => /reduced-motion/.test(q) ? { matches: true, addEventListener() {}, addListener() {} } : m.call(window, q)' : undefined });
+let n = 0; const shot = async t => { const f = `shots/${pre}${String(n++).padStart(2, '0')}-${t}.png`; await p.screenshot({ path: f }); }, wait = ms => p.waitForTimeout(ms), at = () => p.evaluate(() => { const c = sand.engine.cam.place.core; return `${sand.world.law} ${c.addr} ${c.type} ${c.over || ''} | ${['way', 'stake', 'inside', 'say'].map(i => document.getElementById(i).textContent).filter(Boolean).join(' / ')}`; });
+const press = async () => { const s = await p.evaluate(() => { const e = sand.engine, a = e.askHint?.(); if (!a) return null; if (a.type === 'dive') { e.dive(a.slot); return 'dive'; } e.play(a.type ? a : { type: 'tap', slot: a.slot, x: 500, y: 500 }); return a.slot || a.type; }); return s; };
+const calm = async (ms = 20000) => { for (let t = 0; t < ms; t += 100) { if (await p.evaluate(() => sand.engine.settled && !sand.engine.busy)) return; await wait(100); } };
+await shot('first'); await press(); for (let i = 0; i < 8; i++) { await wait(900); await shot('opening'); }
+await wait(4000); await shot('title'); await p.click('#begin').catch(() => errors.push('no begin')); await wait(1800); await shot('lamps'); console.log(await at());
+await p.click('#hint'); await wait(700); await shot('hint'); console.log(await at());
+for (let i = 0; i < 60; i++) { const law = await p.evaluate(() => sand.engine.cam.place.core.addr); await press(); await wait(260); if (await p.evaluate(a => { const e = sand.engine; return !e.settled && !!e.cam.place.core.over || e.cam.place.core.addr !== a; }, law)) break; }
+for (let i = 0; i < 10; i++) { await wait(650); await shot('avalanche'); if (i % 3 === 2) console.log(await at()); } await calm(); await wait(600); await shot('after'); console.log(await at());
+await p.evaluate(() => sand.enter('mixed', '6')); await wait(2600); await shot('home');
+const loop = await p.evaluate(() => { const e = sand.engine, c = e.cam.place.core; return [...e.layout(c, c.v.tint).keys()].find(i => sand.world.loopAt(c, i)); });
+if (!flat && !reduced) { await p.evaluate(s => void sand.engine.dive(s), loop); for (const ms of [700, 900, 1000, 1000]) { await wait(ms); await shot('aleph'); } const got = await p.evaluate(() => { const H = sand.engine.aleph?.hand, it = H?.items.find(i => i.self); if (!it) return 'no self'; void H.take(it); return 'took it'; }).catch(e => e.message.slice(0, 200)); console.log(got); for (const ms of [500, 700, 900, 2000]) { await wait(ms); await shot('catch'); } console.log(await at()); }
+await p.evaluate(() => sand.enter('mirror', '0')); await wait(2600); await shot('mirror'); for (let i = 0; i < 6; i++) { await press(); await wait(500); await shot('mirror-falling'); await calm(6000); await wait(300); await shot('mirror'); } console.log(await at());
+await p.evaluate(() => sand.enter('mixed', '6')); await wait(2400); await p.click('#atlas'); await wait(1200); await shot('thread'); await p.click('#leaf-games').catch(() => {}); await wait(700); await shot('games');
+console.log([...new Set(errors)].slice(0, 8).join('\n') || 'no errors'); await close();
