@@ -12,9 +12,10 @@ function play(w, addr, moves, t) {
 }
 /** The first board of this game in a cell of one of these boards. */
 function find(w, type, from, not) { for (const a of from) { const c = w.core(a); for (const k of c.game.slots(c.s, palette(M.lapis), {})) { if (k.hide || w.loopAt(c, k.id)) continue; const b = w.childAddr(c, k.id); if (b.includes('-') && !not.has(b) && w.typeOf(b) === type) return b; } } return null; }
-export function rich({ n = 0, boards = 8, other = true, deeds = true, seen = [] } = {}) {
+/** types: [[game, moves], ...] instead of the usual ones; fewer than none: lost after so many. */
+export function rich({ n = 0, boards = 8, other = true, deeds = true, seen = [], types } = {}) {
   const w = make(), used = new Set(), out = { law: 'mixed', worlds: {}, wins: {}, sound: true, begun: true, aleph: { n, seen } }; let t = 0;
-  for (const [type, moves] of [['chess', 24], ['2048', 40], ['ur', 9], ['maze', 400], ['reversi', 12], ['tetris', 30], ['mancala', 5], ['four', 8], ['snake', 25], ['cube', 4]].slice(0, boards)) { const a = find(w, type, ['7', '8', '9', '10'], used); if (!a) continue; used.add(a); const c = play(w, a, moves, ++t); if (c.over === 'won') out.wins[type] = 1; }
+  for (const [type, moves] of types || [['chess', 24], ['2048', 40], ['ur', 9], ['maze', 400], ['reversi', 12], ['tetris', 30], ['mancala', 5], ['four', 8], ['snake', 25], ['cube', 4]].slice(0, boards)) { const a = find(w, type, ['7', '8', '9', '10'], used); if (!a) continue; used.add(a); const c = play(w, a, Math.abs(moves), ++t); if (moves < 0) c.over = 'lost'; if (c.over === 'won') out.wins[type] = 1; }
   out.worlds.mixed = { at: '6', boards: w.serialize() };
   if (other) { const p = make('pegs'); play(p, p.childAddr(p.core('3'), p.core('3').game.slots(p.core('3').s, palette(M.lapis), {}).filter(k => !k.hide)[4].id), 6, 99); out.worlds.pegs = { at: '3', boards: p.serialize() }; }
   if (deeds) out.deeds = { chain: 5, back: { game: 'chess', cell: 'the enemy queen', by: 'maze' }, key: { game: 'fifteen', cell: 'the 14', by: 'ur' }, mirror: 2 };
