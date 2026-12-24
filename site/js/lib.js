@@ -2,6 +2,8 @@
 // Every board is drawn in a 1000 x 1000 space. See SPEC.md.
 
 export const B = 1000;
+/** Something to paint on that nobody sees. Older browsers only have the kind that could be shown. */
+export const sheet = (w, h) => (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
 /* ---------- numbers ---------- */
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -84,20 +86,25 @@ function unlab([L, a, b]) {
   return '#' + ch.map(c => Math.round(255 * clamp(gam(clamp(c)))).toString(16).padStart(2, '0')).join('');
 }
 const memoMix = new Map();
+/** What has been asked about a colour, by the colour first and then by the number as it is: writing a number out as text for the longer name takes longer than all the rest. */
+const mixes = new Map(), shades = new Map(), under = (m, k) => { let v = m.get(k); if (!v) m.set(k, v = new Map()); return v; }; let asked = 0;
+const forget = () => { asked = 0; mixes.clear(); shades.clear(); }, kept = (l, x, v) => { if (++asked > 20000) forget(); l.set(x, v); return v; };
 /** mix(a,b,t): t=0 gives a, t=1 gives b. Hex in, hex out. */
-export function mix(a, b, t) {
+export function mix(a, b, t) { const l = under(under(mixes, a), b); return l.get(t) || kept(l, t, mixed(a, b, t)); }
+function mixed(a, b, t) {
   const k = a + b + t.toFixed(3);
   let v = memoMix.get(k);
   if (!v) {
     const p = lab(a), q = lab(b);
     v = unlab([lerp(p[0], q[0], t), lerp(p[1], q[1], t), lerp(p[2], q[2], t)]);
-    if (memoMix.size > 20000) memoMix.clear();
+    if (memoMix.size > 20000) { memoMix.clear(); forget(); }      // both or neither: numbers a thousandth apart share the answer of whichever came first
     memoMix.set(k, v);
   }
   return v;
 }
 /** shade(c, d): lighten (d>0) or darken (d<0) by d in OKLab lightness, e.g. .06 */
-export function shade(c, d) {
+export function shade(c, d) { const l = under(shades, c); return l.get(d) || kept(l, d, shaded(c, d)); }
+function shaded(c, d) {
   const k = c + 's' + d.toFixed(3);
   let v = memoMix.get(k);
   if (!v) { const p = lab(c); v = unlab([clamp(p[0] + d), p[1], p[2]]); memoMix.set(k, v); }
@@ -164,8 +171,7 @@ export function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r)
 
 /** One inlaid tile. `key` (any number) gives each stone its own slight shade. */
 export function tile(g, x, y, w, h, color, key = 0, r = Math.min(w, h) * .05) {
-  const v = (((Math.imul(key + 11, 2654435761) >>> 0) % 1000) / 1000 - .5) * .036;
-  const c = shade(color, v);
+  const c = shade(color, (((Math.imul(key + 11, 2654435761) >>> 0) % 1000) / 1000 - .5) * .036);
   g.fillStyle = c;
   if (g.carve) { rr(g, x, y, w, h, r); g.fill(); return; }
   if (!fine(g, Math.min(w, h), 6)) { g.fillRect(x, y, w, h); return; }

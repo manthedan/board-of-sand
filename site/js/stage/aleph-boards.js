@@ -24,7 +24,7 @@ export class Boards {
     /** For the shaders: which layer to show for each wish, so that nothing is ever empty. */
     this.have = new Array(this.all).fill(false); this.of = new Array(this.all).fill(-1); this.lay = new Float32Array(40); this.ready = 0; this.job = null; this.gen = 0;
     this.zoo = new World({ seed: 'aleph', law: 'mixed', intro: [], saved: {} }); this.cast = IDS.map((id, i) => this.deal(id, i)); this.kept = []; this.mirrors = new Map();
-    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = null; for (const c of [...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = null; }));      // the sculptures have arrived: everything is cut again
+    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = c.v.ahead = null; for (const c of [...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = c.v.ahead = null; }));      // the sculptures have arrived: everything is cut again
   }
   /** One board of each game, some moves in. */
   deal(id, i) {
@@ -109,12 +109,13 @@ export class Boards {
   step(now, budget = 5) {
     const s = this.stage; let j = this.job;
     if (!j || j.gen !== this.gen) { j = this.job = this.next(); if (!j) return false; j.gen = this.gen; if (j.core.fresh) { this.play(j.core); return true; } }
-    const keep = { world: s.world, visible: s.visible, budget: s.budget, way: s.way, atOnce: false }; s.atOnce = true; s.world = j.world; s.visible = []; s.budget = budget; s.way = [];
-    let full = false; s.stealPicture = () => { const l = Object.getPrototypeOf(s).stealPicture.call(s); if (l === undefined) full = true; return l; };      // no room for a small picture yet: wait for one to be forgotten
+    if (j.lacks && (s.painter.out.size || s.wet.length)) return false;      // its small pictures are still being painted
+    const keep = { world: s.world, visible: s.visible, budget: s.budget, way: s.way, portrait: false }; s.portrait = true; s.lacks = 0; s.world = j.world; s.visible = []; s.budget = budget; s.way = [];
+    let full = false; s.stealPicture = age => { const l = Object.getPrototypeOf(s).stealPicture.call(s, age); if (l === undefined) full = true; return l; };      // no room for a small picture yet: wait for one to be forgotten
     this.busy = true; s.fresh = true; s.pool.begin(); s.plates.begin();      // a portrait is made of the same stones as the view, which must be laid again afterwards
     try { j.nest ? s.aleph.hand.nest(ONE.clone(), 1) : s.board(j.core, j.core.type === 'cube' ? NEAR : ONE, j.tint, 0, null, 1, 1, -1); } catch (e) { console.error('aleph', j.core.type, e); }
     const spent = s.budget <= 0; s.pool.end(); s.plates.end(); this.busy = false; Object.assign(s, keep); delete s.stealPicture;
-    if (full && (j.waits = (j.waits || 0) + 1) < 12) return false; if (spent) return true;
+    if (full && (j.waits = (j.waits || 0) + 1) < 12) return false; if (spent) return true; if ((j.lacks = full ? 0 : s.lacks)) return false;
     let young = false; for (const t of s.picOf.values()) if (now - t.born < 280) { t.born = now - 300; young = true; } if (young) return true;      // no slow fading in for a portrait
     if (j.warm) { j.warm.warm = this.gen; this.job = null; return true; }      // this one goes by as itself
     this.shoot(j); this.job = null; return true;

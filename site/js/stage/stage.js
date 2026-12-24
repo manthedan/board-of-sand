@@ -22,11 +22,11 @@ import { yard } from './maze3.js';
 import { Painter, PIC } from './painter.js';
 import { medal } from '../signs.js';
 
-const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, see stone.js)
+const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT, TIDE = 20;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, one of twenty comes and goes; see stone.js. The stones lie still for both)
 const DYES = [M.malachite, M.lapis, M.carnelian, M.turquoise, M.amethyst, M.jasper, M.slate, M.rose];      // for boards so far out that nobody has seen what they lie in
 const TRAY = .06;      // TRAY: how high a board stands on the tile that carries it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const ONE = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+const ONE = new THREE.Matrix4(), m1 = new THREE.Matrix4(), v1 = V(), v2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const childAlpha = r => .58 * ss(.03, .1, r) + .42 * ss(.2, .5, r);
 const faceVeil = r => ss(.34, .78, r);
 /** How each game's flat art becomes relief, in thousandths of a cell. Games may export their own `relief`. */
@@ -47,7 +47,7 @@ export class Stage extends Engine {
   /** Something changed: lay the stones again. (Setting `dirty` alone only asks for the light to be drawn once more.) */
   touch(ms) { this.fresh = true; super.touch(ms); }
   /** Forget every cut stone (after models or fonts arrive). */
-  recarve() { for (const c of this.world.cores.values()) c.v.stones = null; for (const t of this.picOf) { t.ver = -1; t.ask = null; } this.touch(400); }
+  recarve() { for (const c of this.world.cores.values()) c.v.stones = c.v.ahead = null; for (const t of this.picOf) { t.ver = -1; t.ask = null; } this.touch(400); }
   context(canvas) {
     const r = this.r3 = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
@@ -55,13 +55,13 @@ export class Stage extends Engine {
     this.low = /swiftshader|llvmpipe|software/i.test(name) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
     const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#0b0d16'); S.environment = environment(r); S.environmentIntensity = .62;
     this.lamps = lamps(S, this.low ? 1024 : 2048);
-    this.layers = this.low ? 160 : 320; this.pics = this.pictureArray(); this.picOf = new Set(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
+    this.layers = this.low ? 224 : 320; this.pics = this.pictureArray(); this.picOf = new Set(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
     this.mats = makeStone({ noise: noiseTexture(r, this.low ? 48 : 80), pics: this.pics, low: this.low });
     this.pool = new Pool(r, S, this.mats.stone, this.mats.depth); this.plates = new Pool(r, S, this.mats.picture, this.mats.depth, { points: 4, corners: 6, stones: 500, shadow: false, order: 2 });
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 }); this.hall = new Hall(this);
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
-    this.glass = new Map(); this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = [];
+    this.glass = new Map(); this.wet = []; this.painter = new Painter(); this.painter.lost = () => { for (const t of this.picOf) t.ask = null; this.touch(60); }; this.is3 = true; this.rows = []; this.landed = 0; this.side = new Float64Array(16); this.slant = new Float64Array(4); this.ground = this.away = 0; this.beyond = []; this.due = this.dry = this.dryAt = 0;
     return null;
   }
   pictureArray() {
@@ -160,16 +160,30 @@ export class Stage extends Engine {
   /** While nothing moves: cut what the next flight will need in its first frames. That is the board under your hand, and the boards around this one in the colours they will have
       once one or two more of them have come into view. */
   ahead() {
-    const c = this.cam, id = this.cursor || this.hover, here = c.place.core, tone = (core, slot, tint) => core.game.slots(core.s, palette(tint), core.v, this.now).find(k => k.id === slot)?.tint || M.lapis;
+    const c = this.cam, id = this.cursor || this.hover, here = c.place.core, tone = (core, slot, tint) => this.within(core, slot, tint)?.tint || M.lapis;
     if (id && here.kids.get(id) && !here.kids.get(id).game.board3 && !this.early(here.kids.get(id), this.cellOf(here, id).tint)) return;
     if (this.readied === c.place && this.readiedTo === this.way.length) return;
     const chain = [c.place]; while (chain.length < this.way.length + 2) chain.push(this.up(chain.at(-1)));
-    for (let i = chain.length; --i >= this.way.length;) { const u = this.up(chain[i]).core; this.dye(u); const k = u.game.slots(u.s, palette(u.v.tint || M.lapis), u.v, this.now).find(k => k.id === chain[i].slot); if (k?.pass !== undefined) chain[i].core.v.pass = k.pass; }
+    for (let i = chain.length; --i >= this.way.length;) { const u = this.up(chain[i]).core; this.dye(u); const k = this.within(u, chain[i].slot, u.v.tint || M.lapis); if (k?.pass !== undefined) chain[i].core.v.pass = k.pass; }
     for (let h = this.way.length; h < chain.length; h++) {
       const u = this.up(chain[h]); let tint = tone(u.core, chain[h].slot, u.core.v.tint || M.lapis);
       for (let i = h; i >= this.way.length; i--) { const { core } = chain[i]; if (!core.game.board3 && !this.early(core, tint)) return; tint = tone(core, chain[i - 1].slot, tint); }
     }
     this.readied = c.place; this.readiedTo = this.way.length;
+  }
+  /** A cell of a board that has this colour. */
+  within(core, slot, tint) { return core.game.slots(core.s, palette(tint), core.v, this.now).find(k => k.id === slot); }
+  /** The long way out of the well goes by at a floor a second: every board on it is cut beforehand, as it stands and as it will stand when it is won, and lies ready. */
+  *rehearse(all, p) {
+    p = yield* super.rehearse(all, p); const way = [...all]; for (let i = 0; i < 4; i++) { const u = this.up(p); way.push({ core: u.core, slot: p.slot }); p = u; yield; }
+    const seat = function* (n) { for (const l of [n.base, n.over, ...[...n.cells.values()].flatMap(c => [c.tile, c.face])]) for (const s of l) for (const b of [s[0], s[13]]) if (b) while (!this.pool.lay(b)) yield true; }.bind(this);
+    this.dye(way.at(-1).core);
+    for (let i = way.length - 1; i-- > 0;) {
+      const { core, s } = way[i], v = core.v, u = way[i + 1], k = this.within(u.core, u.slot, u.core.v.tint || M.lapis), tint = v.stones && v.tint || k?.tint || M.lapis; if (k?.pass !== undefined) v.pass = k.pass;
+      do { this.budget = 0; yield; } while (!this.early(core, tint)); core.seen = this.tick + 1800; yield* seat(this.carving(core, tint)); yield;      // nobody sweeps them away before you come by
+      if (!s) continue; const won = Object.assign(Object.create(core), { s, over: 'won', v: { pass: v.pass, calm: this.reduced } }), n = {}; for (const _ of this.cut(won, tint, null, n, this.layout(won, tint))) yield; yield* seat(n);
+    }
+    return p;
   }
   /** A board has the colour of the cell it lies in, and so on outwards without end: one more board around us, and everything in view would change colour. So what is on our way keeps the colour it had in the last frame, and takes that of its cell while it is small and far. */
   dye({ v, level }) { if (!v.stones && !v.dyed) { v.dyed = true; v.map = null; v.tint = DYES[level % DYES.length]; } }
@@ -215,9 +229,9 @@ export class Stage extends Engine {
     if (this.aleph.passage()) return;      // inside the Aleph nothing else is drawn
     const c = this.cam, now = this.now; this.tick++;
     // only the light is moving: the stones may stay where they lie
-    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); this.shoot(); this.budget = 7; this.ahead(); return; }
+    if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); if (now > this.landed + 1500 && !this.lock) this.pool.bed.ease(); this.shoot(); this.budget = 7; this.wash(); this.ahead(); this.sooner(); return; }
     this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick;
-    this.painter.mind(); while (this.wet.length && this.budget > 0) { const [t, ask, ...p] = this.wet.shift(); if (t.ask === ask) this.spend(() => this.hang(t, ...p)); }      // what the painter has finished
+    this.wash();
     // springs: the cell under your hand rises a little
     this.springs(); this.panes();
     let p = c.place, M4 = this.rail3(p, c.slot, c.t); const t = c.slot ? c.t : 0;
@@ -227,11 +241,11 @@ export class Stage extends Engine {
     while (hops < 6 && (sc < 60 || hops < 2)) { const u = this.up(p); if (!u.core.v.stones) this.layout(u.core, this.cellOf(this.up(u).core, u.slot).tint); M4 = M4.multiply(this.cell3(u.core, p.slot).invert()); way.push({ slot: p.slot, core: p.core, own: 0 }); sc = M4.getMaxScaleOnAxis(); p = u; hops++; if (!isFinite(sc)) break; }
     this.hold3(c.place, c.slot); const up = this.up(p); if (this.moved < 9) this.dye(up.core); const { tint = M.lapis, pass } = this.cellOf(up.core, p.slot); if (pass !== undefined) p.core.v.pass = pass;      // the outermost one, too, is held by the board around it
     this.embers(way);
-    this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
-    this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
+    this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true; this.due = 0;
+    this.ground = Math.min(M4.elements[14], -.5); this.culls = true; this.board(p.core, M4, tint, 0, c.place, 0, 1, hops); this.culls = false;
     this.decorate(); this.burden.lay(); for (const f of this.fx) f.frame(this);
     this.pool.end(); this.plates.end();
-    this.shoot();
+    this.shoot(); if (this.budget > 1) this.sooner();
     if (this.tick % 120 === 0) { this.tidy(); this.sweep3(); }
   }
 
@@ -257,14 +271,14 @@ export class Stage extends Engine {
     const e = W4.elements, F = this.rows[depth] ||= [new Float64Array(12), new Float64Array(12)], W = F[0], w = F[1]; for (let i = 0; i < 3; i++) { W[i * 4] = e[i]; W[i * 4 + 1] = e[4 + i]; W[i * 4 + 2] = e[8 + i]; W[i * 4 + 3] = e[12 + i]; }
     core.seen = Math.max(core.seen, this.tick);
     const c = this.carving(core, tint), v = core.v, px = this.pxAt(W4), here = hops === 0, path = hops >= 0 ? this.way[hops] : null;
-    if (path) own = path.own;
+    if (path) own = path.own; const culls = this.culls && !this.whole(W4);
     this.sand.board(core, W4, hops);
     const rise = hops >= 0 ? 1 : Math.max(.05, ss(120, 300, px)), tone = fade < .98 ? mineral(tint) : null, ta = 1 - fade, sd = (core.level * 3.1 + core.addr.length) % 50;
     const mine = hops === -1, few = this.relief(core.game).few, far = px < (few || mine && !this.low ? 380 : 900) && (hops < 0 || this.low);      // beside the board in view, so blurred, or small: the simpler cut will do. the board you are on your way into or out of (-1) stays fine
     this.put(c.base, W, 0, own, sd, rise, tone, ta, far);
-    const D = v.D, map = this.layout(core, tint), held = v.pass, near = hops > 0, R = this.relief(core.game), q = R.inset, { x: ex, y: ey, z: ez } = this.eye.position, round = core.game.slot3, up = this.lifts(core);
+    const D = v.D, map = this.layout(core, tint), held = v.pass, near = hops > 0, R = this.relief(core.game), q = R.inset, { x: ex, y: ey, z: ez } = this.eye.position, round = core.game.slot3, up = this.lifts(core), tall = core.type === 'lights' ? 1.15 : .55;      // a flame stands higher than its lamp; and what stands on the small boards has shadows too
     const lay = (en, p, ghost) => {
-      const id = en.k.id, m0 = this.cur(en, D), g = here && !ghost && this.glass.size ? this.pane(core, id, m0, c) : null, m = g ? g.m : m0, k = scaleOf(m), X = round ? core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
+      const id = en.k.id, m0 = this.cur(en, D), g = here && !ghost && this.glass.size ? this.pane(core, id, m0, c) : null, m = g ? g.m : m0, k = scaleOf(m), X = round ? !g && core.game.seat3 ? core.game.seat3(en.k, core.s, v) : core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
       if (g) { z += g.z; if (X) X[14] += g.z; }
       if (X) for (let i = 0; i < 12; i += 4) { const A = W[i], C = W[i + 1], E = W[i + 2]; w[i] = A * X[0] + C * X[1] + E * X[2]; w[i + 1] = A * X[4] + C * X[5] + E * X[6]; w[i + 2] = A * X[8] + C * X[9] + E * X[10]; w[i + 3] = A * X[12] + C * X[13] + E * X[14] + W[i + 3]; }
       else {
@@ -275,7 +289,9 @@ export class Stage extends Engine {
       const x = w[3], y = w[7], S = Math.sqrt(Math.max(w[0] * w[0] + w[4] * w[4] + w[8] * w[8], w[1] * w[1] + w[5] * w[5] + w[9] * w[9], w[2] * w[2] + w[6] * w[6] + w[10] * w[10]));
       if (near && id !== path.slot && Math.hypot(x, y) > 5.5 + S * .7 + Math.max(0, -w[11]) * .6) return;      // out of sight: a slanted board reaches far back, where the view is wider. never the way in
       const a0 = ghost ? 1 - clamp((this.now - en.t0) / D) * (en.glide ? 0 : 1) : en.pop && en.from ? clamp((this.now - en.t0) / D) : 1, on = path !== null && path.slot === id;
+      const wide = S * (p.wide ?? this.girth(p)), T = S > 0 ? Math.max(p.tall, tall) : 0, off = culls && !on && !g ? this.off(x, y, w[11], w[2] * T, w[6] * T, w[10] * T) : -1, gone = off > 0 && this.away > wide, unseen = off > S * .9;      // beside the picture; and so far that not even its shadow falls into it
       const dx = x - ex, dy = y - ey, dz = w[11] - ez, cpx = S * this.focal / Math.max(.3, Math.sqrt(dx * dx + dy * dy + dz * dz)), r = S, veil = Math.max(1 - a0, on ? faceVeil(r) : 0, g ? .985 * ss(0, .8, g.clear) : 0);
+      if (gone) { if (!ghost && !en.k.solid && cpx > 22 && a0 === 1) this.yonder(core, en.k, off / S, cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7); return; }
       this.put(p.tile, w, 1 - a0, own, sd, rise, tone, ta, far || cpx < (this.low ? 130 : 90));
       if (!ghost && !en.k.solid && cpx > 22) {
         let al = on ? childAlpha(r) : childAlpha(clamp(cpx / this.frame.size)); al *= a0 * (hops < 0 ? fade : 1); if (en.k.dim) al *= lerp(en.k.dim, 1, ss(.16, .4, r)); if (g) al = lerp(al, 1, g.clear);      // a floor keeps its boards quiet until you come close
@@ -287,12 +303,12 @@ export class Stage extends Engine {
           // the way in begins as it was at rest, a small board as its picture on a flat stone, and what stands on it grows up through that
           const go = on && !here || cube ? 1 : this.cam.t, come = on ? ss(0, .45, go) : 0, small = on && go < .6 && k * this.frame.size < (this.low ? 330 : 230);
           const top = p.top / 1000 * rise + (solid ? TRAY * q * lerp(on && small ? 0 : ss(120, 300, cpx), 1, come) : 0);
-          if (r > .04 && r < .6) this.visible.push(child);
+          if (r > .04 && r < .6 && !unseen) this.visible.push(child);
           if (solid) {
             const cm = new THREE.Matrix4().set(w[0] * q, w[1] * q, w[2] * q, w[2] * top + w[3], w[4] * q, w[5] * q, w[6] * q, w[6] * top + w[7], w[8] * q, w[9] * q, w[10] * q, w[10] * top + w[11], 0, 0, 0, 1);
             this.spend(() => this.board(child, cm, en.k.tint, depth + 1, place, on ? 1 : own, lerp(small ? 0 : clamp(al * 1.1), 1, come), on ? hops - 1 : g ? -1 : -9));
             if (small) this.picture(child, en.k.tint, w, q, top, al * (1 - ss(.15, .6, go)), own);
-          } else this.picture(child, en.k.tint, w, q, top, al, own);
+          } else if (unseen) this.yonder(core, en.k, off / S); else this.picture(child, en.k.tint, w, q, top, al, own);
           if (r < .9 && this.world.loopAt(core, id)) this.aleph.orb(core, id, new THREE.Matrix4().set(...w, 0, 0, 0, 1), p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
         } else if (al > .01) this.touch(60);
       }
@@ -301,10 +317,36 @@ export class Stage extends Engine {
     };
     // the way in comes first: what you look at has first call on the frame's time
     const way = path && map.get(path.slot); if (way && c.cells.has(path.slot)) lay(way, c.cells.get(path.slot), false);
-    for (const [id, p] of c.cells) { const en = map.get(id); if (en && en !== way && !en.k.hide) lay(en, p, false); }
+    if (c.row !== map) { c.row = map; c.pairs = []; for (const [id, p] of c.cells) { const en = map.get(id); if (en && !en.k.hide) c.pairs.push(en, p); } }
+    for (let i = 0, l = c.pairs; i < l.length; i += 2) if (l[i] !== way) lay(l[i], l[i + 1], false);
     if (c.ghosts) for (const [en, p] of c.ghosts) if (this.now - en.t0 < D) lay(en, p, true);
     this.held(core, held, map, path?.slot);
     if (c.over.length) this.put(c.over, W, path ? 1 - own : 0, own, sd, rise);
+  }
+  /** Are the middles of all cells of a board in the picture? */
+  whole(M4) { const m = M4.elements, s = this.side, r = -.71 * M4.getMaxScaleOnAxis(); for (let i = 0; i < 16; i += 4) if (-(s[i] * m[12] + s[i + 1] * m[13] + s[i + 2] * m[14] + s[i + 3]) > r) return false; return true; }
+  /** How far beside the picture a point of the frame lies; below zero if it is in it. away: how far all of what stands there stays beside it, up to its top (tx, ty, tz) and out to the end of its shadow on the lowest ground. */
+  off(x, y, z, tx, ty, tz) {
+    const s = this.side, l = this.slant, high = Math.max(0, z + tz - this.ground); let o = this.away = -1e9;
+    for (let i = 0; i < 4; i++) { const j = i * 4, d = -(s[j] * x + s[j + 1] * y + s[j + 2] * z + s[j + 3]), t = d - (s[j] * tx + s[j + 1] * ty + s[j + 2] * tz), e = Math.min(d, t + l[i] * high); if (d > o) o = d; if (e > this.away) this.away = e; }
+    return o;
+  }
+  /** How far the stones of a cell reach out from its middle: a tile may be larger than its cell. Until its shapes have been laid once, nobody knows. */
+  girth(p) {
+    let wide = .72, tall = 0; for (const l of [p.tile, p.face]) for (const q of l) { const b = q[0].tall === undefined ? q[13] : q[0]; if (b?.tall === undefined) { p.tall = 0; return 1e9; } const r = Math.max(q[4], q[5]); wide = Math.max(wide, Math.hypot(q[1], q[2]) + (q[12] ? b.span * r : b.wide * q[4])); tall = Math.max(tall, q[3] + (q[12] ? b.span * r : b.tall * q[5])); }
+    p.tall = tall; return p.wide = wide;
+  }
+  /** This cell is out of sight. What lies in it will be wanted as soon as you move: note it down. */
+  yonder(core, k, o, big = false) {
+    const kid = core.kids.get(k.id); if (kid) { kid.seen = Math.max(kid.seen, this.tick); if (k.pass !== undefined) kid.v.pass = k.pass; if (kid.game.board3) return; if (big ? kid.v.stones?.has(k.tint) : this.printed(kid, k.tint)) return; }
+    const l = this.beyond[this.due++] ||= {}; l.o = o; l.core = core; l.id = k.id; l.tint = k.tint; l.pass = k.pass; l.big = big;
+  }
+  /** And make it ready in time that is left over, the nearest first. */
+  sooner() {
+    const L = this.beyond; while (this.due && this.budget > 1 && !this.painter.full) {
+      let b = 0; const n = this.due - 1; for (let i = 1; i <= n; i++) if (L[i].o < L[b].o) b = i; const l = L[b]; const kid = this.spend(() => this.world.child(l.core, l.id)); if (l.pass !== undefined) kid.v.pass = l.pass;
+      if (!kid.game.board3) { if (l.big) { if (!this.early(kid, l.tint)) return; } else if (!this.print(kid, l.tint, true)) { this.due = 0; return; } } L[b] = L[n]; L[n] = l; this.due = n;
+    }
   }
   pxAt(m) { const e = m.elements, s = m.getMaxScaleOnAxis(), d = Math.max(.3, v1.set(e[12], e[13], e[14]).distanceTo(this.eye.position)); return s * this.focal / d; }
 
@@ -321,8 +363,8 @@ export class Stage extends Engine {
       this.put(this.rim(core, c ? c.brim : 0, col, w, z, glow), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
     };
     const door = this.wound(core) || this.choosing && this.shut(core);      // the way on: into a lost board through the piece that beat you, into a shut one through the cell that holds the key
-    if (this.choosing) { for (const e of map.values()) if (!e.k.hide) { const way = e.k.id === door || !core.over && this.world.loaded(core, e.k.id); mark(e.k.id, way ? EMBER : M.gold, way ? 56 : 30, 4, way ? GLOW : .5 + .4 * Math.sin(this.now / 260)); } } else if (door && !this.lock) { mark(door, EMBER, 56, 4, GLOW); this.touch(60); }
-    const falls = this.falls(core), h = this.cursor || this.hover, gold = this.cursor || this.choosing || falls; if (falls && this.world.well.offers(core).length) { for (const [id] of this.world.well.offers(core)) if (id !== h) mark(id, M.gold, 30, 4, this.reduced ? .8 : .55 + .45 * Math.sin(this.now / 420)); if (!this.reduced) this.touch(60); }
+    if (this.choosing) { for (const e of map.values()) if (!e.k.hide) { const way = e.k.id === door || !core.over && this.world.loaded(core, e.k.id); mark(e.k.id, way ? EMBER : M.gold, way ? 56 : 30, 4, way ? GLOW : .5 + .4 * Math.sin(this.now / 260)); } } else if (door && !this.lock) { mark(door, EMBER, 56, 4, GLOW); }
+    const falls = this.falls(core), h = this.cursor || this.hover, gold = this.cursor || this.choosing || falls; if (falls) for (const [id] of this.world.well.offers(core)) if (id !== h) mark(id, M.gold, 30, 4, this.reduced ? .8 : TIDE);
     if (h && !v.grip && map.has(h) && (!core.over || this.choosing || falls)) mark(h, gold ? M.gold : M.shell, gold ? 54 : 26, 6, gold ? 1.4 : .35);
     if (this.hint) {
       const p = (this.now - this.hint.t0) / 2400;
@@ -340,25 +382,37 @@ export class Stage extends Engine {
   /* ---------- pictures: small boards are one tile each, drawn by the 2D painter ---------- */
   /** w: the cell, 12 numbers; the picture is q times its size and lies `top` above its foot. */
   picture(core, tint, w, q, top, alpha, own) {
-    const pass = core.v.pass?.key, sort = typeof pass === 'string' ? pass : '', all = core.pics ||= []; let t = null; for (const p of all) if (p.tint === tint && p.sort === sort) { t = p; break; }      // by hand: joining and looking up a name for every picture in every frame adds up
-    if ((!t || t.ver !== core.ver) && (!t?.ask || this.atOnce)) {
-      if (this.budget <= 0 || this.painter.full && !this.atOnce) { this.touch(60); if (!t) return; }
-      else {
-        if (!t) { let l = this.picFree.pop(); if (l === undefined) l = this.stealPicture(); if (l === undefined) return; t = { l, tint, sort, core }; all.push(t); this.picOf.add(t); }
-        this.spend(() => this.drawPicture(core, tint, t));
-      }
-    }
+    const t = this.print(core, tint); if (!t) return;
     t.used = this.tick; if (t.born === undefined) return; const a = clamp((this.now - t.born) / 260); if (a < 1) this.touch(60);
     const b = this.plate, o = b.next(), A = b.a; for (let i = 0; i < 12; i += 4) { const z = w[i + 2]; A[o + i] = w[i] * q; A[o + i + 1] = w[i + 1] * q; A[o + i + 2] = z * q; A[o + i + 3] = z * top + w[i + 3] + z * q * .004; }
     A[o + 12] = A[o + 13] = A[o + 14] = 1; A[o + 15] = t.l; A[o + 16] = alpha * a; A[o + 17] = 0; A[o + 18] = (t.l * 7) + .24; A[o + 19] = own;
   }
-  stealPicture() { let old = null; for (const t of this.picOf) if (t.used < this.tick - 2 && (!old || t.used < old.used)) old = t; if (!old) return; this.picOf.delete(old); old.ask = null; old.core.pics.splice(old.core.pics.indexOf(old), 1); return old.l; }
+  /** The picture of a board, if there is one. */
+  hung(core, tint) { const pass = core.v.pass?.key, sort = typeof pass === 'string' ? pass : ''; if (core.pics) for (const p of core.pics) if (p.tint === tint && p.sort === sort) return p; return null; }      // by hand: joining and looking up a name for every picture in every frame adds up
+  /** Is it as the board is now? Then it is kept for the moment when the board comes into sight, unless its place is needed for one that is. */
+  printed(core, tint) { const t = this.hung(core, tint); if (!t) return false; t.used = Math.max(t.used || 0, this.tick - 3); return t.ver === core.ver || !!t.ask; }
+  /** The picture of a board; one that is missing or out of date is given to the painter if there is time. soon: nobody can see it yet, so it takes no place from another that was wanted lately. */
+  print(core, tint, soon = false) {
+    let t = this.hung(core, tint);
+    if (this.portrait && (!t || t.ver !== core.ver)) this.lacks++;      // it has to wait until every picture on it is there
+    if ((!t || t.ver !== core.ver) && !t?.ask) {
+      const none = this.dry > 4 && this.dryAt >= this.tick - 1; if (this.budget <= 0 || this.painter.full) { if (!this.portrait && !soon && (t || !none)) this.touch(60); }      // where every place is taken, waiting does not help
+      else {
+        if (!t) { if (this.dryAt === this.tick && !this.portrait) return null; const l = this.picFree.pop() ?? this.stealPicture(soon ? 90 : 2); if (l === undefined) { if (!soon && !this.portrait) { this.dry = this.dryAt === this.tick - 1 ? this.dry + 1 : 1; this.dryAt = this.tick; if (this.dry < 5) this.touch(60); } return null; } const pass = core.v.pass?.key; t = { l, tint, sort: typeof pass === 'string' ? pass : '', core, used: soon ? this.tick - 3 : this.tick }; (core.pics ||= []).push(t); this.picOf.add(t); }
+        this.spend(() => this.drawPicture(core, tint, t));
+      }
+    }
+    return t;
+  }
+  stealPicture(age = 2) { let old = null; for (const t of this.picOf) if (t.used < this.tick - age && (!old || t.used < old.used)) old = t; if (!old) return; this.picOf.delete(old); old.ask = null; old.core.pics.splice(old.core.pics.indexOf(old), 1); return old.l; }
   /** Have a board painted. t: where its picture hangs. */
   drawPicture(core, tint, t) {
     const g = this.painter.pen, v = core.v, keep = { map: v.map, ver: v.ver, tint: v.tint, ghosts: v.ghosts, wasLive: v.wasLive };
     v.map = null; v.ghosts = null; g.start(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PIC, PIC); g.globalAlpha = 1; const won = v.wonAt, lit = v.flash; v.wonAt = 0; v.flash = null; this.vector(g, core, [PIC / B, 0, 0, PIC / B, 0, 0], tint, 1, false); v.wonAt = won; v.flash = lit; if (keep.map) Object.assign(v, keep);
-    let late = false; const ask = t.ask = { ver: core.ver }; this.painter.paint((...p) => { if (!late) this.hang(t, ...p); else if (t.ask === ask) { this.wet.push([t, ask, ...p]); this.touch(60); } }, this.atOnce); late = true;
+    let late = false; const ask = t.ask = { ver: core.ver }; this.painter.paint((...p) => { if (!late) this.hang(t, ...p); else if (t.ask === ask) { this.wet.push([t, ask, ...p]); if (t.used > this.tick - 3) this.touch(60); else this.dirty = true; } }); late = true;
   }
+  /** What the painter has finished. */
+  wash() { this.painter.mind(); while (this.wet.length && this.budget > 0) { const [t, ask, ...p] = this.wet.shift(); if (t.ask === ask) this.spend(() => this.hang(t, ...p)); } }
   /** The painter is done with it: up on the wall. small: its smaller versions, one behind the other. */
   hang(t, big, small) {
     t.ver = t.ask.ver; t.ask = null; t.born ??= this.now; const r = this.r3, gl = r.getContext(), all = new Uint8Array(small.buffer);
@@ -382,7 +436,8 @@ export class Stage extends Engine {
     // the board is foreshortened: put the middle of its picture, not its centre, in the frame
     const yt = .5 * ct / (D - .5 * st * -1 + 0) , yb = .5 * ct / (D - .5 * st); const off = (yb - yt) / 2 * f0 * (1 - k);
     eye.aspect = W / H; eye.setViewOffset(W, H, W / 2 - cx, H / 2 - cy + off * 1, W, H); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
-    this.mats.uniforms.uEye.value.copy(eye.position); this.hall.aim();
+    const P = m1.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).elements; for (let i = 0; i < 4; i++) { const a = i >> 1, s = i & 1 ? -1 : 1, x = P[3] + s * P[a], y = P[7] + s * P[4 + a], z = P[11] + s * P[8 + a], l = Math.hypot(x, y, z), o = i * 4; this.side[o] = x / l; this.side[o + 1] = y / l; this.side[o + 2] = z / l; this.side[o + 3] = (P[15] + s * P[12 + a]) / l; }      // the four sides of what is in sight
+    this.mats.uniforms.uEye.value.copy(eye.position); this.hall.aim(); const K = this.lamps.key.position, s = this.side; for (let i = 0; i < 16; i += 4) this.slant[i >> 2] = Math.min(0, (s[i] * K.x + s[i + 1] * K.y + s[i + 2] * K.z) / Math.max(.05, K.z) - .15);      // which way shadows fall, and that they are soft
   }
   shoot() {
     const r = this.r3, u = this.mats.uniforms; u.uTime.value = this.now / 1000; u.uEmber.value = ss(.02, .2, this.rush); r.info.reset();
@@ -429,7 +484,7 @@ export class Stage extends Engine {
   // a cell that holds its own board is entered through the Aleph
   dive(slot, dur) { return this.aleph.dive(slot) || super.dive(slot, dur); }
   climb(n = 1, dur) { return this.aleph.climb(n) || super.climb(n, dur); }
-  arrive() { super.arrive(); this.aleph.arrive(); }
+  arrive() { this.landed = this.now; super.arrive(); this.aleph.arrive(); }
   pace(d, dt) { return this.aleph.pace(d, dt); }
   crumble() { this.sand.crumble(); }
   crown(core, k) { this.sand.won(core, k, k ? null : core.v.hand); }
