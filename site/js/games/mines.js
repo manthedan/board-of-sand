@@ -350,6 +350,7 @@ export default {
         id: 'c' + i, x: X0 + c * q + p, y: Y0 + r * q + p, s: q - 2 * p,
         tint: b & OPEN ? K.ground : out ? (i === s.hit ? K.p.foe : mix(K.p.foe, M.bitumen, calm)) : K.tops[(r * 3 + c * 7 + r * c * 2) % 5],
         label: b & OPEN ? (k ? `a cell marked ${k}` : 'an open cell') : shown ? 'a scorpion' : b & FLAG ? 'a flagged cell' : 'a covered cell',
+        ...(!(b & OPEN) && !lost && { air: { dusk: .15, warm: -.45, flicker: 0 } }),      // under a lid it is cool and dim (stage/window.js)
       };
     });
   },
@@ -418,7 +419,7 @@ export default {
       const k = count(s, i); if (!k || opening(s, i, v, now, g) <= 0) return;
       let f = 0, c = 0; for (const j of NEAR[n][i]) if (!(s.b[j] & OPEN)) s.b[j] & FLAG ? f++ : c++;
       const quiet = !won(s) && f === k && !c;         // nothing left to do here
-      g.at(BED, quiet ? 92 : 128); g.glow = quiet ? 0 : .22;
+      g.at(BED, quiet ? 92 : 128); g.glow = quiet ? .09 : .26;
       text(g, String(k), 500, 500, 850, quiet ? mix(K.num[k], K.ground, .36) : K.num[k], { weight: 800 }); g.at(); g.glow = 0; return;
     }
     if (dread(s, i)) {

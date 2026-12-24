@@ -17,6 +17,10 @@ film still of a sacred object four and a half thousand years old, lit by one lam
 | stage/sand.js | crumble, win, boon, title | effects |
 | stage/aleph.js | cells that contain their own board | aleph |
 | stage/models-a.js, -b.js, -c.js | sculpted pieces | sculptors A, B, C |
+| stage/window.js | the light a cell lets in: the shape you fell through, the hour of the floor | light |
+| stage/maze3.js | the maze as a place you walk, and the thread that runs through all of them | maze |
+| stage/aleph-*.js | what is seen in the Aleph, and the hand that catches it | aleph |
+| omens.js, mirror.js, map.js | the words between floors; the board inside itself; the thread through every board you have been to | lead |
 | games/*.js | the games (drawing code may branch on `g.carve`) | the sculptor of that game |
 
 Files you do not own: read freely, do not rewrite. If you need a hook in stage.js, engine.js, main.js, index.html or
@@ -95,3 +99,17 @@ did not start, and leave no servers running.
 - `stage.touch(ms)` lays every stone again for that long; `stage.dirty = true` only draws the light once more. While nothing has been touched the stones stay where they lie, which is what keeps a resting board cheap.
 - Pictures of far boards are drawn on the CPU with their own smaller versions; never call `gl.generateMipmap` on the picture array, it redoes all its layers.
 - `node tools/pace.mjs [cpu slowdown] [w h dpr]` measures frames, `tools/who.mjs <hash>` says who keeps a resting board busy, `tools/prof.mjs <hash> climb|dive|still` where the time goes.
+
+## Added when the floors began to need each other
+
+- `slot.air` (`{ dusk, warm, flicker }`, each 0..1, warm from -1): what it is like inside this cell. `dusk` dims the lamp, `warm` leans it towards a flame or towards the cold end,
+  `flicker` makes it breathe. Lamps, the middle of the maze and a covered mine have one. Keep `dusk` under .4: somebody has to read the board in there.
+- The pane (`stage/window.js`) is cut from the piece on the cell by itself; a cell with nothing in it gets its game's carved screen. Nothing to do for a new game.
+- `g.glow` of ten and more is not light but a coal: ten is cold, eleven glows, and it breathes under its ash (`stone.js`). `stage.rim()` puts one around a board that a single win inside would finish.
+- `engine.crack(g, core, map)`: a lost board is dull and cracked, from the piece that beat you outwards, and that piece is the door back in.
+- `world.twin(saved)`: an empty copy of a labyrinth, for looking around in without waking anything (the map, the Aleph).
+- `stage.cam` is a rail and everything hangs on it: a hand can stop anywhere on it and turn round. Never start a clock of your own for something that happens on the way in or out.
+- The mirror (`#mirror-0`) is a labyrinth in which every cell holds the same board. A game takes part by having `mirror` (see SPEC.md).
+- The thread is recorded with a `Pen` (`stage/painter.js`), which has no getters and no `transform()`.
+- `node tools/deep.mjs <hash> <prefix> <w> <h> <dpr> step ...` plays a little script and takes pictures; `tools/aleph-catch.mjs` a catch, `tools/thread.mjs` the map, `tools/maze-walk.mjs` a walk,
+  `tools/outside.mjs` a lost board from inside and outside, `tools/mirror.mjs` and `tools/floors.mjs` hold the laws between floors.

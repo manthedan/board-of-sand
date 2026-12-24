@@ -360,6 +360,7 @@ export default {
         id: 'r' + i, x: x + W / 2, y: y + W / 2, s: G.s - W, tint: i === s.goal ? pal.accent : L.rooms[+s.band[i]],
         pass: pass(s.n, gate.reduce((b, r, d) => b | (r === i) << d, parseInt(s.w[i], 16)), ways(s.n, own, old, i)),
         label: i === s.goal ? 'the centre' : i === me ? 'the room you are in' : keyAt(s, i) ? 'the room with a key' : e < 2 ? 'a dead end' : e > 2 ? 'a crossing' : 'a passage',
+        ...(i === s.goal && { air: { dusk: 0, warm: .55, flicker: .3 } }),      // a hearth burns in the middle (stage/window.js)
       });
     }
     return out;

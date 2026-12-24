@@ -234,7 +234,7 @@ export class Stage extends Engine {
 
   /** Around a board that would finish the one it stands in, the rim glows; and on, outwards, for as long as each would finish the next. */
   embers(way) {
-    const over = this.focus.core.over; let lit = this.aleph?.hand?.got ? 0 : this.lock || !over ? 1 : over === 'won' ? 0 : .25, p = this.cam.place;      // on a lost board the piece that beat you burns brighter than the way out; and coals are lit only once their stones have come
+    const over = this.focus.core.over; let lit = this.lock || !over ? 1 : over === 'won' ? 0 : .25, p = this.cam.place;      // on a lost board the piece that beat you burns brighter than the way out
     for (let h = 0; h < way.length; h++) {
       if (h) p = this.up(p); const w = way[h]; if (!w.slot) continue; const v = p.core.v, is = lit && this.world.loaded(p.core, w.slot); if (!is) lit *= p.core.over === 'won' ? 0 : .3;
       const to = is ? lit : 0, x = v.ember || 0; v.ember = this.reduced || Math.abs(to - x) < .01 ? to : x + (to - x) * .09; if (v.ember !== to) this.touch(60); w.ember = v.ember;
