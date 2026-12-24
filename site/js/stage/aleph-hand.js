@@ -18,7 +18,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), v1 = V(), v2 = V(
 const smooth = q => { q = clamp(q); return q * q * q * (q * (q * 6 - 15) + 10); }, rad = Math.PI / 180;
 const T = 2.05;                                             // seconds from the touch to the board
 const WIDE = [142, 38, 208, 332, 78, 158, 22, 112], TALL = [104, 72, 128, 52, 90, 146, 34, 112];      // from which side they pass: never through the words, nor where a board goes by that is spoken of
-const NEAR = { mouse: 10, touch: 28 }, FINGER = 88;         // how far beside it is still on it, and the least a finger gets
+const NEAR = { mouse: 10, touch: 28 }, FINGER = 88, LATE = 320;         // how far beside it is still on it, the least a finger gets, and for how long it is still where it was
 
 export class Hand {
   constructor(aleph) { this.a = aleph; this.s = aleph.stage; this.items = []; this.got = this.sel = this.at = this.landing = null; this.slow = 1; this.keyAt = -1e9; this.axes = { X: V(), Y: V(), Z: V() }; }
@@ -29,7 +29,7 @@ export class Hand {
   /* ---------- who comes by ---------- */
   /** brief: a passage of two seconds, not of twelve. nest: the board that is not from anywhere comes too. */
   deal(brief, nest) {
-    const a = this.a, tall = this.s.W < this.s.H, cast = (a.cast || []).filter(Boolean), all = a.boards.kept.filter(e => this.can(e)), own = [...all.filter(e => !cast.includes(e)), ...all.filter(e => cast.includes(e))], n = brief ? 3 : this.s.low ? 5 : 8, len = brief ? .74 : .4, from = brief ? -.16 : -.05, to = brief ? .24 : .46, last = new Map(), NW = tall ? 96 : 157, way = i => { const w = (tall ? TALL : WIDE)[i % 8]; return (!nest || Math.abs(w - NW) > 60 ? w : tall ? w + Math.sign(w - NW) * 34 : 180 - w) * rad; };      // they leave room for the board that holds itself
+    const a = this.a, tall = this.s.W < this.s.H, cast = (a.cast || []).filter(Boolean), all = a.boards.kept.filter(e => this.can(e)), own = [...all.filter(e => !cast.includes(e)), ...all.filter(e => cast.includes(e))], n = brief ? 3 : this.s.low ? 5 : 8, len = brief ? .74 : .4, from = brief ? -.16 : -.05, to = brief ? .24 : .46, last = new Map(), NW = tall ? 96 : 157, way = i => { const w = (tall ? TALL : WIDE)[i % 8]; return (!nest || Math.abs(w - NW) > 60 ? w : tall ? w + Math.sign(w - NW) * 50 : 180 - w) * rad; };      // they leave room for the board that holds itself
     this.items = a.wordless ? [] : (a.cast || []).flatMap((e, row) => (e ? [{ e, row, warm: 0 }] : []));
     for (let i = 0; i < n; i++) {
       const u0 = lerp(from, to, n > 1 ? i / (n - 1) : 0), e = own.filter(e => (last.get(e) ?? -1) <= u0).sort((x, y) => (last.get(x) ?? -1) - (last.get(y) ?? -1))[0]; if (!e) continue; last.set(e, u0 + len + .02);
@@ -59,8 +59,8 @@ export class Hand {
     const s = this.s, on = this.got ? null : this.sel || this.under(); for (const it of this.items) {
       const to = it === on ? 1 : 0; it.warm = Math.abs(to - it.warm) < .003 ? to : lerp(it.warm, to, to ? .16 : .07); if (it === this.got?.it) continue;
       const W = this.pose(it, u, m3); if (!W || !this.ready(it)) { it.quad = null; if (it === this.sel) this.sel = null; continue; }
-      const n = this.mark(), v = this.veil(it, W); this.lean(it, W); this.draw(it, W); if (v > 0) this.each(n, (A, o) => { A[o + 16] = Math.max(A[o + 16], v); }, (A, o) => { A[o + 16] *= 1 - v; });
-      const was = it.quad; it.quad = v < .6 ? this.quad(W) : null; if (it.quad) { it.quad.was = was && s.now - was.t < 60 ? was.was || was : was; if (it.quad.was) it.quad.was.was = null; }
+      (it.W ||= new THREE.Matrix4()).copy(W); const n = this.mark(), v = this.veil(it, W); this.lean(it, W); this.draw(it, W); if (v > 0) this.each(n, (A, o) => { A[o + 16] = Math.max(A[o + 16], v); }, (A, o) => { A[o + 16] *= 1 - v; });
+      it.quad = v < .6 ? this.quad(W) : null; const l = it.trail ||= []; while (l.length && s.now - l[0].t > LATE) l.shift(); if (it.quad && !(s.now - l.at(-1)?.t < 40)) l.push(it.quad);
     }
   }
   /** Is it carved? If not, a little of that work is done now, and it will come by next time. */
@@ -102,20 +102,21 @@ export class Hand {
     let d = 1e9, in_ = 0; for (let i = 0; i < 4; i++) { const [ax, ay] = Q.p[i], [bx, by] = Q.p[(i + 1) % 4], ex = bx - ax, ey = by - ay, k = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)); d = Math.min(d, Math.hypot(ax + ex * k - x, ay + ey * k - y)); if ((ay > y) !== (by > y) && x < ex * (y - ay) / (ey || 1e-9) + ax) in_ ^= 1; } return in_ ? 0 : d;
   }
   /** Which of your boards is at this point? What is nearer to you and not yours stands in the way of it. */
-  hit(x, y, kind = 'mouse') {
+  hit(x, y, kind = 'mouse', late = false) {
     if (!this.inside || this.got) return null; const touch = kind !== 'mouse'; let best = null, score = 1e9;
     for (const it of this.items) {
-      const Q = it.quad; if (!Q || !this.can(it.e) || Q.size < (touch ? 26 : 20)) continue; const d = Math.min(this.off(Q, x, y), Q.was && this.s.now - Q.was.t < 260 ? this.off(Q.was, x, y) + 1 : 1e9), reach = touch ? Math.max(NEAR.touch, (FINGER - Q.size) / 2) : NEAR.mouse; if (d > reach) continue;      // a hand is always a little behind what it sees
-      const n = d * 1000 + Q.near; if (n < score) { score = n; best = it; }
+      const Q = it.quad, can = this.can(it.e); let d = Q && can && Q.size >= (touch ? 26 : 20) ? this.off(Q, x, y) : 1e9; const reach = touch ? Math.max(NEAR.touch, (FINGER - (Q?.size || 0)) / 2) : NEAR.mouse;
+      if (late && can) for (const q of it.trail || []) if (q.size >= 26 && this.s.now - q.t < LATE) d = Math.min(d, this.off(q, x, y) + 1 + (this.s.now - q.t) / 100); if (d > reach) continue;      // a hand is always a little behind what it sees
+      const n = d * 1000 + (Q || it.trail.at(-1)).near; if (n < score) { score = n; best = it; }
     }
-    if (best) for (const o of this.a.others) if (o.near < best.quad.near && !this.off(o, x, y)) return null; return best;
+    if (best?.quad && !(late && best.warm > .3)) for (const o of this.a.others) if (o.near < best.quad.near && !this.off(o, x, y)) return null; return best;
   }
   under() { const p = this.at; return p && this.s.now - (this.a.skipping || -1e9) > 0 ? this.hit(p[0], p[1]) : null; }
 
   /* ---------- hands ---------- */
   /** True: it was for one of these boards, and nobody else need hear of it. */
   press(e) {
-    if (this.got) { this.got.rate = 1.7; e.stopPropagation(); return true; } if (!this.inside || e.target !== this.s.canvas || e.isPrimary === false || e.button > 0) return false; const it = this.s.reduced ? this.shelved(e.clientX, e.clientY) : this.hit(e.clientX, e.clientY, e.pointerType || 'mouse'); if (!it) return false;
+    if (this.got) { this.got.rate = 1.7; e.stopPropagation(); return true; } if (!this.inside || e.target !== this.s.canvas || e.isPrimary === false || e.button > 0) return false; const it = this.s.reduced ? this.shelved(e.clientX, e.clientY) : this.hit(e.clientX, e.clientY, e.pointerType || 'mouse', true); if (!it) return false;
     e.stopPropagation(); this.take(it); return true;
   }
   over(e) { this.at = e.pointerType === 'mouse' ? [e.clientX, e.clientY] : null; }
@@ -134,14 +135,14 @@ export class Hand {
   /* ---------- taking one ---------- */
   take(it) {
     const s = this.s, a = this.a, c = s.cam, f = s.flight, e = it.e; if (s.reduced) return this.land(it);
-    const g = this.got = { it, e, self: !!it.self, x: 0, rate: 1, last: s.now, u0: a.deep, u: a.deep, v: clamp(a.du || 0, -.9, .9), W: new THREE.Matrix4(), G: new THREE.Matrix4(), dir: V(), gone: 0, calm: 0, show: 0, open: 1, warm: it.warm, dusk: 0 }; this.sel = null; if (it.quad) { const { p } = it.quad, over = (i, m) => { const l = Math.min(...p.map(q => q[i])), h = Math.max(...p.map(q => q[i])); return Math.max(0, -l, h - m) / (h - l || 1); }; g.cut = clamp(2.5 * Math.max(over(0, innerWidth), over(1, innerHeight))); } g.tau = Math.min(.24, .07 / (Math.abs(g.v) || 1e-3));
+    const g = this.got = { it, e, self: !!it.self, x: 0, rate: 1, last: s.now, u0: a.deep, u: a.deep, v: clamp(a.du || 0, -.9, .9), W: new THREE.Matrix4(), G: new THREE.Matrix4(), dir: V(), gone: 0, calm: 0, show: 0, open: 1, warm: it.warm, dusk: 0 }; this.sel = null; const Q = it.quad || it.trail?.at(-1); if (Q) { const { p } = Q, over = (i, m) => { const l = Math.min(...p.map(q => q[i])), h = Math.max(...p.map(q => q[i])); return Math.max(0, -l, h - m) / (h - l || 1); }; g.cut = clamp(2.5 * Math.max(over(0, innerWidth), over(1, innerHeight))); } g.tau = Math.min(.24, .07 / (Math.abs(g.v) || 1e-3));
     const leg = { place: c.place, slot: c.slot, a: 0, b: 1, at: 0, len: 1 }; s.flight = { legs: [leg], leg, L: 1, dur: Infinity, t0: s.now, done: f?.done || (() => {}), ease: () => a.tOf(g.u), aleph: true }; s.touch(3000);      // the rail stands still from here on; what moves is the board
     s.hooks.travel?.(1, T * 1000, 2.2); this.fly(0);
   }
   /** How far everything is, g.x seconds after the touch. */
   fly(dt) {
     const g = this.got, s = this.s, a = this.a, p = clamp((g.x += dt / 1000 * g.rate) / T), P = m2, W = g.W; g.p = p; g.u = clamp(g.u0 + g.v * g.tau * (1 - Math.exp(-g.x / g.tau)), .002, .998);
-    const at = this.pose(g.it, g.u, P) || (g.P && P.copy(g.P)); (g.P ||= new THREE.Matrix4()).copy(at); g.it.warm = Math.max(g.it.warm * (1 - ss(.3, .8, p)), g.warm * (1 - ss(.3, .8, p))); if (p < .4) g.it.warm = lerp(g.it.warm, 1, .2 * (1 - p / .4)); this.lean(g.it, P);
+    const at = this.pose(g.it, g.u, P) || P.copy(g.P || g.it.W); (g.P ||= new THREE.Matrix4()).copy(at); g.it.warm = Math.max(g.it.warm * (1 - ss(.3, .8, p)), g.warm * (1 - ss(.3, .8, p))); if (p < .4) g.it.warm = lerp(g.it.warm, 1, .2 * (1 - p / .4)); this.lean(g.it, P);
     // it turns first, then it comes; and it sets out from the very spot where it was touched
     P.decompose(v1, q1, v2); const S = v2.x, come = smooth((g.x - .1) / (T - .1)), turn = smooth(p / .74), sc = S ** (1 - come), w = Math.abs(1 / S - 1) < .02 ? come : (sc / S - 1) / (1 / S - 1);
     W.compose(v1.multiplyScalar(1 - lerp(w, Math.max(w, smooth(g.x / T / .7)), g.cut || 0)), q1.slerp(ONE, turn), v2.setScalar(sc)); g.G.copy(W).multiply(P.invert()); g.come = come; g.sc = sc;
@@ -166,8 +167,8 @@ export class Hand {
   /** Called in the middle of that frame, when its stones lie and nothing has been lit yet. */
   dress() {
     const s = this.s, a = this.a, g = this.got, now = { world: s.world, cam: s.cam }, far = g.show ** 1.5 * 4.2, k = r => 1 - ss(-1.1, 0, Math.min(3, r) - far);
-    // the boards around it gather out of the sand, those beside it first, and the ground they stand on last
-    if (g.show < 1) { const none = { pool: [], plates: [] }, r = (A, o) => Math.max(0, Math.max(Math.abs(A[o + 3]), Math.abs(A[o + 7])) - .5 * g.sc) + Math.max(0, Math.hypot(A[o], A[o + 4], A[o + 8]) / g.sc - 1.5) * .55; this.each(none, (A, o) => { if (!A[o + 19]) { const v = 1 - k(r(A, o)); if (v > A[o + 16]) A[o + 16] = v; A[o + 17] *= 1 - v; } }, (A, o) => { if (!A[o + 19]) A[o + 16] *= k(r(A, o)); }); for (const o of a.list) o.a *= o.own ? g.show : k(Math.max(Math.abs(o.at.x), Math.abs(o.at.y)) - .5) * g.show; a.list = a.list.filter(o => o.a > .02); }
+    // the boards around it gather out of the sand, those beside it first, and the ground they stand on last (a glow of ten and more is a coal at the rim of a cell, and belongs to the ground)
+    if (g.show < 1) { const none = { pool: [], plates: [] }, r = (A, o) => Math.max(0, Math.max(Math.abs(A[o + 3]), Math.abs(A[o + 7])) - .5 * g.sc) + Math.max(0, Math.hypot(A[o], A[o + 4], A[o + 8]) / g.sc - 1.5) * .55; this.each(none, (A, o) => { const fire = A[o + 17] > 9; if (!A[o + 19] || fire) { const v = 1 - k(r(A, o)); if (v > A[o + 16]) A[o + 16] = v; if (!fire) A[o + 17] *= 1 - v; } }, (A, o) => { if (!A[o + 19]) A[o + 16] *= k(r(A, o)); }); for (const o of a.list) o.a *= o.own ? g.show : k(Math.max(Math.abs(o.at.x), Math.abs(o.at.y)) - .5) * g.show; a.list = a.list.filter(o => o.a > .02); }
     if (g.it.warm > .01) this.edge(g.W, g.it.warm);
     a.sky.visible = a.slabs.visible = false; if (g.gone < 1) { Object.assign(s, g.keep); a.t = a.tOf(g.u); a.shared(); try { a.around(g.u, a.t, g); } finally { a.t = -1; Object.assign(s, now); } }
   }
@@ -197,7 +198,7 @@ export class Hand {
     for (const [n, k] of old.homes) if (!w.homes.has(n)) w.homes.set(n, k); for (const [addr, list] of kids) { const c = w.cores.get(addr); for (const [k, x] of list) if (!c.kids.has(k) && w.cores.has(x)) c.kids.set(k, w.cores.get(x)); } a.boards.mirrors.delete(e.law);
   }
   /** Somebody went elsewhere in the middle of it. */
-  drop() { const s = this.s; this.got = this.sel = null; this.slow = 1; this.items = []; delete s.rail3; delete s.aim; delete s.shoot; this.a.deep = -1; this.a.quiet = false; }
+  drop() { const s = this.s; this.got = this.sel = null; this.slow = 1; this.items = []; this.middle = null; delete s.rail3; delete s.aim; delete s.shoot; this.a.deep = -1; this.a.quiet = false; }
 
   /* ---------- the board that holds itself ---------- */
   /** A board of lamps, and in every lamp that same board, and in every one of its lamps. open: how far the lamps have given way to what is in them. */
@@ -226,5 +227,6 @@ export class Hand {
     const s = this.s, k = s.dpr || 1, f = { cx: s.frame.cx / k, cy: s.frame.cy / k, size: s.frame.size / k }, tall = s.W < s.H, seen = new Set(), all = this.items.filter(it => it.row === undefined && this.can(it.e) && !this.a.boards.want(it.e.layer) && !seen.has(it.e) && seen.add(it.e)), self = all.find(it => it.self), own = all.filter(it => !it.self), n = tall ? 3 : 4, list = self ? [...own.slice(0, n - 1), self] : own.slice(0, n), h = f.size * .4;
     const w = tall ? Math.min(104, (innerWidth - 40) / 3 - 12) : clamp((f.cx - h) * .5, 84, 190); list.forEach((it, i) => { const [x, y] = tall ? [f.cx + (i - (list.length - 1) / 2) * (w + 14), Math.max(w / 2 + 12, f.cy - h - w / 2 - 26)] : [f.cx + (i & 1 ? 1 : -1) * (h + (f.cx - h) * .5), f.cy + (i < 2 ? -1 : 1) * (list.length > 2 ? .24 : 0) * f.size]; it.quad = { p: [[x - w / 2, y - w / 2], [x + w / 2, y - w / 2], [x + w / 2, y + w / 2], [x - w / 2, y + w / 2]], near: 1, size: w, t: s.now }; it.rect = [x, y, w]; }); for (const it of this.items) if (!list.includes(it)) it.quad = null; return list;
   }
-  shelved(x, y) { for (const it of this.items) if (it.quad && this.can(it.e) && this.off(it.quad, x, y) <= 12) return it; return null; }
+  /** And the large picture in the middle, if it is one of them. */
+  shelved(x, y) { for (const it of this.items) if (it.quad && this.can(it.e) && this.off(it.quad, x, y) <= 12) return it; const { frame: f, dpr: k = 1 } = this.s, m = this.middle; return m && this.can(m.e) && Math.max(Math.abs(x - f.cx / k), Math.abs(y - f.cy / k)) < f.size * .4 / k ? m : null; }
 }
