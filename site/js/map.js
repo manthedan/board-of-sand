@@ -157,7 +157,7 @@ export class Thread {
     this.root = root; this.engine = engine; this.go = go; const q = s => root.querySelector(s);
     this.cv = q('canvas'); this.g = this.cv.getContext('2d', { alpha: false }); this.list = q('.knots'); this.says = q('.words'); this.homeB = q('.home'); this.wholeB = q('.whole'); this.lamp = q('.lamp');
     this.view = { x: 0, y: 0, k: 1 }; this.goal = null; this.v = [0, 0]; this.pics = new Map(); this.running = false; this.on = false; this.at = null; this.fingers = new Map();
-    new ResizeObserver(() => { if (this.on) this.size(); }).observe(root); this.hands();
+    addEventListener('resize', () => { if (this.on) this.size(); }); this.hands();
   }
   get calm() { return this.engine().reduced; }
 
@@ -304,8 +304,8 @@ export class Thread {
     const g = this.g, d = this.dpr, { x, y, k } = this.view, W = this.cv.width, H = this.cv.height, K = k * d, tx = W / 2 - x * K, ty = H / 2 - y * K, T = this.tree, set = () => g.setTransform(K, 0, 0, K, tx, ty); this.tick = (this.tick || 0) + 1; this.asks = []; this.cloth();
     const X0 = x - W / 2 / K, X1 = x + W / 2 / K, Y0 = y - H / 2 / K, Y1 = y + H / 2 / K, sees = (n, q) => n.x + q > X0 && n.x - q < X1 && n.y + q > Y0 && n.y - q < Y1;
     /* the cloth */
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1411'; g.fillRect(0, 0, W, H); const fine = ss(.3, .75, K); set(); const M4 = new DOMMatrix([.42, 0, 0, .42, 0, 0]);
-    if (fine > 0) { this.weave.setTransform(M4); g.globalAlpha = fine; g.fillStyle = this.weave; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } const old = ss(.22, .8, K); if (old > 0) { g.globalAlpha = old; this.mottle.setTransform(new DOMMatrix([5, 0, 0, 5, 0, 0])); g.fillStyle = this.mottle; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } g.globalAlpha = 1;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1411'; g.fillRect(0, 0, W, H); const fine = ss(.3, .75, K); set(); 
+    if (fine > 0) { this.weave.setTransform({ a: .42, d: .42 }); g.globalAlpha = fine; g.fillStyle = this.weave; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } const old = ss(.22, .8, K); if (old > 0) { g.globalAlpha = old; this.mottle.setTransform({ a: 5, d: 5 }); g.fillStyle = this.mottle; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } g.globalAlpha = 1;
     const show = T.all.filter(n => (n.touched || n.here) && sees(n, 80)), P = this.sheet(K, moving, this.trip && this.trip.b.k * d > .56), lay = c => { g.imageSmoothingQuality = 'high'; g.drawImage(c, P.x, P.y, c.width / P.K, c.height / P.K); };
     if (P) lay(P.under); else this.strings(g, K, sees, this.edges.filter(e => e.box[2] > X0 && e.box[0] < X1 && e.box[3] > Y0 && e.box[1] < Y1), show);
     if (this.at && this.at !== this.me) this.way(now, K);
