@@ -56,6 +56,7 @@ export class Well {
     const all = path.split('-'); return { shaft: all[0], d: all.length, top: `${this.addr}-${all[0]}` };
   }
   of(core) { return core.deep !== undefined ? core.deep : (core.deep = this.where(core.addr)); }
+  get size() { return IDS.length; }
   get home() { return Object.keys(this.hub.s.tablets).length; }      // how many tablets are up
 
   /* ---------- a descent ---------- */
@@ -225,6 +226,26 @@ export class Well {
     const h = this.hub, s = h.s, r = s.runs[slot], T = this.home, first = !s.tablets[slot], was = s.tablets[slot]; s.tablets[slot] = { lamps: Math.max(this.lit(r), was?.lamps || 0), floors: Math.max(r.floors, was?.floors || 0), at: was?.at ?? T };
     this.end(slot); const n = this.home, deeper = this.floors(n) > this.floors(T), less = this.lamps(n) < this.lamps(T), news = first && Object.values(GIFTS).find(g => g.at === n);
     return [`The tablet of ${CALLED[gameOf(slot)]} is home.`, news ? `${news.name} lies in the well from now on.` : '', first && n === DEEP ? 'And in the middle of the well a lid has moved. That shaft has no bottom.' : '', first && deeper ? `Every other shaft is ${floorsOf(this.floors(n))} deep now.` : '', first && less ? `The oil is running low. From now on you go down with ${this.lamps(n) === 1 ? 'one lamp' : 'two lamps'}.` : '', first && n === IDS.length ? 'It was the last one.' : ''].filter(Boolean).join(' ');
+  }
+
+  /* ---------- the last tablet ---------- */
+  /** Is this the well, and is every tablet home? */
+  full(core) { return !!this.of(core)?.hub && core.over === 'won'; }
+  /** A board as it would be if wins kept coming up into it until it was won. Every step is one that a win inside, or a player, could make. */
+  filled(core) {
+    const g = core.game, rng = new Rng(hash(`${this.world.seed}/${core.addr}/${core.deal}/filled`)), ctx = quiet(rng, core.level);
+    for (let round = 0; round < 6; round++) {
+      const s = JSON.parse(JSON.stringify(core.s));
+      try {
+        for (let i = 0; i < 160; i++) {
+          const st = g.status(s); if (st === 'won') return s; const ids = rng.shuffle(g.slots(s, PAL, {}).filter(k => !k.hide).map(k => k.id));
+          if (st) { if (!g.wound) break; (g.revive || g.boon).call(g, s, g.wound(s) || ids[0], ctx); continue; }
+          if (ids.slice(0, 12).some(id => g.boon(s, id, ctx) !== null) && i % 3 < 2 || g.status(s)) continue;
+          const a = g.auto(s, rng); if (a) g.act(s, a, ctx); for (let k = 0; k < 30 && g.pending?.(s) && !g.status(s); k++) g.step(s, ctx);
+        }
+      } catch (e) { console.error(core.type, e); }
+    }
+    return null;
   }
 
   /* ---------- at every moment ---------- */

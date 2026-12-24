@@ -131,6 +131,28 @@ What the page makes of it (`omens.js` finds the words, `engine.js` the way in, `
 the place you are in and the state of the board are one fact: `s.path` is both. `PLAYED` says how a game is played by falling: `plan, deal, fall, back, won, tells`, and
 `push` for keys and swipes. A new game there needs only that. `tools/mirror.mjs` holds the law under random hands, reloads and crashes.
 
+## The descent
+`descent.js` (`class Well`), `games/well.js`, `signs.js`: the one part of the labyrinth with a bottom, in one cell of the first open board. Everybody finds it with
+"Go to the well". The rules in short:
+- **Shafts.** The well has a shaft for every game, and a middle one without a bottom that opens after three tablets. A shaft is an ordinary piece of labyrinth, so its boards
+  have ordinary addresses; `well.where(addr)` says which shaft and which floor. Its first and its lowest board are the game it is named after.
+- **Down and up.** You may fall through any cell at any time. Winning the lowest board gives you the tablet, and it rises only through boards that are won: coming up
+  is the work. `next(core, above)` tells the engine what a win does here: `stay`, `pass`, `home`, or its ordinary move.
+- **Lamps.** `lamps(T)`: three, two from the sixth tablet on, one from the twelfth. A lost board puts one out until it is won back from inside. A new deal costs one for
+  good. Losing in the dark ends the descent, and the shaft is dealt anew. Tablets that are home stay home.
+- **Gifts.** A board you win before going under it lays out three of the eleven in `GIFTS`, and you take one by falling through its cell. A board that was helped from below has
+  nothing to give. Both ways are worth something: that is the choice.
+- **Harder as you go.** Floors (`floors(T)`, 3 to 7) and hardness (`hard()`) grow with the tablets that are home. Inside a lost board everything is easier.
+- **The last tablet.** When all eighteen are home the well is won, and `engine.flood` takes that win up through one board for every tablet: `well.filled(core)` pours wins into each of
+  them until it is won, by steps that a win inside or a player could make, and `pour` lets them fall as the camera passes. If the page goes away on the way, the well still owes its win and it begins
+  again. Then `finale()` in `main.js` writes the end in sand.
+- **Where it is kept.** All of it in the state of the well's own board (`hub.s`: `tablets, runs, tries, deep`); boards carry the `try` they belong to. `mend` makes the lamps agree with
+  the boards after loading, `meet` joins what two windows did.
+- A new game takes part by itself. It needs a sign in `signs.js`, a place in the rings of `games/well.js` and a name in `CALLED`; if people find it harder than `auto` does, a `CAP`.
+- `tools/descent.mjs [part ...] [long]` holds the rules under whole descents, random hands, reloads, crashes, two windows and a full memory. `tools/well.mjs [site] [keys|finger|still|flat]`
+  is a visitor in a real browser. `tools/odds.mjs [descents=40] [home=0] [hand=.06]` plays whole descents and says how many tablets come home, how long it takes and where the lamps go
+  out. Run it after touching `lamps`, `floors`, `hard` or a gift.
+
 ## Words
 Plain, short, specific. Sentence case. No exclamation marks, no em dashes, no jargon.
 Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bishop".
@@ -143,7 +165,7 @@ Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bis
   actions, takes a screenshot. The nested boards show here.
 Both load your module directly, so `games/index.js` does not need to list it.
 
-The whole labyrinth:
+The whole labyrinth (and for the well, see The descent):
 - `node --no-warnings --experimental-vm-modules tools/laws.mjs [deep] [law ...]`: the laws (every win makes its move, nothing locks, an address
   is a place, nothing is forgotten) on the real page with a pretended clock. 30 s; deep, 10 min. `tools/interrupt.mjs`: the same in a real browser.
 - `node tools/fit.mjs [folder]`: every game on 16 screens: words, buttons and board inside the window and clear of each other.

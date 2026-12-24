@@ -12,6 +12,8 @@ const childAlpha = r => .58 * ss(.03, .1, r) + .42 * ss(.2, .55, r);
 const faceAlpha = r => 1 - ss(.36, .74, r);
 /** From x to 1, setting out at slope m (less than nought: it runs on a little before it turns) and coming to rest. */
 const glide = (x, m) => p => x * (2 * p ** 3 - 3 * p * p + 1) + m * (p ** 3 - 2 * p * p + p) + 3 * p * p - 2 * p ** 3;
+/** A long way at an even pace: gathering speed over the first third, coming to rest over the last quarter. */
+const sweep = p => (p < .32 ? p * p / .64 : p < .74 ? p - .16 : .71 - (1 - p) ** 2 / .52) / .71;
 
 export class Engine {
   constructor(canvas, world, hooks = {}) {
@@ -324,11 +326,12 @@ export class Engine {
   async cascade(after) {
     const trip = this.trip, away = () => trip !== this.trip;      // gone elsewhere: the rest is still owed, and is made when you come back
     this.lock = true; this.brisk = false; this.lockedAt = this.now; this.soon = []; await after; if (away()) return;
-    let p = this.cam.place, k = 0, fell = 0, glad = false; const well = this.world.well;
+    let p = this.cam.place, k = 0, fell = 0, glad = false, end = false; const well = this.world.well;
     try {
       for (;;) {
         this.crown(p.core, k); this.touch(1400);
         this.hooks.sound?.('win', p.core.level, { k });
+        if (well?.full(p.core)) { k = fell = await this.flood(p); if (away()) return; end = true; break; }
         const u = this.up(p), slot = p.slot, how = well?.next(p.core, u.core), run = how === 'pass' && k ? 300 : k ? Math.max(260, 640 - 95 * k) : 860;
         if (how === 'stay') {      // in the well a win stays where it is if there is nothing above it to help; and from there you go on down. With the tablet in your hand you come out on the board that has to be won next
           p.core.owed = false; await this.wait(run); if (away()) return; if (well.carries(p.core)) { await this.climb(); if (away()) return; break; } const low = well.lowest(p.core); if (low !== p.core) { await this.travel(low.addr); if (away()) return; } this.hooks.change?.(this.cam.place.core); break;
@@ -338,8 +341,8 @@ export class Engine {
         k++;
         if (u.core === p.core || how === 'pass') { p.core.owed = false; p = u; continue; }       // a board inside itself: keep going out. And so does the tablet, through a board that is won
         if (how === 'home') {
-          p.core.owed = false; const m = this.cellM(u.core, slot), said = well.deliver(slot); u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k); glad = true; this.hooks.sound?.('tablet', u.core.level, { k }); this.hooks.say?.(said, false, 9000, u.core); this.changed(u.core, true);
-          if (u.core.over !== 'won') break; await this.wait(2600); if (away()) return; p = u; continue;
+          p.core.owed = false; const m = this.cellM(u.core, slot), said = well.deliver(slot); u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k); glad = true; this.hooks.sound?.('tablet', u.core.level, { k }); this.hooks.say?.(said, false, 9000, u.core); this.hooks.home?.(well.home); this.changed(u.core, true);
+          if (!u.core.owed) break; await this.wait(3600); if (away()) return; p = u; continue;
         }
         fell++; p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
         const m = this.cellM(u.core, slot), was = u.core.over, shut = this.shut(u.core), cell = this.cellOf(u.core, slot).label; let msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; well?.back(u.core, true); this.risen(u.core, slot); this.hooks.back?.(u.core, cell, p.core); }
@@ -350,10 +353,28 @@ export class Engine {
         await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;
         p = u;
       }
-    } finally { if (!away()) { this.lock = this.brisk = false; if (fell > 2 || glad) this.feast(this.cam.place.core, k); this.hooks.settled?.(this.cam.place, glad ? 0 : fell); } }
+    } finally { if (!away()) { this.lock = this.brisk = false; if (fell > 2 || glad) this.feast(this.cam.place.core, k); this.hooks.settled?.(this.cam.place, glad && !end ? 0 : fell); if (end) this.hooks.full?.(); } }
+  }
+  /** Every tablet is home, and the well is won. That win is as strong as all that went into it: it rises without resting through one board for each tablet, and each of them is won as you come by. */
+  async flood(p) {
+    const trip = this.trip, well = this.world.well, n = well.size, all = []; for (let q = p, i = 0; i < n; i++) { const u = this.up(q); all.push({ core: u.core, slot: q.slot }); q = u; }
+    this.hooks.rise?.(); this.hooks.say?.('The whole well is one win now, and it rises.', true); const t0 = this.now;
+    for (const x of all) { if (x.core.over !== 'won') x.s = well.filled(x.core); await this.wait(40); if (trip !== this.trip) return 0; }
+    await this.wait(Math.max(0, 2600 - this.now + t0)); if (trip !== this.trip) return 0; this.hooks.say?.('');
+    const up = this.climb(n, 860 * n); if (this.flight) this.flight.ease = sweep; this.tide = { all, k: 0 }; await up; this.swell(); this.tide = null; if (trip !== this.trip) return 0;
+    p.core.owed = false; this.world.stamp(p.core); this.hooks.change?.(this.cam.place.core); return n;
+  }
+  /** The boards you have come to on that way, up to here. */
+  swell() {
+    const { all, k } = this.tide, f = this.flight, i = f ? f.legs.indexOf(f.leg) : all.length; if (k < all.length && (k < i || k === i && this.cam.t < .72)) { this.tide.k++; this.pour(all[k], k + 1); if (!f || k + 1 < i) this.swell(); }
+  }
+  pour({ core, slot, s }, k = 0) {
+    if (core.over !== 'won') { if (!s) return; core.s = s; core.over = null; core.v.run = false; this.changed(core, true); core.owed = false; } if (!k) return;
+    const [x, y] = apply(this.cellM(core, slot), 500, 500); core.v.changedXY = [x / B - .5, .5 - y / B]; this.crown(core, Math.min(k, 3)); this.touch(1400); this.hooks.sound?.('win', core.level, { k });
   }
   /** The same without the show, for a win that was cut short in a place you have left since. */
   settle(core) {
+    const well = this.world.well; if (well?.full(core)) { let q = { core }; for (let i = 0; i < well.size; i++) { q = this.world.parent(q.core); this.pour({ core: q.core, s: q.core.over === 'won' ? null : well.filled(q.core) }); } core.owed = false; this.world.stamp(core); return; }
     for (let won = true; won;) {
       const { core: u, slot } = this.world.parent(core), how = this.world.well?.next(core, u); if (how && how !== 'stay') return; core.owed = false; if (how) return; const was = u.over; if (this.world.give(u, slot, this.ctx(u, true)) === null) return; if (was) { u.over = null; this.world.well?.back(u, true); }
       this.changed(u, true); won = u.over === 'won'; core = u;
@@ -469,7 +490,7 @@ export class Engine {
       }
       this.touch(60);
     }
-    this.world.follow?.(this);
+    if (this.tide) this.swell(); this.world.follow?.(this);
     for (const c of this.awake) {
       if (c !== this.cam.place.core) { this.awake.delete(c); continue; }   // the others wait until you come back
       if (c.due > t || !this.settled) continue;

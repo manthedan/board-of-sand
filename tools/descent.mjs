@@ -34,10 +34,10 @@ await part('down', async () => {
       const o = W(p).offers(p.at); want('gifts', p.at === c && o.length === 3, `${o.length} gifts on ${p.at.addr}`, h); want('gifts', new Set(o.map(x => x[0])).size === 3 && new Set(o.map(x => x[1])).size === 3, 'the same gift or cell twice', h + J(o)); want('gifts', o.every(x => p.slots(c).includes(x[0])), 'a gift in a cell that is not there', h);
       want('gifts', p.el('offers').kids.length === 3, 'the page does not list them', h); const [slot, id] = pickOf(o, T + d); p.tap(slot); await rest(p, h); want('gifts', p.at.addr === `${c.addr}-${slot}`, 'a tap on a gift does not fall', h + ' ' + p.at.addr); want('gifts', r.gifts.length === gifts + 1 && r.gifts.at(-1) === id, 'the gift is not yours', h + ' ' + id); want('gifts', !W(p).offers(c).length, 'the others are still there', h); count('gift ' + id);
     }
-    want('home', p.at.addr === (i < 18 ? W(p).addr : '6'), 'the tablet did not take you up', how + ' ' + p.at.addr); want('home', !!W(p).hub.s.tablets[shaft], 'no tablet in its place', how); want('home', W(p).home === i, 'counted wrongly', how); clean(p, shaft, how, 1); want('home', p.el('say').textContent.startsWith('The tablet of') || i === 18, 'nothing is said', how + ' ' + p.el('say').textContent);
+    want('home', p.at.addr === (i < 18 ? W(p).addr : '23'), 'the tablet did not take you up', how + ' ' + p.at.addr); want('home', !!W(p).hub.s.tablets[shaft], 'no tablet in its place', how); want('home', W(p).home === i, 'counted wrongly', how); clean(p, shaft, how, 1); want('home', p.el('say').textContent.startsWith('The tablet of') || i === 18, 'nothing is said', how + ' ' + p.el('say').textContent);
     if (i < 18) want('home', p.at.over === null, 'the well is won too early', how);
   }
-  const w = p.world, hub = W(p).hub; want('all', hub.over === 'won' && !hub.owed, 'eighteen tablets do not win the well', ''); want('all', p.at.addr === '6' && w.core('6').n > 0, 'the well did not make its move', p.at.addr); errs(p, 'all'); p.close();
+  const w = p.world, hub = W(p).hub; want('all', hub.over === 'won' && !hub.owed, 'eighteen tablets do not win the well', ''); want('all', p.at.addr === '23' && [...Array(18)].every((_, i) => w.core(String(6 + i)).over === 'won'), 'the win of the well did not go all the way up', p.at.addr); errs(p, 'all'); p.close();
   const q = await open({ storage: p.storage }); want('all', W(q).home === 18 && W(q).hub.over === 'won', 'the well forgot', ''); q.close();
 });
 
@@ -141,6 +141,23 @@ await part('wander', async () => {
       if (hurry) await p.run(R(900)); else { await rest(p, how()); sane(p, how()); }
     }
     await rest(p, how()); sane(p, how()); log.push('home'); await home(p, how()); sane(p, how()); p.close();
+  }
+});
+
+/* ---------- the last tablet: eighteen boards around the well are won as you rise through them ---------- */
+await part('finale', async () => {
+  for (let seed = 1; seed <= (long ? 90 : 18); seed++) {
+    let r = seed * 6151 + 7; const R = n => (r = (r * 48271) % 2147483647) % n, way = ['plain', 'crash', 'reload', 'away', 'hurry', 'reduced'][seed % 6], last = SHAFTS[seed % 18], how = `finale ${seed} ${way} ${last}`, st = new Storage(), line = [...Array(18)].map((_, i) => String(6 + i)); let p = await open({ storage: st, random: seed, reduced: way === 'reduced' });
+    for (let i = 0; i < 5; i++) { p.call(() => p.e.travel(line[R(18)])); await rest(p, how); const c = p.at, k = R(4); if (c.over) continue; if (k === 0 && c.game.wound && c.type !== 'tictactoe') await lose(p, how); else for (let m = 0; m < 6; m++) { p.hint(); await p.run(400); } await rest(p, how); }      // boards that somebody has been at: some of them lost
+    W(p).hub.s.tablets = Object.fromEntries(SHAFTS.filter(s => s !== last).map((s, i) => [s, { lamps: 1, floors: 4, at: i }])); W(p).planned = null; await into(p, last, how); const d = W(p).begin(last); d.tablet = true; W(p).note(d); const won = Object.values(p.mem.wins).reduce((a, b) => a + b, 0);
+    const c = p.at, g = c.game, title = () => p.el('title').hidden === false; c.game = Object.create(g, { status: { value: () => 'won' } }); p.call(() => p.e.changed(c)); c.game = g; let seen = true;
+    if (way === 'crash' || way === 'reload') { await p.run(6500 + R(17000)); const was = line.filter(a => p.world.core(a).over === 'won').length; count('finale stopped after ' + (was < 1 ? 'none' : was < 18 ? 'some' : 'all')); seen = !!p.e.tide || W(p).hub.owed; const at = p.t0 + p.t + 1000, s = p.close(way === 'reload'); p = await Page.open({ storage: s.copy(), random: seed + 1, at, hash: '' }); await lit(p); }
+    if (way === 'away') { await p.run(6500 + R(14000)); p.go('#mixed-6-c1'); await p.run(300); p.go('#mixed-9'); await p.run(500); seen = false; }
+    if (way === 'hurry') for (let i = 0; i < 12; i++) { await p.run(R(900)); p.key(' '); p.tap([700, 400]); }
+    await rest(p, how, 90000); await p.run(6000); const w = p.world; want('finale', W(p).hub.over === 'won' && !W(p).hub.owed && W(p).home === 18, 'the well is not won', how); if (way !== 'crash' && way !== 'reload' || seen) want('finale', line.every(a => w.core(a).over === 'won' && w.core(a).game.status(w.core(a).s) === 'won' && !w.core(a).owed), 'not every board around it is won', how + ' ' + line.filter(a => w.core(a).over !== 'won'));
+    if (seen) { want('finale', p.at.addr === '23', 'not at the top', how + ' ' + p.at.addr); want('finale', title(), 'no words at the end', how); p.press('begin'); await p.run(1500); want('finale', !title() && !p.doc.body.classList.contains('opening'), 'the words do not go away', how); if (way === 'plain') want('finale', Object.values(p.mem.wins).reduce((a, b) => a + b, 0) > won + 12, 'the wins are not counted', how); }
+    // and from then on: a shaft can be gone down again, and its tablet comes home without another flood
+    const top = line.map(a => w.core(a).n).join(); await into(p, last, how); want('finale', floor(p) === 1 && runOf(p, last).cap === 1 && runOf(p, last).floors === 7, 'no descent after the last', how); const e = runOf(p, last); e.tablet = true; W(p).note(e); await win(p, how); await p.run(9000); want('finale', p.at.addr === W(p).addr && p.quiet && !title(), 'the second time is not like any other', how + ' ' + p.at.addr); want('finale', line.map(a => w.core(a).n).join() === top, 'a board above has changed again', how); sane(p, how); errs(p, how); p.close();
   }
 });
 

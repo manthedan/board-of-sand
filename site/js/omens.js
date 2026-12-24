@@ -1,7 +1,7 @@
 // Omens: what is at stake, before it happens. Which boards would fall, which cell would finish this one, which board cannot be helped from here.
 // Nothing in here changes a board. It only asks the world, and puts the answer in words.
 
-const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 export const num = n => NUM[n] || String(n);
 const from = t => t.replace(/ around you\b/g, '');      // a stake is told from inside the cell; this is the same, told from outside
 

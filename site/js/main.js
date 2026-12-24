@@ -75,7 +75,7 @@ function enter(law, addr) {
   world = engine.world = makeWorld(law); engine.thumbs.clear(); engine.awake.clear();
   const at = addr || (mem.worlds[law] || {}).at;
   const go = at && world.exists(at) ? at : String(law === 'mixed' && !mem.begun ? 0 : world.land), debt = world.debt();
-  if (debt && (go === debt.addr || go === world.parent(debt).core.addr)) { engine.goTo(debt.addr); engine.cascade(lit); }      // the page went away in the middle of a win: here it goes on
+  if (debt && (go === debt.addr || go === world.parent(debt).core.addr || !addr && world.well?.full(debt))) { engine.goTo(debt.addr); engine.cascade(lit); }      // the page went away in the middle of a win: here it goes on
   else { engine.goTo(go); if (debt) engine.settle(debt); }
 }
 
@@ -85,7 +85,7 @@ function describe() {
   $('name').textContent = core.game.name;
   $('rule').textContent = core.game.rule;
   document.querySelector('.here').classList.toggle('won', core.over === 'won'); tally();
-  const list = $('thread'), held = list.contains(document.activeElement) || $('law').contains(document.activeElement); list.textContent = '';
+  const list = $('thread'), held = document.activeElement?.closest?.('#thread, #law'); list.textContent = '';
   let q = p; const rows = [], deep = world.falls ? world.deep : 60;      // a board that holds itself is named once, however often you have gone through it, and its button leads all the way out of it. In the board inside itself every floor is that board, and each is named
   for (let i = 1; i <= deep; i++) { const u = engine.up(q), r = world.falls ? null : rows.find(r => r.u.core === u.core); if (r) { r.i = i; r.self = true; } else if (rows.length < 4) rows.unshift({ u, slot: q.slot, i, self: !world.falls && u.core === core }); else break; q = u; }
   const fuse = core.over ? [] : engine.fuse(p), more = world.falls ? deep - rows.length : fuse.filter(c => !rows.some(r => r.u.core === c)).length;
@@ -134,7 +134,7 @@ let tallied = '';
 function tally() {
   const core = engine.cam.place.core, t = world.well?.tally(core) || null, box = $('run'), offers = t && !t.hub ? world.well.offers(core) : [], key = JSON.stringify([t, core.addr, core.over, offers]); if (key === tallied) return; tallied = key;
   document.body.classList.toggle('well', !!t); document.body.classList.toggle('hub', !!t?.hub); document.body.classList.toggle('laid', offers.length > 0); box.hidden = !t || t.hub; $('hint').textContent = t && !t.hub ? `Hint (${t.hints})` : 'Hint'; for (const id of ['hint', 'deal']) $(id).disabled = !!t && (t.hub || core.over === 'won');
-  const held = document.activeElement, was = $('offers').contains(held) ? 'offers' : $('bag').contains(held) ? 'bag' : '', keep = () => { if (was) (was === 'bag' && $('bag').querySelector('.use:enabled') || canvas).focus({ preventScroll: true }); };      // the button you pressed is gone: the keyboard goes back to the board
+  const was = document.activeElement?.closest?.('#offers, #bag')?.id, keep = () => { if (was) (was === 'bag' && $('bag').querySelector('.use:enabled') || canvas).focus({ preventScroll: true }); };      // the button you pressed is gone: the keyboard goes back to the board
   if (!t || t.hub) { $('offers').replaceChildren(); $('bag').replaceChildren(); keep(); return; }
   const head = make('p', 'floor', t.floors ? t.d > t.floors ? `Under the bottom` : `Floor ${t.d} of ${t.floors}` : `Floor ${t.d}`), lamps = make('p', 'lamps'), bag = $('bag'); bag.replaceChildren();
   lamps.setAttribute('role', 'img'); lamps.setAttribute('aria-label', `${Num(t.lit)} ${t.lit === 1 ? 'lamp burns' : 'lamps burn'}.` + (t.ember ? ` ${Num(t.ember)} will burn again when the lost board is won back.` : '') + (t.out ? ` ${Num(t.out)} ${t.out === 1 ? 'is' : 'are'} out.` : ''));
@@ -212,6 +212,7 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   memory: () => mem,
   // what really happened, for whoever tells stories (stage/aleph-words.js)
   back(core, cell, by) { deed({ back: { game: core.type, cell, by: by.type } }); }, key(core, cell, by) { deed({ key: { game: core.type, cell, by: by.type } }); }, mirror(n) { deed({ mirror: Math.max(n, mem.deeds?.mirror || 0) }); },
+  rise() { $('title').hidden = true; document.body.classList.add('opening'); reframe(1800); }, full() { finale(); }, home(n) { deed({ tablets: n }); },
   land(law, addr) { enter(law, law === 'mirror' ? null : addr); }, leave() { enter('mixed'); },
   say, sound: (n, l, o) => sound.play(n, l, o), travel: (d, ms, L) => sound.travel(d, ms, L), moving: v => sound.moving(v),
   choosing(on) { $('fall').setAttribute('aria-pressed', on); canvas.classList.toggle('in', on); document.body.classList.toggle('choosing', on); if (on) say(CHOOSE, true); else { if (/^(Choose|Not from here)/.test($('say').textContent)) say(''); peek(null); } },
@@ -268,13 +269,21 @@ async function opening() {
 }
 function landed() {
   mem.begun = true; saveSoon(); setHash();
-  engine.wait(950).then(() => {      // a breath of stillness, then the name of the thing: blown together out of sand if there is a stage for it, plain words if not
-    const t = $('title'); say(''); t.hidden = false; t.classList.toggle('sand', !!engine.sand?.write?.(t.querySelector('h2'))); $('begin').focus({ preventScroll: true });
+  engine.wait(950).then(title);      // a breath of stillness, then the name of the thing
+}
+/** Blown together out of sand if there is a stage for it, plain words if not. */
+function title() { const t = $('title'); say(''); t.hidden = false; t.classList.toggle('sand', !!engine.sand?.write?.(t.querySelector('h2'))); $('begin').focus({ preventScroll: true }); }
+/** Every tablet is home, and eighteen boards have fallen to it. */
+function finale() {
+  const trip = engine.trip, t = $('title'), h = t.querySelector('h2'); save(); engine.lock = true; engine.lockedAt = engine.now;
+  engine.wait(4200).then(() => {
+    if (trip !== engine.trip) return begin(); engine.lock = engine.brisk = false; h.replaceChildren('The well', document.createElement('br'), 'is full');
+    $('title-1').textContent = 'Laid side by side, the eighteen tablets make one board. You have won it.'; $('title-2').textContent = 'The shaft in the middle still has no bottom.'; t.querySelector('.how').hidden = true; $('begin').textContent = 'Go on'; title();
   });
 }
 $('title').addEventListener('pointermove', e => engine.sand?.stir?.(e.clientX, e.clientY));
 function begin() {
-  if ($('title').hidden) return;
+  if (!document.body.classList.contains('opening')) return;
   $('title').hidden = true; engine.sand?.scatter?.(); document.body.classList.remove('opening'); reframe(1000); canvas.focus({ preventScroll: true });
 }
 $('begin').onclick = begin;

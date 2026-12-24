@@ -132,11 +132,12 @@ const some = (t, how = '') => `a ${how}${['tetris', '2048', 'mancala', 'tictacto
 /** What happened between the floors, if it did. key: so that it is told once, and not again until there is something new to tell. brief: the same in one breath. */
 export function deeds(d) {
   const out = [], say = (key, game, text, brief = text) => out.push({ key, text, brief, game }), whole = n => Number.isInteger(n) && n > 0; if (!d || typeof d !== 'object') return out;
-  const { chain, back, key, mirror } = d, in_ = c => (typeof c === 'string' && c && words(c) < 5 ? c : ''), known = x => !!x && !!NOUN[x.game];
+  const { chain, back, key, mirror, tablets } = d, in_ = c => (typeof c === 'string' && c && words(c) < 5 ? c : ''), known = x => !!x && !!NOUN[x.game];
   if (whole(chain) && chain > 1) say('chain ' + chain, '', `I saw one small move, and the ${num(chain)} boards it knocked over.`);
   if (known(back)) { const c = in_(back.cell), t = `I saw ${some(back.game, 'lost ')} get up again`; say(`back ${back.game} ${back.cell} ${back.by}`, back.game, NOUN[back.by] ? `${t}, because of ${some(back.by)}${c ? ' inside ' + c : ''}.` : t + '.', t + '.'); }
   if (known(key)) { const c = in_(key.cell); say(`key ${key.game} ${key.cell} ${key.by}`, key.game, `I saw ${some(key.game)} locked from the inside, and you inside${c ? ' ' + c : ''}, opening it.`, 'I saw a board locked from the inside, and you inside.'); }
   if (whole(mirror)) say('mirror ' + mirror, 'lights', `I saw you solve the board inside itself${mirror > 1 ? ', ' + times(mirror) : ''}. It was solved all the way down.`, 'I saw you solve the board inside itself, all the way down.');
+  if (whole(tablets)) say('tablets ' + tablets, '', tablets > 17 ? 'I saw a well with eighteen tablets in it, and no room for another.' : tablets > 1 ? `I saw the ${num(tablets)} gold tablets you carried up out of the well.` : 'I saw a gold tablet come up out of a well, and you under it.', tablets > 1 ? `I saw the ${num(tablets)} tablets you carried up.` : 'I saw a tablet come up out of a well.');
   return out;
 }
 

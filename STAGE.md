@@ -20,6 +20,7 @@ film still of a sacred object four and a half thousand years old, lit by one lam
 | stage/window.js | the light a cell lets in: the shape you fell through, the hour of the floor | light |
 | stage/maze3.js | the maze as a place you walk, and the thread that runs through all of them | maze |
 | stage/aleph-*.js | what is seen in the Aleph, and the hand that catches it | aleph |
+| stage/burden.js, signs.js, games/well.js | the lamps and the tablet you carry; the signs on tablets and gifts; the well itself | the well |
 | omens.js, mirror.js, map.js | the words between floors; the board inside itself; the thread through every board you have been to | lead |
 | games/*.js | the games (drawing code may branch on `g.carve`) | the sculptor of that game |
 
@@ -113,3 +114,13 @@ did not start, and leave no servers running.
 - The thread is recorded with a `Pen` (`stage/painter.js`), which has no getters and no `transform()`.
 - `node tools/deep.mjs <hash> <prefix> <w> <h> <dpr> step ...` plays a little script and takes pictures; `tools/aleph-catch.mjs` a catch, `tools/thread.mjs` the map, `tools/maze-walk.mjs` a walk,
   `tools/outside.mjs` a lost board from inside and outside, `tools/mirror.mjs` and `tools/floors.mjs` hold the laws between floors.
+
+## Added with the well
+
+- `g.brim`: how high the edge around a cell stands, where that is higher than its floor (`g.top`). A board at the bottom of a shaft is laid at `top` and framed at `brim`, so the camera falls down the shaft
+  and not through its wall.
+- `deepHour(d, floors)` (`light.js`): the hour of a floor. Water, starlight, moon, lapis, ash, and gold on the lowest floor; the shaft without a bottom goes through the five again and again.
+- `world.dim` (0..1): how much light is left. The well turns it down when no lamp burns, in both painters.
+- `burden.js` lays what you carry beside the board: lamps (burning, smoking, out) and the tablet. They stand in frame space, find room by the shape of the window, and swing a little behind the camera.
+- `FIRE.torch` (`models-c.js`): a flame for things near the eye. It writes how sharp it is itself, so depth of field leaves it alone. `flame` is for things that lie on a board.
+- `signs.js`: `sign(g, id, ink, gap)` draws the mark of a game or a gift with the same calls in stone, on the page and in the atlas. `token(...)` is a gift as a round piece.
