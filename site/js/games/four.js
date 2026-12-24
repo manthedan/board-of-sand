@@ -100,15 +100,23 @@ function reply(b, hard, rng) {
 
 /* ---------- the way back ---------- */
 /** Is this lost again within a few moves, even if you play well? */
-const doomed = s => wins(s.b, 2) || best(s.b, 1, 4, 3000, s.more).score <= -WIN;
-/** One more of their discs turns over: the one that leaves the most even game. Returns its hole. */
-function turnOne(s) {
-  let pick = -1, least = 1e9;
-  for (let i = 0; i < N; i++) if (s.b[i] === 2) {
-    s.b[i] = 1; const v = wins(s.b, 2) ? -2 * WIN : wins(s.b, 1) ? 2 * WIN : best(s.b, 1, 3, 900, s.more).score, bad = v <= -WIN ? 1e6 - v : Math.abs(v); s.b[i] = 2;
-    if (bad < least) { least = bad; pick = i; }
+/** How far this is from a fight, 0 the best: nobody has a four, nobody can force one in the next few discs, there is room, and you stand about even, or a little better. */
+function tilt(s) {
+  if (wins(s.b, 1) || wins(s.b, 2)) return 1e6 * LINES.filter(l => s.b[l[0]] && l.every(i => s.b[i] === s.b[l[0]])).length; const v = best(s.b, 1, 7, 5000, s.more).score;
+  load(s.b); let room = 0; for (let c = 0; c < W; c++) if (low[c] >= 0) room += ((low[c] / W) | 0) + 1;      // holes a disc can still reach
+  let safe = 0; for (let c = 0; c < W; c++) { const i = low[c]; if (i < 0) continue; add(i, 1); if (canWin(2) < 0) safe++; take(i, 1); }      // discs you can drop without losing at once
+  const cramped = 40 * Math.max(0, 18 - room) + 30 * Math.max(0, 6 - safe);
+  return Math.abs(v) >= WIN ? 5e5 + cramped : Math.max(0, Math.abs(v - 40) - 24) + cramped;
+}
+/** Discs lift out, one by one and never the one in hole `keep`, until it is a fight again: from the top of a column, or out of a four. Returns how many. */
+function liftSome(s, keep) {
+  let k = 0;
+  for (let now = tilt(s); k < 16 && now; k++) {
+    const four = i => (wins(s.b, 1) || wins(s.b, 2)) && inFour(s.b, i), tops = []; for (let c = 0; c < W; c++) for (let i = c; i < N; i += W) if (s.b[i] && i !== keep) { tops.push(i); break; }
+    let pick = -1, least = 1e9; for (let i = 0; i < N; i++) if (s.b[i] && i !== keep && (four(i) || tops.includes(i))) { const was = s.b[i]; s.b[i] = 0; const v = tilt(s) + (was === 1 ? 6 : 0); s.b[i] = was; if (v < least) { least = v; pick = i; } }
+    if (pick < 0 || least >= now && least < 5e5) break; s.b[pick] = 0; now = tilt(s);
   }
-  if (pick >= 0) s.b[pick] = 1; return pick;
+  return k;
 }
 
 /* ---------- dealing ---------- */
@@ -381,19 +389,17 @@ export default {
     return 'h' + s.b.findIndex((p, i) => (lost ? four(i) : p === 2));
   },
   revive(s, id, ctx) {
-    const at = this.wound(s), w = +at.slice(1), theirs = s.b[w] === 2, lost = wins(s.b, 2), f = (ctx.v.f ||= {}), turn = i => { s.b[i] = 1; f[i] = { turn: true, t0: ctx.now }; }; let say;
+    const at = this.wound(s), w = +at.slice(1), theirs = s.b[w] === 2, lost = wins(s.b, 2), f = (ctx.v.f ||= {}); let say;
     if (id !== at || !theirs) say = this.boon(s, id, ctx); else { s.b[w] = 0; say = 'Their disc was never there.'; }
-    s.turn = 1; s.last = -1; if (wins(s.b, 1)) return say;
-    const and = t => { say = say.slice(0, -1) + ', and ' + t + '.'; };
+    s.turn = 1; s.last = -1;
+    const more = [], and = t => { more.push(t); };
     if (lost && s.b[w] === 2) { s.b[w] = 0; and('the disc that made four was never there'); }
     if (!open(s.b)) {                                       // full: what does the real one do? You pull out the bar below, and the discs come down
       for (let i = N - 1; i >= 0; i--) { const p = s.b[i] = i >= W ? s.b[i - W] : 0, e = f[i]; if (e) delete f[i]; if (p) f[i] = { fall: true, d: 1, t0: ctx.now + 160 + (i % W) * 34 + (H - 1 - ((i / W) | 0)) * 26, T: fallTime(1) }; }
       and('the bottom row drops out');
     }
-    if (lost && !s.b[w] && doomed(s)) { turn(w); say = id === at ? 'The disc that made four is yours now.' : say.replace('was never there', 'is yours now'); }
-    let k = 0; while (!wins(s.b, 1) && doomed(s) && k < 6) { const i = turnOne(s); if (i < 0) break; turn(i); k++; }
-    if (k) and(k === 1 ? 'one more turns to your side' : k + ' more turn to your side');
-    return say;
+    const k = liftSome(s, +id.slice(1)); if (k) and(k === 1 ? 'one more disc lifts out' : `${k} ${id === at || lost ? 'more discs' : 'discs'} lift out`);
+    return say.slice(0, -1) + more.map((t, j) => (j < more.length - 1 ? ', ' : ', and ') + t).join('') + '.';
   },
   stake(s, id) {
     const p = s.b[+id.slice(1)];

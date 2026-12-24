@@ -133,12 +133,25 @@ function settle(s, p, ctx) {
 /* ---------- the way back ---------- */
 /** The enemy discs, those nearest to cell i first. */
 const around = (s, i) => s.b.map((p, j) => j).filter(j => s.b[j] === 2).map(j => [j, Math.max(Math.abs(j % s.n - i % s.n), Math.abs(((j / s.n) | 0) - ((i / s.n) | 0)))]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-/** A finished board opens again: enemy discs come off from cell i outwards, until you have a move, room for it and a chance. Returns how many. */
+/** How far this is from a fight, 0 the best: room on the board, moves for both, and you a little ahead, as on a fresh one. Below zero: you are too weak. */
+function tilt(G, b) {
+  const me = moves(G, b, 1).length, foe = moves(G, b, 2).length; if (!me) return -1e6; const v = best(G, b, 1, 3, 500).score, x = v < 25 ? v - 25 : v > 120 ? v - 120 : 0;
+  return x < 0 || me < 3 ? Math.min(x, 0) - 15 * Math.max(0, 3 - me) : x + 15 * Math.max(0, 2 - foe);
+}
+/** A finished board opens again: enemy discs come off from cell i outwards, until a good third of it is free; and then, one by one, those that weigh most,
+    theirs or yours, until it is a fight. Returns how many of theirs and how many of yours. */
 function reopen(s, i, ring) {
-  const G = geo(s.n), off = around(s, i); let k = 0;
-  const even = () => { const [me, foe] = count(s.b); return k >= s.n && me >= foe && canMove(G, s.b, 1) && Math.abs(best(G, s.b, 1, 3, 500)?.score ?? 1e9) < 1000; };
-  for (const [j, far] of off) { if (far > ring && (even() || off.length - k < 4)) break; s.b[j] = 0; k++; }
-  return k;
+  const G = geo(s.n), off = around(s, i), room = Math.round(s.n * s.n * .38), out = [0, 0, 0], take = j => { out[s.b[j] & 1 ? 1 : 2]++; s.b[j] = 0; };
+  for (const [j, far] of off) { if (far > ring && (empties(s.b) >= room || count(s.b)[1] < 6)) break; take(j); }
+  for (const j of s.b.map((p, j) => j).filter(j => j !== i && s.b[j] === 1).sort((x, y) => G.w[x] - G.w[y] || x - y)) { if (empties(s.b) >= room || count(s.b)[0] < 6) break; take(j); }
+  for (let t = 0, now = tilt(G, s.b); now && t < 10; t++) {
+    const p = now < 0 ? 0 : 1, all = s.b.map((q, j) => j).filter(j => j !== i && s.b[j] && (s.b[j] & 1) === p); if (all.length < 4) break;
+    let pick = -1, least = Math.abs(now); for (const j of all.sort((x, y) => G.w[y] - G.w[x] || x - y).slice(0, 12)) { const was = s.b[j]; s.b[j] = 0; const v = Math.abs(tilt(G, s.b)); s.b[j] = was; if (v < least) { least = v; pick = j; } }
+    if (pick < 0) break; take(pick); now = tilt(G, s.b);
+  }
+  let over = 0;                                              // and if nobody has a move even so: one of the discs that are left turns over
+  if (!canMove(G, s.b, 1)) { let pick = -1, least = 9e5; s.b.forEach((p, j) => { if (!p || j === i) return; s.b[j] = p & 1 ? 2 : 1; const v = Math.abs(tilt(G, s.b)); s.b[j] = p; if (v < least) { least = v; pick = j; } }); if (pick >= 0) { s.b[pick] = s.b[pick] & 1 ? 2 : 1; over = 1; } }
+  return [out[2], out[1], over];
 }
 
 /* ---------- motion, kept in v only ---------- */
@@ -348,16 +361,16 @@ export default {
   },
   revive(s, id, ctx) {
     const at = this.wound(s), i = +id.slice(1), G = geo(s.n), hit = id === at; let say = hit ? 'Their disc was never there.' : this.boon(s, id, ctx), few = 0;
-    if (this.status(s) === null || this.status(s) === 'won') return say;
     const near = around(s, i).filter(q => q[0] !== i).map(q => q[0]), by = [];       // hardly a disc of yours left: some of theirs come over first
     for (let [me] = count(s.b); me + few < 5 && few < near.length - 4; few++) { const j = near[hit ? near.length - 1 - few : few]; s.b[j] = 1; by.push(j); }
-    const k = reopen(s, i, hit ? 1 : 0); s.last = -1;
+    const [k, own, over] = reopen(s, i, hit ? 1 : 0); s.last = -1;
     for (const [j] of around(s, i)) { if (canMove(G, s.b, 1)) break; s.b[j] = 1; if (canMove(G, s.b, 1)) { few++; by.push(j); } else s.b[j] = 2; }      // and one of them so placed that you have a move
     if (few) ripple(s, ctx, i, by, 2, false);
-    settle(s, 1, null); const and = t => { say = say.slice(0, -1) + ', and ' + t + '.'; };
-    if (hit) { if (k > 1) say = k === 2 ? 'Their disc was never there, nor the one beside it.' : `Their disc was never there, nor the ${k - 1} around it.`; } else and(`${k} enemy discs lift off around it`);
-    if (few) and(few === 1 ? 'one turns to your side' : few + ' turn to your side');
-    return say;
+    settle(s, 1, null); const more = [];
+    if (hit) { if (k > 1) say = k === 2 ? 'Their disc was never there, nor the one beside it.' : `Their disc was never there, nor the ${k - 1} around it.`; } else if (k) more.push(k === 1 ? 'one of theirs lifts off' : `${k} of theirs lift off`);
+    if (own) more.push(own === 1 ? 'one of yours goes too' : `${own} of yours go too`); if (over) more.push('one disc turns over');
+    if (few) more.push(few === 1 ? 'one turns to your side' : few + ' turn to your side');
+    return more.length ? say.slice(0, -1) + (more.length > 1 ? ', ' + more.slice(0, -1).join(', ') : '') + ', and ' + more[more.length - 1] + '.' : say;
   },
   stake(s, id) {
     const p = s.b[+id.slice(1)];

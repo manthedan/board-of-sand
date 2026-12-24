@@ -165,10 +165,11 @@ function steal(s, k, ctx) {                                // k seeds for you: f
   return pour(s, a, 1, ctx, k);
 }
 const seeds = k => (k === 1 ? 'one seed' : k + ' seeds');
-/** Their store runs over: seeds roll back into the pits, one for you, one for them, always where the fewest lie, until the race is open again. */
+/** The stores run over: seeds roll back into the pits, one for you, one for them, always where the fewest lie, until the race is open again. Theirs has no more than yours then, and yours still wants four. */
 function spill(s, ctx) {
-  const n = s.n, G = planOf(s), from = s.p[2 * n + 1], fair = Math.max(0, Math.min(s.p[n].length + 1, s.goal - 4)), fly = [], loose = s.hand.map(id => [id, ...mid(G.pit[s.at])]); s.hand = []; s.turn = 1;
+  const n = s.n, G = planOf(s), own = s.p[n], from = s.p[2 * n + 1], most = s.goal - 4, fair = Math.min(own.length, most, Math.ceil(s.goal * .6)), fly = [], loose = s.hand.map(id => [id, ...mid(G.pit[s.at])]); s.hand = []; s.turn = 1;
   const lost = () => { const c = new Int16Array(14); s.p.forEach((q, i) => { c[i] = q.length; }); return look(c, n, s.goal, 1, 5, -1e9, 1e9) <= -500; };
+  while (own.length > most) { const id = own.pop(); loose.push([id, ...cupOf(G, 1, own.length)]); }
   for (let k = 0; from.length && (from.length > fair || k < 4 || lost()) || loose.length; k++) {
     const [id, x, y] = loose.pop() || [from[from.length - 1], ...cupOf(G, 2, from.length - 1)]; if (from[from.length - 1] === id) from.pop();
     const to = pits(n, k & 1 ? 2 : 1).reduce((a, i) => (s.p[i].length < s.p[a].length ? i : a)), a = k * 2.4; s.p[to].push(id); const [u, v] = mid(G.pit[to]); fly.push([id, x, y, u + Math.cos(a) * G.d * .16, v + Math.sin(a) * G.d * .16]);
@@ -344,8 +345,8 @@ export default {
   /** The store that is full. */
   wound: () => 'theirs',
   revive(s, id, ctx) {
-    const say = id === 'theirs' ? '' : this.boon(s, id, ctx); if (over(s) === 'won') return say;
-    const k = spill(s, ctx); return say ? `${say.slice(0, -1)}, and ${seeds(k)} roll out of their store.` : `Their store spills. ${seeds(k)[0].toUpperCase() + seeds(k).slice(1)} roll back into the pits.`;
+    const say = id === 'theirs' ? '' : this.boon(s, id, ctx), mine = s.p[s.n].length, k = spill(s, ctx), both = s.p[s.n].length < mine;
+    return both ? `${say ? say.slice(0, -1) + ', and both' : 'Both'} stores spill. ${seeds(k)[0].toUpperCase() + seeds(k).slice(1)} roll back into the pits.` : say ? `${say.slice(0, -1)}, and ${seeds(k)} roll out of their store.` : `Their store spills. ${seeds(k)[0].toUpperCase() + seeds(k).slice(1)} roll back into the pits.`;
   },
   stake(s, id) {
     const n = s.n, i = pitOf(n, id), side = sideOf(n, i), k = side ? s.p[i].length : 0, x = side === 1 ? s.p[2 * n - i].length : 0;

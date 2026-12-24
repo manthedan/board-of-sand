@@ -117,9 +117,16 @@ function think(s) {
   return best;
 }
 
-/** Find it a way on: a free side to turn to, with room behind it, and if there is none a shorter tail. Says whether the tail had to give. */
+/** How many ways it can go for the next k steps. */
+const ways = (b, grow, k) => (k ? [0, 1, 2, 3].reduce((n, d) => { const to = go(b[0], d); return blocked({ b, grow }, to) ? n : n + ways([to, ...(grow ? b : b.slice(0, -1))], Math.max(0, grow - 1), k - 1); }, 0) : 1);
+/** Find it a way on: a free side to turn to, room behind it, and nearly as many ways from there as a short snake would have. If there is none the tail gives. Says whether it had to. */
 function steer(s) {
-  s.d = toward(s.b[1], s.b[0]); const len = s.b.length, roomy = () => { const d = think(s), to = go(s.b[0], d); if (blocked(s, to)) return false; s.d = d; const o = follow(s.b, s.grow, [to]); return seek(o.b, o.grow, d, []).area > Math.min(24, s.b.length + 3); };
+  s.d = toward(s.b[1], s.b[0]); const len = s.b.length;
+  const roomy = () => {
+    const d = think(s), to = go(s.b[0], d); if (blocked(s, to)) return false;
+    s.d = d; const o = follow(s.b, s.grow, [to]);
+    return seek(o.b, o.grow, d, []).area > Math.min(24, s.b.length + 3) && ways(o.b, o.grow, 3) >= .8 * ways(o.b.slice(0, 3), 0, 3);
+  };
   while (!roomy() && s.b.length > 3) { s.b.pop(); s.k.pop(); s.grow = 0; s.end = s.b[s.b.length - 1]; }
   return s.b.length < len;
 }
@@ -385,7 +392,7 @@ export default {
   wound: s => 's' + s.k[Math.max(0, s.b.indexOf(go(s.b[0], s.d)))],
   revive(s, id, ctx) {
     const at = this.wound(s), wall = at === 's' + s.k[0], ran = s.d; let say = id !== at ? this.boon(s, id, ctx) : wall ? '' : (this.boon(s, id, ctx), 'The snake was never that long. Its tail leaves a fruit.');
-    s.dead = s.warn = s.go = 0; s.q = []; s.t = s.iv; if (over(s)) return say;
+    s.dead = s.warn = s.go = 0; s.q = []; s.t = s.iv; if (s.ate >= s.goal) { s.ate = s.goal - 1; sow(s, ctx.rng); say = 'The fruit is eaten.'; }      // the last one you eat yourself
     const cut = steer(s), away = s.d !== ran;
     if (!say) return cut ? 'The snake turned away in time, and left the end of its tail behind.' : 'The snake turned away in time.';
     return id === at || !away && !cut ? say : say.slice(0, -1) + (cut ? ', and the snake gets away with a shorter tail.' : ', and the snake turned away in time.');

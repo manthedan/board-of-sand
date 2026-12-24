@@ -179,9 +179,9 @@ export class World {
   rng(core) { return new Rng(hash(`${this.seed}/${core.addr}/${core.deal}/${core.n}`)); }
   /** What a win inside a cell does: a move on this board, or, if the board is lost, the way back. Null: nothing. */
   give(core, slot, ctx, s = core.s) { const { game, over } = core; return over === 'won' || over && !game.wound ? null : over && game.revive ? game.revive(s, slot, ctx) : game.boon(s, slot, ctx); }
-  /** Would a win inside this cell finish the board? Tried on a copy, and remembered for as long as nothing changes. */
+  /** Would a win inside this cell finish the board? Tried on a copy, and remembered for as long as nothing changes. A lost board never: such a win brings it back, and the rest is yours to do. */
   loaded(core, slot) {
-    if (core.over === 'won') return false; const k = core.sure?.ver === core.ver ? core.sure : (core.sure = { ver: core.ver, cells: new Map() }); let is = k.cells.get(slot);
+    if (core.over) return false; const k = core.sure?.ver === core.ver ? core.sure : (core.sure = { ver: core.ver, cells: new Map() }); let is = k.cells.get(slot);
     if (is === undefined) { try { const s = JSON.parse(JSON.stringify(core.s)); is = this.give(core, slot, { rng: this.rng(core), v: {}, now: 0, level: core.level, sound() {}, say() {} }, s) !== null && core.game.status(s) === 'won'; } catch (e) { is = false; console.error(core.type, e); } k.cells.set(slot, is); }
     return is;
   }

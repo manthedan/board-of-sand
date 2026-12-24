@@ -45,7 +45,7 @@ function lock(s, ctx, quiet) {
 function collapse(s, rng) {      // take the full rows out, let the rest down
   s.m = s.m.filter(m => !s.full.includes(m[2]));
   for (const m of s.m) m[2] += s.full.filter(y => y > m[2]).length;
-  s.full = []; if (s.kind === 2) s.m = s.m.filter(m => m[2] >= N / 2);      // back from a well that was full to the brim
+  s.full = []; if (s.kind === 2) s.m = s.m.filter(m => m[2] >= N * .6);      // back from a well that was full to the brim
   if (s.p) { const o = occ(s); let q = s.p; while (q.y > -3 && !fits(o, q)) q = moved(q, 0, -1); s.p = fits(o, q) ? q : null; }
   if (!s.p) spawn(s, rng);
   s.kind = 0;
@@ -389,7 +389,7 @@ export default {
     return 'm' + s.m.reduce((a, b) => (far(b) < far(a) ? b : a))[0];
   },
   revive(s, id, ctx) {
-    s.dead = 0; const say = this.boon(s, id, ctx); if (this.status(s)) return say;
+    s.dead = 0; const n = s.lines, say = this.boon(s, id, ctx); s.lines = n;      // this row is your way back, not one of those you owe
     s.kind = 2; return say.slice(0, -1) + ', and the upper half of the well turns to sand.';
   },
   stake(s, id) {

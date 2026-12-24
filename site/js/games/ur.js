@@ -345,9 +345,9 @@ export default {
   /** The piece that came home last. */
   wound: s => 'q' + (s.fin ?? s.b.length - 1),
   revive(s, id, ctx) {
-    const at = this.wound(s), w = +at.slice(1), say = id === at ? '' : this.boon(s, id, ctx); if (this.status(s) === 'won') return say;
+    const at = this.wound(s), w = +at.slice(1), was = s.a.slice(), last = s.a.filter(p => p !== HOME).length === 1; let say = id === at ? '' : this.boon(s, id, ctx); if (last && this.status(s) === 'won') { s.a = was; s.lucky = 1; s.skip = 0; say = 'Your next throw will be a 4.'; }      // home it goes by itself
     const left = a => a.reduce((x, p) => x + HOME - p, 0), back = []; if (s.b[w] === HOME) { s.b[w] = 0; back.push(w); }
-    for (let i = 0; i < s.b.length && left(s.b) < left(s.a) * .5; i++) if (s.b[i] === HOME) { s.b[i] = 0; back.push(i); }      // one piece that has it all before it, against four of yours that have, is no race
+    for (let i = 0; i < s.b.length && left(s.b) < left(s.a) * .8; i++) if (s.b[i] === HOME) { s.b[i] = 0; back.push(i); }      // one piece that has it all before it, against four of yours that have, is no race
     s.turn = 1; s.ph = 'throw'; s.hop = null; delete s.fin; const k = back.length;
     if (!say) return k === 1 ? 'Their last piece was never home. It starts again.' : `${k === 2 ? 'Two' : k === 3 ? 'Three' : 'Four'} of their pieces were never home. They start again.`;
     return !k ? say : say.slice(0, -1) + (k === 1 ? ', and their last piece starts again.' : `, and ${k === 2 ? 'two' : k === 3 ? 'three' : 'four'} of theirs start again.`);

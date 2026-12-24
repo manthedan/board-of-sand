@@ -24,16 +24,28 @@ function search(b, p) {
 }
 
 /* ---------- the way back ---------- */
-const COUNT = ['', 'one', 'two', 'three', 'four', 'five'], rank = v => (v > 0 && v < 9.4 ? 0 : v === 0 ? 1 : 2);      // yours if you see it, then an even game, and last a line that only wants finishing (9.5)
-const level = b => !won(b, 2) && empties(b).length > 2 && best(b, 1)[0] >= 0;   // your move, room to move in, and nothing lost yet
+const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+/** How often you would win from here, if you made no mistake: they find the best move as often as their wit allows, and else take any cell. */
+function chance(b, wit, turn = 1, memo = new Map()) {
+  if (won(b, 1)) return 1; const e = empties(b); if (won(b, 2) || !e.length) return 0;
+  const key = b.join('') + turn, was = memo.get(key); if (was !== undefined) return was;
+  const go = i => { b[i] = turn; const v = chance(b, wit, 3 - turn, memo); b[i] = 0; return v; }, all = e.map(go);
+  const v = turn === 1 ? Math.max(...all) : wit * all[e.indexOf(best(b, 2)[1])] + (1 - wit) * all.reduce((x, y) => x + y) / e.length;
+  memo.set(key, v); return v;
+}
+/** How far this is from a game worth playing, 0 the best: nobody wins with the next stone, and with no mistake you win about six times in ten. */
+function off(b, wit, memo) {
+  if (won(b, 1) || won(b, 2)) return 9; const e = empties(b), one = p => e.some(i => { b[i] = p; const w = won(b, p); b[i] = 0; return w; });
+  const v = chance(b, wit, 1, memo); return (one(1) ? 3 : 0) + (v < .4 ? 2 - v : Math.max(0, Math.abs(v - .57) - .15));
+}
 /** Lifts as few stones as will leave a game worth playing: circles before crosses, and never the cell `keep`. */
-function loosen(b, keep, first) {
-  const on = [first, ...[2, 1].flatMap(p => b.map((v, i) => (v === p && i !== first ? i : -1)))].filter(i => i >= 0 && i !== keep && b[i]); let pick = [], least = 9;
-  const go = (k, from, off) => {
-    if (!k) { const v = level(b) ? rank(best(b, 1)[0]) : 9; if (v < least) { least = v; pick = off.slice(); } return; }
-    for (let j = from; j < on.length; j++) { const i = on[j], was = b[i]; b[i] = 0; off.push(i); go(k - 1, j + 1, off); off.pop(); b[i] = was; }
+function loosen(b, keep, first, wit) {
+  const on = [first, ...[2, 1].flatMap(p => b.map((v, i) => (v === p && i !== first ? i : -1)))].filter(i => i >= 0 && i !== keep && b[i]), memo = new Map(); let pick = [], least = off(b, wit, memo);
+  const go = (k, from, out) => {
+    if (!k) { const v = off(b, wit, memo); if (v < least - 1e-9) { least = v; pick = out.slice(); } return; }
+    for (let j = from; j < on.length; j++) { const i = on[j], was = b[i]; b[i] = 0; out.push(i); go(k - 1, j + 1, out); out.pop(); b[i] = was; }
   };
-  for (let k = 1; k < 5 && least; k++) go(k, 0, []);
+  for (let k = 1; k < 7 && least; k++) go(k, 0, []);
   const circles = pick.every(i => b[i] === 2); for (const i of pick) b[i] = 0;
   return { off: pick, what: circles ? 'circle' : 'stone' };
 }
@@ -126,8 +138,7 @@ export default {
   revive(s, id, ctx) {
     const at = this.wound(s), w = +at.slice(1), lost = !!won(s.b, 2); let say;
     if (id === at) { s.b[w] = 0; say = 'Their circle was never there.'; } else say = this.boon(s, id, ctx);
-    s.turn = 1; if (won(s.b, 1) || level(s.b)) return say;
-    const { off, what } = loosen(s.b, +id.slice(1), lost ? w : -1), k = off.length;
+    s.turn = 1; const { off, what } = loosen(s.b, +id.slice(1), lost ? w : -1, s.wit), k = off.length; if (!k) return say;
     const more = id === at ? (k === 1 ? `one more ${what} lifts off` : `${COUNT[k]} more ${what}s lift off`) : lost && k === 1 && off[0] === w ? 'the circle that beat you was never there' : k === 1 ? `one ${what} lifts off` : `${COUNT[k]} ${what}s lift off`;
     return say.slice(0, -1) + ', and ' + more + '.';
   },

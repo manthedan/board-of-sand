@@ -218,16 +218,17 @@ function stranded(s) {
   const free = sealedIn(s) && left(s) > 2 ? all.filter(c => { const p = s.p.slice(); p[c] = 0; return !barred(T, p); }) : all;
   return (free.length ? free : all).reduce((a, c) => (q(c) > q(a) + 1e-9 ? c : a));
 }
-/** Without the pegs in `off`: how many jumps have to be taken back before the rest can come down to one? Null if that never helps. */
+/** Without the pegs in `off`: how many jumps have to be taken back before the rest can come down to one, with five jumps still to find? If there never were as many: the most there are. Null if nothing helps. */
+const ENOUGH = 6;
 function rewind(s, off, most) {
-  const T = BOARDS[s.k], p = s.p.slice(), hist = s.hist.slice();
+  const T = BOARDS[s.k], p = s.p.slice(), hist = s.hist.slice(); let few = null;
   for (let back = 0; back <= most; back++) {
-    const q = p.map(v => (off.includes(v) ? 0 : v)), n = q.reduce((a, v) => a + (v ? 1 : 0), 0); if (n === 1 && (left(s) === 2 || !hist.length)) return { p: q, back, sol: [] };
+    const q = p.map(v => (off.includes(v) ? 0 : v)), n = q.reduce((a, v) => a + (v ? 1 : 0), 0); 
     if (n > 1) {                                                                           // one left at once would be no game: then a jump more is taken back
-      if (barred(T, q)) return null;                                                       // and it stays so, however far back
-      const sol = solve(T, q, 1500); if (sol && sol.length) return { p: q, back, sol };
+      if (barred(T, q)) return few;                                                        // and it stays so, however far back
+      const sol = solve(T, q, 1500); if (sol && sol.length) { few = { p: q, back, sol, n }; if (n >= ENOUGH) return few; }
     }
-    if (!hist.length) return null;
+    if (!hist.length) return few;
     const gone = hist.pop(), j = T.J[hist.pop()]; p[j.a] = p[j.t]; p[j.m] = gone; p[j.t] = 0;
   }
   return null;
@@ -301,16 +302,17 @@ export default {
   wound(s) { return 'p' + s.p[stranded(s)]; },
   /** The peg comes off, and as many jumps are taken back as it needs for the rest to come down to one. */
   revive(s, id, ctx) {
-    const T = BOARDS[s.k], c = cellOf(s, id), cells = c >= 0 && s.p[c] ? [c] : beside(s, Math.max(0, c)), off = cells.map(i => s.p[i]), n = left(s);
+    const T = BOARDS[s.k], c = cellOf(s, id), cells = c >= 0 && s.p[c] ? [c] : beside(s, Math.max(0, c)), off = cells.map(i => s.p[i]);
     let best = rewind(s, off, 99), k = off.length;
     if (!best || best.back > 4) for (const x of T.cells.filter(i => s.p[i] && !off.includes(s.p[i])).sort((a, b) => apart(T.n, a, cells[0]) - apart(T.n, b, cells[0]) || a - b)) {
-      const q = rewind(s, [...off, s.p[x]], best ? best.back - 3 : 99); if (q) { best = q; k = off.length + 1; }      // another one goes with it, where that saves three jumps
+      const q = rewind(s, [...off, s.p[x]], best ? best.back - 3 : 99); if (q && (!best || q.n >= Math.min(ENOUGH, best.n))) { best = q; k = off.length + 1; }      // another one goes with it, where that saves three jumps
     }
-    if (!best) { lift(s, cells); return left(s) === 1 ? 'The pegs that stood in the way are gone.' : 'The board opens again.'; }
+    if (!best || best.n < ENOUGH) { const q = rewind(s, [], 99); if (q && (!best || q.n > best.n)) { best = q; k = 0; } }      // too few would be left: they all stay, and only the jumps are taken back
+    if (!best) { lift(s, cells); return 'The board opens again.'; }
     Object.assign(s, { p: best.p, sol: best.sol, sel: -1, top: 0, hist: [], main: [], dead: 0 }); delete ctx.v.left;
-    const who = k === 1 ? 'The peg is lifted off' : `${k === 2 ? 'Two' : k === 3 ? 'Three' : k} pegs are lifted off`;
-    if (left(s) === 1) return n === 2 ? 'The one peg too many is gone.' : 'The pegs that stood in the way are gone.';
-    return who + (best.back ? `, and the last ${best.back > 1 ? best.back + ' jumps are' : 'jump is'} taken back.` : ', and there is a jump again.');
+    const back = best.back > 1 ? `the last ${best.back} jumps are taken back` : 'the last jump is taken back';
+    if (!k) return back[0].toUpperCase() + back.slice(1) + '.';
+    return (k === 1 ? 'The peg is lifted off' : `${k === 2 ? 'Two' : k === 3 ? 'Three' : k} pegs are lifted off`) + (best.back ? `, and ${back}.` : ', and there is a jump again.');
   },
 
   slots(s, pal, v) {

@@ -109,8 +109,11 @@ What makes this a labyrinth and not eighteen toys: some things on a board can on
   wound(s) -> slotId                      // games that can be lost: on a lost or drawn board, the one cell that did it (their mating queen, the disc that made four)
   revive(s, slotId, ctx) -> string        // a win inside `slotId` of a lost or drawn board. Leave it out if `boon` alone brings every lost board back to life
 ```
-- After `revive` (or `boon`) on a lost or drawn board, `status(s)` is null or 'won' for **every** slot, it is the player's move or soon will be, and the
-  position is worth playing on: not lost again in one move. The sentence says what happened: "Their queen was never there."
+- After `revive` on a lost or drawn board, `status(s)` is null for **every** slot, and it is the player's move. A rescue gives the fight back, never the win: the page
+  says "this board goes on", and means it. What comes back is about as good a fight as a fresh board of that game: some way from the end, not lost already and not
+  won already. The sentence says what happened: "Their queen was never there."
+- `tools/fair.mjs` measures it: it looks for the hand that wins half of its fresh boards, lets that hand lose, and lets it play on what comes back. Run it after touching
+  `revive`; `test.mjs` only sees that no rescue ends a board.
 - `wound` is the obvious culprit, and a win inside it undoes exactly that.
 - A sealed board has something to do first: the player can bring everything else in order, sees what will not go, and then understands.
 - Sealed boards sit only where the board around them is not sealed, and `init` still never deals one.

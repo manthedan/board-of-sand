@@ -228,6 +228,13 @@ function riddle(rng, hard) {
 const SIDE = 868, X0 = 66, Y0 = 40, RAIL = Y0 + SIDE, MID = 949;
 const idx = slot => +slot.slice(1);
 const won = s => s.hit < 0 && s.b.every(v => v & (MINE | OPEN));
+/** A field that is brought back with next to nothing left to find: open cells round h are covered again, the nearest first, until ten are to be found, and can be without a guess. Returns how many. */
+function shroud(s, h) {
+  const todo = () => s.b.reduce((a, v) => a + (v & (MINE | OPEN) ? 0 : 1), 0); if (todo() >= 10) return 0;
+  const n = s.n, far = i => Math.hypot(((i / n) | 0) - ((h / n) | 0), i % n - h % n), all = s.b.map((v, i) => i).filter(i => s.b[i] & OPEN).sort((a, b) => far(a) - far(b) || a - b), was = s.b.slice(); let k = 0, good = null, tries = 0;
+  for (const i of all) { s.b[i] = 0; k++; if (todo() < 10) continue; if (!doubt(s)) return k; good ||= [s.b.slice(), k]; if (++tries > 12) break; }
+  if (won({ ...s, b: was }) && good) { s.b = good[0]; return good[1]; } s.b = was; return 0;
+}
 
 /* ---------- colours ---------- */
 const STONES = [M.lapis, M.carnelian, M.malachite, M.turquoise, M.amethyst, M.jasper, M.rose];
@@ -336,9 +343,9 @@ export default {
   wound(s) { return 'c' + s.hit; },
   revive(s, id, ctx) {
     const h = s.hit, i = idx(id), more = s.b.some((v, j) => v & MINE && j !== h), got = clear(s, h); delete ctx.v.sting;
-    if (i !== h) { this.boon(s, id, ctx); return `The scorpion you woke is gone, and ${s.b[i] & OPEN ? 'this cell is open' : 'you can go on'}.`; }
-    wave(s, ctx.v, h, got, ctx.now);
-    return won(s) ? 'The scorpion you woke is gone, and it was the last.' : more ? 'The scorpion you woke is gone, and the others sleep again.' : 'The scorpion you woke is gone.';
+    if (i !== h) this.boon(s, id, ctx); else wave(s, ctx.v, h, got, ctx.now);
+    const k = shroud(s, h), say = 'The scorpion you woke is gone, and ';
+    return say + (k ? `sand closes over ${k === 1 ? 'a cell' : k + ' cells'} again.` : i !== h ? (s.b[i] & OPEN ? 'this cell is open.' : 'you can go on.') : more ? 'the others sleep again.' : 'the field is quiet.');
   },
 
   slots(s, pal, v, now) {

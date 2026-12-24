@@ -823,19 +823,24 @@ function outlook(s) {
   }
   return sign * evaluate(w);
 }
-/** Is this a game again: nobody has won it, no mate is in the air, and you are not hopelessly behind? */
-const alive = s => { const st = verdict(s); return st === 'won' || st === null && outlook(s) > -420; };
-/** Take pieces from the enemy, the strongest first, until it is. A last one, or one that is worth more to you, changes sides instead. */
+/** Is this a game again: nobody has won it, no mate is in the air, you have something to win it with, and you stand better, as on a fresh board? */
+const FAIR = 300, armed = s => s.p.some(e => 'PRQ'.includes(e[1])), alive = s => verdict(s) === null && armed(s) && outlook(s) >= FAIR;
+/** Puts a piece on the board, as a win inside an empty square would. */
+function place(s, c, i) { const e = at(s, i); if (e) e[1] = c; else { s.p.push([emptyId(s, i), c, i]); s.born[i] = (s.born[i] || 0) + 1; } }
+/** Until it is: the strongest of theirs goes, as long as something is left of them; or one of yours comes back to the last row, whichever brings it nearest to even.
+    And if a gift has won it already, or their king stands alone, one of theirs comes back. */
 function mend(s) {
-  const off = [], over = [];
-  while (!alive(s)) {
-    const v = strongest(s); if (!v) { s.yield = 1; break; } const c = v[1];
-    v[1] = '.'; if (alive(s)) { off.push(word(c)); break; }
-    v[1] = c.toUpperCase(); if (alive(s)) { over.push(word(c)); break; }
-    v[1] = '.'; off.push(word(c));
+  const off = [], back = [], foes = [];
+  for (let t = 0; t < 6 && !alive(s); t++) {
+    const keep = JSON.stringify([s.p, s.born]), st = verdict(s), men = s.p.filter(e => his(e[1]) && e[1] !== 'k'), won = st === 'won' || !men.length, tries = [];
+    const add = (list, all, row) => { for (const i of row.filter(i => { const e = at(s, i); return !e || e[1] === '.'; }).slice(0, st ? 4 : 2)) for (const c of all) tries.push(() => { place(s, c, i); return [list, c, i]; }); };
+    if (!won) { add(back, 'NBRQ', [59, 58, 61, 56, 63, 50, 53, 44]); if (men.length > 1) for (const e of men.sort((a, b) => RANK[b[1]] - RANK[a[1]]).slice(0, 5)) tries.push(() => { const c = e[1]; s.p.find(q => q[0] === e[0])[1] = '.'; return [off, c]; }); }
+    if (won || st) add(foes, 'pnbrq', [11, 12, 3, 2, 5, 0, 7, 9, 14, 20]);
+    let pick = null, least = Infinity; for (const f of tries) { const [list] = f(), now = verdict(s), v = now ? 0 : outlook(s), far = now ? 1e6 + (now === 'won' ? 1e6 : 0) : !armed(s) ? 5e5 - clamp(v, -9e4, 9e4) : v < FAIR ? 1e4 + FAIR - Math.max(v, -8e5) : Math.abs(v - 2 * FAIR), seen = !now && list === back && look(s).foeChk ? 3e4 : 0; [s.p, s.born] = JSON.parse(keep); if (far + seen < least) { least = far + seen; pick = f; } }      // and nothing comes back giving check: it is your move
+    if (!pick) break; const [list, c, i] = pick(); list.push(i === undefined ? word(c) : `${word(c)} of ${list === foes ? 'theirs' : 'yours'} comes back on ${sqName(i)}`);
   }
   const say = []; if (off.length) say.push(`the enemy ${off.length > 1 ? off.slice(0, -1).join(', ') + ' and ' + off[off.length - 1] + ' go' : off[0] + ' goes'} with it`);
-  if (over.length) say.push(`the enemy ${over[0]} is yours now`); if (s.yield) say.push('the enemy king yields'); return say;
+  for (const x of [...back, ...foes]) say.push('a ' + x); return say;
 }
 
 /* ---------- the pieces, in a 1000 x 1000 square ---------- */
@@ -1018,11 +1023,11 @@ export default {
     if (id === w && his(c) && c !== 'k') { s.sel = ''; s.last = []; s.q = 0; s.past = []; say = `Their ${word(c)} ${swap()}`; }
     else if (id === w && shut) {                             // which of them shut the king in? The least of those that would do
       s.sel = ''; s.last = []; s.q = 0; s.past = []; const by = s.p.filter(q => his(q[1]) && q[1] !== 'k').sort((a, b) => RANK[a[1]] - RANK[b[1]]);
-      for (const q of by) { const was = q[1]; q[1] = '.'; if (alive(s)) { say = `The ${word(was)} that shut you in was never there`; break; } q[1] = was; }
+      for (const q of by) { const was = q[1]; q[1] = '.'; if (verdict(s) === null) { say = `The ${word(was)} that shut you in was never there`; break; } q[1] = was; }
       if (!say) say = 'Your king is free';
     } else if (id === w && idle) { s.sel = ''; s.last = []; s.q = 0; s.past = []; forfeit(s); say = 'They have no move, so you go again'; }
-    else { say = gift(s, id); if (!say) s.yield = 1; if (idle) forfeit(s); if (mated && his(W[1]) && !alive(s)) more = `the ${word(c)} that mated you ${swap()}`; }
-    const all = [say, more, ...mend(s)].filter(Boolean), t = all.length > 1 ? all.slice(0, -1).join(', ') + ', and ' + all[all.length - 1] : all[0]; if (!s.yield) { stamp(s); forfeit(s); }
+    else { say = gift(s, id) || 'Their king stays'; if (idle) forfeit(s); if (mated && his(W[1]) && !alive(s)) more = `the ${word(c)} that mated you ${swap()}`; }
+    const all = [say, more, ...mend(s)].filter(Boolean), t = all.length > 1 ? all.slice(0, -1).join(', ') + ', and ' + all[all.length - 1] : all[0]; stamp(s); forfeit(s);
     return t[0].toUpperCase() + t.slice(1) + '.';
   },
   stake(s, id) {

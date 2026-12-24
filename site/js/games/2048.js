@@ -117,6 +117,7 @@ function clearOut(s, room, c, like = 0) {
   return out;
 }
 const fell = o => (!o.length ? '' : o.length === 1 ? `, and ${a(o[0])} falls away to make room` : ', and the smallest tiles fall away to make room');
+const ROOM = 9;                                               // cells that are free again on a board that is brought back: a fresh one has nine or ten
 const wounds = new Map();                                      // asked for in every picture of a lost board
 
 export default {
@@ -249,10 +250,11 @@ export default {
 
   boon(s, id, ctx, lost) {
     const { c, v, was } = gift(s, id);
+    if (lost && v >= s.t) { ctx.v.t0 = -1e9; clearOut(s, ROOM, c); return `The ${was} stands, and the smallest tiles fall away to make room.`; }      // the way back is not the way out
     if (was) { s.b[c] = v; Object.assign(ctx.v, { t0: ctx.now - T_SLIDE, joined: [s.i[c]], path: null, born: 0 }); }
     else { add(s, c, v); ctx.v.t0 = -1e9; }
     let said = was ? `The ${was} becomes ${v}.` : `A second ${v} appears.`;
-    if (v < s.t && (stuck(s.b) || lost)) said = said.slice(0, -1) + fell(clearOut(s, lost ? 3 : 1, c)) + '.';      // never leave the board shut
+    if (v < s.t && (stuck(s.b) || lost)) said = said.slice(0, -1) + fell(clearOut(s, lost ? ROOM : 1, c)) + '.';      // never leave the board shut
     return said;
   },
   /** The tile that is most in the way: with it gone, the rest gets furthest. */
@@ -268,7 +270,7 @@ export default {
   revive(s, id, ctx) {
     if (id !== this.wound(s)) return this.boon(s, id, ctx, true);
     const c = s.i.indexOf(+id.slice(1)), v = s.b[c]; s.b[c] = s.i[c] = 0; ctx.v.t0 = -1e9;
-    const more = clearOut(s, 3, -1, v), same = more.every(q => q === v); return !more.length ? `The ${v} was never there.` : same ? `The ${v}s were never there.` : `The ${v} was never there, and the smallest tiles fall away with it.`;
+    const more = clearOut(s, ROOM, -1, v), same = more.every(q => q === v); return !more.length ? `The ${v} was never there.` : same ? `The ${v}s were never there.` : `The ${v} was never there, and the smallest tiles fall away with it.`;
   },
   stake(s, id) {
     const { v, was } = gift(s, id);
