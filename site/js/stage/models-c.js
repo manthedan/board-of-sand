@@ -278,11 +278,11 @@ function stair(low) {
   return { rim: merge(b), color: merge(...cheek(1), ...cheek(-1)) };
 }
 /** The great thread comes to a gate: a rope as thick as the passage is wide runs out to the thread that goes in. In board units, from the wall (y = .46) out to where the next room's rope begins. off: how far the gate is from the middle of the passage. r: radii of the thread inside. */
-export function ropeEnd(off, out, thick, [r0, r1, z0], z1) {
-  // it grows and turns by the same share at every step, like a horn or a shell: no matter how close you are, it looks the same
-  const N = 110, y0 = .455, R0 = r0 + r1, grow = Math.log(thick / R0), turns = 9, strand = k => {
-    const pts = []; for (let i = 0; i <= N; i++) { const t = i / N, f = exp(grow * t), w = (f - 1) / (exp(grow) - 1), q = Math.PI * (turns * (1 - exp(-grow * t)) / (1 - exp(-grow)) + k), r = lerp(r0 / R0, .43, t) * R0 * f; pts.push([off * (1 - ss(0, 1, t)) + sin(q) * r, y0 + (out - y0) * t, lerp(z0, z1, w) + cos(q) * r, lerp(r1 / R0, .57, t) * R0 * f]); }
-    return tube(pts, i => pts[min(N, Math.round(i * N))][3], 9, N, true); };
+export function ropeEnd(off, out, thick, [r0, r1, z0], z1, low) {
+  // a horn with straight sides, twisted the tighter the thinner it is: no matter how close you are, it looks the same. Whole turns, and turned like the rooms' own cords, so that it goes on from the one and into the other
+  const y0 = .46, R0 = r0 + r1, K = 400, wide = t => R0 + (thick - R0) * t ** 1.15, sum = [0]; for (let i = 0; i < K; i++) sum.push(sum[i] + (out - y0) / K / wide((i + .5) / K));
+  const turns = 1 + Math.round(sum[K] / 4.2), N = 30 + 40 * turns, at = []; for (let i = 0, j = 0; i <= N; i++) { const q = sum[K] * i / N; while (j < K - 1 && sum[j + 1] < q) j++; at.push(clamp((j + (q - sum[j]) / (sum[j + 1] - sum[j])) / K)); }
+  const strand = k => tube(at.map((t, i) => { const R = wide(t), q = -TAU * turns * i / N + Math.PI * k, r = lerp(r0 / R0, .43, t) * R; return [off * (1 - ss(0, 1, t)) + sin(q) * r, y0 + (out - y0) * t, lerp(z0, z1, (R - R0) / (thick - R0)) + cos(q) * r]; }), (u, a) => { const t = at[Math.round(u * N)]; return lerp(r1 / R0, .57, t) * wide(t) * (low ? 1 : .975 + .035 * abs(cos(4 * a + u * turns * 9)) ** .7 * ss(0, .3, u)); }, low ? 12 : 40, N, true);      // eight yarns to a strand
   return [strand(0), strand(1)];
 }
 function labyrinth(pool) {
