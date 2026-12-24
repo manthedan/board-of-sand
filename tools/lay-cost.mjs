@@ -1,0 +1,23 @@
+// What do the two things cost that a frame of flight does over and over? Laying the stones of all boards in sight, and writing down a small picture for the painter.
+// node tools/lay-cost.mjs [phone|desktop] <site path>[,<site path>] [rounds]
+// Versions run in turn (A B B A). Every laying has another camera and every picture is of another board, so nothing can be answered from memory. The control is arithmetic that no version touches.
+import { open } from './browser.mjs'; const [what = 'phone', urls = '/site/index.html', rounds = 3] = process.argv.slice(2), ph = what === 'phone', list = urls.split(',');
+const q = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; }, all = list.map(() => ({}));
+for (let r = 0; r < +rounds; r++) for (const i of r % 2 ? list.map((_, i) => i).reverse() : list.map((_, i) => i)) {
+  const { p, close, errors } = await open({ url: list[i] + '#mixed-6-c0', w: ph ? 390 : 1440, h: ph ? 844 : 900, dpr: ph ? 2 : 1, touch: ph, wait: 4500 });
+  const out = await p.evaluate(async () => {
+    const e = sand.engine, nap = ms => new Promise(r => setTimeout(r, ms)), out = {}, R = e.render; let hold = false; e.render = function () { if (!hold) R.call(this); };
+    const control = () => { let x = 1.1; const t = performance.now(); for (let i = 0; i < 4e5; i++) x = Math.sin(x) + i * 1e-9; return performance.now() - t + (x > 9 ? 1 : 0); };
+    const lay = (name, n) => { const own = e.shoot, sooner = e.sooner, end = e.pool.end, pl = e.plates.end, L = e.look; e.shoot = e.sooner = () => {}; e.pool.end = e.plates.end = () => {}; const a = [], P = e.hall.aim; let stones = 0;
+      const x0 = L.x, y0 = L.y; for (let i = 0; i < n; i++) { L.x = x0 + .3 * Math.sin(i * .7); L.y = y0 + .3 * Math.cos(i * .9); e.fresh = true; const t = performance.now(); for (let j = 0; j < 8; j++) { L.x += .003; L.y -= .002; e.fresh = true; R.call(e); } a.push((performance.now() - t) / 8); stones = 0; for (const b of e.pool.map.values()) stones += b.n; } L.x = x0; L.y = y0; e.shoot = own; e.sooner = sooner; e.pool.end = end; e.plates.end = pl; for (const k of ['shoot', 'sooner']) delete e[k]; delete e.pool.end; delete e.plates.end; e.touch(80); out['lay ' + name] = { cold: a[0], ms: a.slice(20), stones }; };
+    for (const [g, a] of [['mixed', '6'], ['mixed', '8'], ['cube', '7'], ['chess', '7'], ['maze', '7'], ['ur', '7']]) { sand.enter(g, a); await nap(2500); while (!e.settled || e.lock) await nap(50); hold = true; lay(g + ' ' + a, 120); hold = false; out.control ||= { cold: 0, ms: [], stones: 0 }; for (let i = 0; i < 6; i++) out.control.ms.push(control()); }
+    sand.enter('mixed', '6'); await nap(2000); hold = true; const paint = e.painter.paint, hang = e.hang; e.painter.paint = () => {}; let n = 0; const per = {}, per2 = {}, wait = {}, tints = ['#24499f', '#ece4d3', '#bb3b25', '#2b7f5c', '#6f519c']; let id = 0;
+    const make = type => { for (;;) { const c = e.world.core(`${++id + 400}`); if (c) return c; } };
+    for (let i = 0; i < 2600 && n < 1080; i++) { const c = make(); const k = c.type, l = per[k] ||= []; if (l.length >= 60) continue; n++; const tint = tints[i % 5], pen = e.painter.pen; e.layout(c, tint); const todo = (wait[k] ||= []); todo.push([c, tint]); l.push(0); if (todo.length < 6) continue; const t = performance.now(); for (const [c, tint] of todo) e.drawPicture(c, tint, { l: 0 }); (per2[k] ||= []).push([(performance.now() - t) / 6, pen.end]); todo.length = 0; }
+    e.painter.paint = paint; delete e.painter.paint; hold = false; const allp = []; for (const k in per2) { const x = per2[k]; out['picture ' + k] = { cold: x[0][0], ms: x.slice(1).map(x => x[0]), stones: Math.round(x.reduce((n, x) => n + x[1], 0) / x.length) }; allp.push(...x.slice(1).map(x => x[0])); } out['picture, any'] = { cold: 0, ms: allp, stones: 0 }; return out;
+  });
+  for (const k in out) { const a = all[i][k] ||= { cold: [], ms: [], stones: out[k].stones }; a.cold.push(out[k].cold); a.ms.push(...out[k].ms); } if (errors.length) console.log(list[i], errors[0].slice(0, 300)); await close();
+}
+const f = x => x.toFixed(3).padStart(8), mean = a => a.reduce((x, y) => x + y, 0) / a.length; console.log(`${what}, ${rounds} rounds, ms: first time, p50, p95, mean, and how much (stones, or numbers written)`);
+for (const k in all[0]) { console.log(k.padEnd(20) + all.map(a => f(q(a[k].cold, .5)) + f(q(a[k].ms, .5)) + f(q(a[k].ms, .95)) + f(mean(a[k].ms)) + String(a[k].stones).padStart(6)).join('  |') + (all[1] ? '   mean ' + (mean(all[0][k].ms) / mean(all[1][k].ms)).toFixed(2) + 'x, p50 ' + (q(all[0][k].ms, .5) / q(all[1][k].ms, .5)).toFixed(2) + 'x' : '')); }
+process.exit();
