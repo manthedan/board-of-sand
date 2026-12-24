@@ -3,7 +3,7 @@
 // A well lies in one cell of the board where everybody starts. It has a shaft for each game. A shaft is an ordinary piece of labyrinth, boards
 // inside boards, but it is so many floors deep, and under its lowest board lies a tablet. Going down is easy, for you may fall through any cell
 // at any time. Coming up is the work: the tablet rises only through boards that are won. A board you win before you go under it holds out
-// three gifts. A board you leave open is helped by every win below it, and then it holds out none. You have three lamps, and a lost board puts one out until you win it back.
+// three gifts. A board you leave open is helped by every win below it, and then it holds out none. You have three lamps, fewer once many tablets are home, and a lost board puts one out until you win it back.
 //
 // Everything about a descent is kept in the board of the well itself (hub.s), and everything else is derived from it and from the address.
 import { Rng, hash, clamp, lerp, palette, scaleOf, M } from './lib.js';
@@ -60,8 +60,10 @@ export class Well {
 
   /* ---------- a descent ---------- */
   floors(T) { return T < 1 ? 3 : T < 2 ? 4 : T < 5 ? 5 : T < 10 ? 6 : 7; }
+  /** The oil runs low as the well fills up. The shaft without a bottom has its own. */
+  lamps(T) { return T < 6 ? 3 : T < 12 ? 2 : 1; }
   plan(shaft) {
-    const T = this.home; return { floors: shaft === 'deep' ? 0 : this.floors(T), T, cap: 3, out: 0, dead: [], hints: 3, knife: 0, gifts: [], got: {}, offers: {}, tablet: false, over: false, best: 0, won: 0, paid: '' };
+    const T = this.home; return { floors: shaft === 'deep' ? 0 : this.floors(T), T, cap: shaft === 'deep' ? 3 : this.lamps(T), out: 0, dead: [], hints: 3, knife: 0, gifts: [], got: {}, offers: {}, tablet: false, over: false, best: 0, won: 0, paid: '' };
   }
   /** The descent in a shaft. One that has not begun is still as it would be if you began it now. */
   run(shaft) {
@@ -221,8 +223,8 @@ export class Well {
   /** The tablet is set in its place. Returns what there is to say. */
   deliver(slot) {
     const h = this.hub, s = h.s, r = s.runs[slot], T = this.home, first = !s.tablets[slot], was = s.tablets[slot]; s.tablets[slot] = { lamps: Math.max(this.lit(r), was?.lamps || 0), floors: Math.max(r.floors, was?.floors || 0), at: was?.at ?? T };
-    this.end(slot); const n = this.home, deeper = this.floors(n) > this.floors(T), news = first && Object.values(GIFTS).find(g => g.at === n);
-    return [`The tablet of ${CALLED[gameOf(slot)]} is home.`, news ? `${news.name} lies in the well from now on.` : '', first && n === DEEP ? 'And in the middle of the well a lid has moved. That shaft has no bottom.' : '', first && deeper ? `Every other shaft is ${floorsOf(this.floors(n))} deep now.` : '', first && n === IDS.length ? 'It was the last one.' : ''].filter(Boolean).join(' ');
+    this.end(slot); const n = this.home, deeper = this.floors(n) > this.floors(T), less = this.lamps(n) < this.lamps(T), news = first && Object.values(GIFTS).find(g => g.at === n);
+    return [`The tablet of ${CALLED[gameOf(slot)]} is home.`, news ? `${news.name} lies in the well from now on.` : '', first && n === DEEP ? 'And in the middle of the well a lid has moved. That shaft has no bottom.' : '', first && deeper ? `Every other shaft is ${floorsOf(this.floors(n))} deep now.` : '', first && less ? `The oil is running low. From now on you go down with ${this.lamps(n) === 1 ? 'one lamp' : 'two lamps'}.` : '', first && n === IDS.length ? 'It was the last one.' : ''].filter(Boolean).join(' ');
   }
 
   /* ---------- at every moment ---------- */

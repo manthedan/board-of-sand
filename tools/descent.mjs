@@ -26,7 +26,7 @@ function clean(p, shaft, how, tries) {
 await part('down', async () => {
   const p = await open({ random: 11 }); let i = 0;
   for (const shaft of SHAFTS) {
-    const how = `down ${shaft}`; await into(p, shaft, how); const r = runOf(p, shaft); if (!r) { no('begin', 'no descent has begun', how); continue; } const F = r.floors, T = i++; want('floors', F === W(p).floors(T), 'another depth than planned', how);
+    const how = `down ${shaft}`; await into(p, shaft, how); const r = runOf(p, shaft); if (!r) { no('begin', 'no descent has begun', how); continue; } const F = r.floors, T = i++; want('floors', F === W(p).floors(T), 'another depth than planned', how); want('lamps', r.cap === (T < 6 ? 3 : T < 12 ? 2 : 1) && W(p).lit(r) === r.cap, `${r.cap} lamps after ${T} tablets`, how);
     for (let d = 1; d <= F; d++) {
       const c = p.at, h = `${how} ${d}/${F} ${c.addr}`; want('floors', floor(p) === d, `on floor ${floor(p)} instead of ${d}`, h); const own = c.type === (GAMES[shaft] ? shaft : shaft.slice(1)); want('floors', own === (d === 1 || d === F), 'its own game on the wrong floor, or missing', h);
       const path = W(p).types(c.addr); want('floors', new Set(path.slice(0, F - 1)).size === Math.min(d, F - 1), 'a game comes twice', h + ' ' + path);
@@ -77,7 +77,7 @@ await part('lamps', async () => {
 /** Win this board, with these gifts on it, and fall through the first. */
 async function gain(p, ids, how) { await win(p, how); const o = W(p).offers(p.at); if (o.length !== 3) return no('gain', 'no gifts here', how + ' ' + p.at.addr); ids.forEach((id, i) => (o[i][1] = id)); p.call(() => { for (const [s] of o) W(p).renew(p.at, s); }); const slot = o[0][0]; p.tap(slot); await rest(p, how); }
 await part('gifts', async () => {
-  const start = async (shaft, seed, how) => { const p = await open({ random: seed }); W(p).hub.s.tablets = Object.fromEntries(SHAFTS.filter(s => s !== shaft).slice(0, 7).map((s, i) => [s, { lamps: 1, floors: 4, at: i }])); W(p).planned = null; await into(p, shaft, how); return [p, runOf(p, shaft), W(p)]; };
+  const start = async (shaft, seed, how) => { const p = await open({ random: seed }); W(p).hub.s.tablets = Object.fromEntries(SHAFTS.filter(s => s !== shaft).slice(0, 5).map((s, i) => [s, { lamps: 1, floors: 4, at: i }])); W(p).planned = null; await into(p, shaft, how); return [p, runOf(p, shaft), W(p)]; };
   for (const shaft of SHAFTS) for (const seed of long ? [3, 4, 5, 6] : [3]) {
     const g = GAMES[shaft] ? shaft : shaft.slice(1), h = id => `${id} ${shaft} ${seed}`, can = GAMES[g].wound && GAMES[g].revive;
     { const [p, r, w] = await start(shaft, seed, h('oil')); const out = can && (await lose(p, h('oil')), await dive(p, p.e.wound(p.at), h('oil')), await win(p, h('oil')), 0); await gain(p, ['oil'], h('oil')); want('oil', w.lit(r) === 4 && r.cap === 4, 'no fourth lamp', h('oil') + w.lit(r)); want('oil', p.el('run').kids[1]?.kids.length === 4, 'the page shows another number', h('oil')); p.close(); }
