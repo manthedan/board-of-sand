@@ -47,14 +47,15 @@ Before, a lost board that came back was sometimes won on the spot and sometimes 
 | Mancala | 0, 11 | 0, 0 | 50 | 45, 48 | 61, 64 |
 | Royal Game of Ur | 0, 4 | 0, 0 | 61 | 71, 81 | 73, 84 |
 | Chess | 14, 2 | 0, 0 | 54 | 29, 31 | 43, 40 |
-| 2048 | 0, 5 | 0, 0 | 51 | 26, 23 | 35, 38 |
+| 2048 | 0, 5 | 0, 0 | 51 | 26, 23 | 35, 37 |
 | Tetris | 13, 13 | 0, 0 | 44 | 34, 34 | 43, 42 |
 | Snake | 0, 1 | 0, 0 | 60 | 63, 57 | 69, 64 |
 | Minesweeper | 0, 3 | 0, 0 | 51 | 72, 72 | 71, 70 |
 | Peg solitaire | 51, 39 | 0, 0 | 58 | 83, 84 | 69, 70 |
 
 - The limits in `fair.mjs` are mine, and two were loosened on the way: "over at once" may be 8 points above a fresh board (a board in the middle of a fight is sharper), and length is judged against half a fresh game, at most five moves. "Doomed" was added in return: a hand without careless moves may lose at once hardly more often than on a fresh board.
-- With 2048 the hand that wins half is almost a random one, so its column says little. Without careless moves it wins every rescued board.
+- With 2048 the hand that wins half is almost a random one, and for that hand a rescued board stays a little harder than a fresh one (12 to 16 points on four sets). More room does not change it. Without careless moves it wins practically every rescued board.
+- Checked on four sets of 300 boards per game (seeds k, z, m and the default one). Ur, minesweeper, peg solitaire and mancala come back somewhat easier than fresh ones, up to 23 points.
 - No person has been measured.
 
 ## Known, and left

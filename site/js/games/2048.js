@@ -117,7 +117,7 @@ function clearOut(s, room, c, like = 0) {
   return out;
 }
 const fell = o => (!o.length ? '' : o.length === 1 ? `, and ${a(o[0])} falls away to make room` : ', and the smallest tiles fall away to make room');
-const ROOM = 9;                                               // cells that are free again on a board that is brought back: a fresh one has nine or ten
+const ROOM = 10;                                               // cells that are free again on a board that is brought back: a fresh one has nine or ten
 const wounds = new Map();                                      // asked for in every picture of a lost board
 
 export default {
