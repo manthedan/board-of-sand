@@ -21,7 +21,7 @@ The council (`council/`) said: gorgeous, but the floors do not need each other, 
 | Promises between floors (`floors.mjs long`) | 828 wins, longest chain 11, 646 stakes, 53 boards with no way from their own floor, 85 losses and 85 wins inside them: every promise kept |
 | The board inside itself (`mirror.mjs 60`) | 60 runs, up to 16 deep, 111 reloads and crashes: the law holds |
 | Ten laws, deep (`laws.mjs deep`) | all hold; about 192 000 checks |
-| A hand in the Aleph (`aleph-test.mjs`) | all fine |
+| A hand in the Aleph (`aleph-test.mjs`) | all fine, 136 checks at 1000 x 800 on the final tree |
 | Feel, with and without motion (`feel.mjs`) | all as it should be |
 | Layout, 16 screens (`fit.mjs`) | 1024 looked at, 0 faults |
 | Keyboard, grip, sandboxed frame, second thread, slices | all fine; 3000 boards cut in slices, 0 wrong |
@@ -40,4 +40,6 @@ Run `feel`, `laws`, `mirror` and `floors` with `node --no-warnings --experimenta
 - On a cube the light of the cell falls only as dapples. On a bright gold board the coals are hard to see.
 - A great spool at the near gate of a maze is cut off flat on a phone.
 - The thread of a board with a dozen falls is a tangle. With 900 boards it may drop a few frames just after opening.
+- In the middle of a passage through the Aleph, your own boards going by cost 0.3 to 1 ms more a frame on a desktop. The second half of a catch takes 7 to 13 ms of script a frame, once 17.
+- In the last seventh of a passage there is nothing of yours to catch. On a very slow machine with reduced motion, your boards can be missing from a passage right after a catch (1 of 24 at a sixth of the speed).
 - Not tried: a real phone or tablet, Safari, a screen reader, the sound by ear.
