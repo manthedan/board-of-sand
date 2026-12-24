@@ -13,6 +13,7 @@ export class Omens {
   /** What a win on this board does. chain: how many boards would fall, this one included. */
   stake(p) {
     const e = this.engine, u = e.up(p), core = p.core;
+    const said = this.world.well?.stake(e, p); if (said != null) return { text: said, chain: 0 };
     if (this.world.falls) { const d = this.world.deep; return { text: core.over || !d ? '' : `You are ${num(d)} ${d === 1 ? 'board' : 'boards'} deep.`, chain: 0 }; }
     if (core.over === 'won') return { text: 'You have won this board.', chain: 0 };
     if (core.over) { const w = e.wound(core); return { text: w ? `This board is lost. Win inside ${e.cellOf(core, w).label}, and it goes on.` : '', chain: 0 }; }

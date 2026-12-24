@@ -17,11 +17,13 @@ import pegs from './pegs.js';
 import hanoi from './hanoi.js';
 import sokoban from './sokoban.js';
 import maze from './maze.js';
+import well from './well.js';
 
 // [game, how often it turns up]
 const LIST = [[ur, 1.3], [chess, 1.4], [cube, 1.4], [tetris, 1.4], [g2048, 1.2], [mancala, 1.1], [tictactoe, .7], [lights, .7], [snake, .9],
   [fifteen, 1], [mines, 1.1], [nonogram, .9], [reversi, 1.1], [four, 1], [pegs, .9], [hanoi, .8], [sokoban, 1.1], [maze, 1.1]];
 
 export const GAMES = Object.fromEntries(LIST.map(([g]) => [g.id, g]));
+export const WELL = well;      // a board, but not a game: it is in none of these lists
 export const IDS = LIST.map(([g]) => g.id);
 export const WEIGHTS = LIST.map(([, w]) => w);

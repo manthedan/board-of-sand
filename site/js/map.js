@@ -22,13 +22,13 @@ const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.wid
 /** The tree of all touched boards: the floors of the spine, innermost first, each with what hangs from it. */
 export function gather(world, here) {
   const all = new Map(), nodes = new Map();
-  for (const [a, o] of Object.entries(world.saved || {})) if (GAMES[o.type]) all.set(a, o);
-  for (const c of world.cores.values()) if (c.touched) all.set(c.addr, { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, ...(!c.addr.includes('-') && { home: world.homes.get(+c.addr) }) });
+  for (const [a, o] of Object.entries(world.saved || {})) if (world.game(o.type)) all.set(a, o);
+  for (const c of world.cores.values()) if (c.touched) all.set(c.addr, { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, try: c.try, ...(!c.addr.includes('-') && { home: world.homes.get(+c.addr) }) });
   const glass = world.twin(Object.fromEntries(all));
   const node = addr => {
     let n = nodes.get(addr); if (n) return n;
     const o = all.get(addr), i = addr.lastIndexOf('-'), type = glass.typeOf(addr), ok = o && o.type === type;      // a save from an older labyrinth may name boards that are not here any more
-    n = { addr, type, game: glass.games?.[type] || GAMES[type], floor: parseInt(addr), d: addr.split('-').length - 1, slot: i < 0 ? null : addr.slice(i + 1), up: null, kids: [], touched: !!ok, won: 0, here: addr === here, x: 0, y: 0, a: 0 };
+    n = { addr, type, game: glass.games?.[type] || glass.game(type), floor: parseInt(addr), d: addr.split('-').length - 1, slot: i < 0 ? null : addr.slice(i + 1), up: null, kids: [], touched: !!ok, won: 0, here: addr === here, x: 0, y: 0, a: 0 };
     n.core = ok ? { addr, type, game: n.game, level: world.level(addr), deal: o.deal, n: o.n, ver: 1, over: o.over, s: o.s, v: {}, kids: new Map() } : null;
     nodes.set(addr, n); if (i >= 0) { n.up = node(parentAddr(addr)); n.up.kids.push(n); } return n;
   };

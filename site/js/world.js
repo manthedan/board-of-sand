@@ -7,7 +7,8 @@
 // Boards are made only when somebody looks.
 
 import { Rng, hash, clamp, palette, M } from './lib.js';
-import { GAMES, IDS, WEIGHTS } from './games/index.js';
+import { GAMES, IDS, WEIGHTS, WELL } from './games/index.js';
+import { Well } from './descent.js';
 
 const PAL = palette(M.lapis);
 const slotsOf = c => c.game.slots(c.s, PAL, c.v);
@@ -30,8 +31,10 @@ export class World {
     this.seed = seed; this.law = law; this.intro = intro; this.landing = landing;
     this.land = intro.length;            // the first board that is not one win away from done
     this.cores = new Map(); this.homes = new Map(); this.saved = saved; this.frame = 0;
+    this.well = law === 'mixed' && landing ? new Well(this) : null;      // the one place with a bottom (descent.js)
   }
 
+  game(type) { return type === 'well' ? WELL : GAMES[type]; }
   level(addr) { const p = parse(addr); return p.n - p.path.length; }
   /** Another world just like this one, with these boards in it: to look at, and to try things in. */
   twin(saved) { return new World({ seed: this.seed, law: this.law, intro: this.intro, landing: this.landing, saved }); }
@@ -47,7 +50,7 @@ export class World {
 
   typeOf(addr) {
     const { n, path } = parse(addr);
-    if (this.law !== 'mixed') return this.law;
+    if (this.law !== 'mixed') return this.law; if (path.length && this.well?.has(addr)) return this.well.type(addr);
     if (path.length) return this.pickType(addr, this.cores.get(parentAddr(addr))?.type || this.typeOf(parentAddr(addr)));      // the same whether or not the board around it is in memory
     if (this.law === 'mixed' && n < this.intro.length) return this.intro[n];
     if (this.law === 'mixed' && n === this.land && this.landing) return this.landing;
@@ -68,12 +71,13 @@ export class World {
   }
   /** Is this a board that cannot be finished from its own floor? Never two of them around each other, and never after a new deal. */
   isSealed(addr) {
-    const { n, path } = parse(addr), game = GAMES[this.typeOf(addr)]; if (!game.sealed || n <= this.land + 2 && !path.length || n <= this.land && this.law === 'mixed') return false;
+    if (this.well?.has(addr)) return false; const { n, path } = parse(addr), game = GAMES[this.typeOf(addr)]; if (!game.sealed || n <= this.land + 2 && !path.length || n <= this.land && this.law === 'mixed') return false;
     if (!path.length) return !((n - this.land) & 1) && !this.isNear(n) && new Rng(hash(this.seed + '/' + addr + '/sealed')).chance(.6);
     return new Rng(hash(this.seed + '/' + addr + '/sealed')).chance(.14) && !this.isSealed(parentAddr(addr));
   }
 
   deal(core) {
+    if (this.well?.has(core.addr)) return this.well.deal(core);
     const { addr, game } = core;
     const { n, path } = parse(addr);
     const rng = new Rng(hash(`${this.seed}/${addr}/${core.deal}`));
@@ -96,7 +100,7 @@ export class World {
   core(addr) {
     let c = this.cores.get(addr);
     if (c) return c;
-    const type = this.typeOf(addr), game = GAMES[type];
+    const type = this.typeOf(addr), game = this.game(type);
     const level = this.level(addr);
     c = {
       addr, type, game, level, hard: clamp((level - this.land + 3) / 12),
@@ -107,7 +111,7 @@ export class World {
     this.cores.set(addr, c);
     this.deal(c);
     const old = this.saved[addr];
-    if (old && old.type === type && whole(game, c.s, old.s)) {
+    if (old && old.type === type && (!this.well?.has(addr) || this.well.mine(addr, old)) && whole(game, c.s, game.heal ? (old.s = game.heal(old.s)) : old.s)) {
       Object.assign(c, { s: old.s, deal: old.deal, n: old.n, over: old.over, touched: true, t: old.t || 0, owed: !!old.owed });
       if (old.home) this.homes.set(+addr, old.home);
     }
@@ -145,7 +149,7 @@ export class World {
       }
       return core.aleph === slot ? 1 : 0;
     }
-    const all = core.loops ||= new Map(); let up = all.get(slot);      // asked for every board in sight in every frame, and always the same
+    if (this.well?.has(core.addr)) return 0; const all = core.loops ||= new Map(); let up = all.get(slot);      // asked for every board in sight in every frame, and always the same
     if (up === undefined) { const r = new Rng(hash(this.seed + '/' + core.addr + '-' + slot + '/loop')); all.set(slot, up = r.chance(.016) ? r.pick([1, 1, 1, 2, 2, 3]) : 0); }
     return up;
   }
@@ -178,7 +182,8 @@ export class World {
   /** The chance a board has at this moment: the same whenever and however often it is asked. */
   rng(core) { return new Rng(hash(`${this.seed}/${core.addr}/${core.deal}/${core.n}`)); }
   /** What a win inside a cell does: a move on this board, or, if the board is lost, the way back. Null: nothing. */
-  give(core, slot, ctx, s = core.s) { const { game, over } = core; return over === 'won' || over && !game.wound ? null : over && game.revive ? game.revive(s, slot, ctx) : game.boon(s, slot, ctx); }
+  give(core, slot, ctx, s = core.s) { return this.well?.has(core.addr) ? this.well.give(core, slot, ctx, s, () => this.yield(core, slot, ctx, s)) : this.yield(core, slot, ctx, s); }
+  yield(core, slot, ctx, s) { const { game, over } = core; return over === 'won' || over && !game.wound ? null : over && game.revive ? game.revive(s, slot, ctx) : game.boon(s, slot, ctx); }
   /** Would a win inside this cell finish the board? Tried on a copy, and remembered for as long as nothing changes. A lost board never: such a win brings it back, and the rest is yours to do. */
   loaded(core, slot) {
     if (core.over) return false; const k = core.sure?.ver === core.ver ? core.sure : (core.sure = { ver: core.ver, cells: new Map() }); let is = k.cells.get(slot);
@@ -191,6 +196,9 @@ export class World {
     for (const a in this.saved) if (this.saved[a].owed) { const c = this.core(a), { core: u, slot } = this.parent(c); if (c.owed && slotsOf(u).some(k => k.id === slot)) return c; }
     return null;
   }
+
+  /** Called by the engine in every frame. */
+  follow(e) { this.well?.follow(e); }
 
   /** Is this one of its cells, once everything on it has come to rest? */
   has(core, slot) { return slotsOf(core).some(k => k.id === slot); }
@@ -221,9 +229,9 @@ export class World {
   serialize(limit = 900) {
     const out = { ...this.saved };
     for (const c of this.cores.values()) if (c.touched && !(out[c.addr]?.t > c.t))      // unless another page has played it since
-      out[c.addr] = { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, ...(c.owed && { owed: true }), ...(!c.addr.includes('-') && { home: this.homes.get(+c.addr) }) };
-    const keys = Object.keys(out);
-    const age = k => (out[k].owed ? Infinity : out[k].t || 0); if (keys.length > limit) keys.sort((a, b) => age(a) - age(b) || 0).slice(0, keys.length - limit).forEach(k => delete out[k]);
+      out[c.addr] = { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, ...(c.owed && { owed: true }), ...(this.well?.has(c.addr) && { keep: true, try: c.try || 0 }), ...(!c.addr.includes('-') && { home: this.homes.get(+c.addr) }) };
+    const keys = Object.keys(out).filter(k => !this.well?.has(k) || this.well.mine(k, out[k]) || !delete out[k]);      // boards of a descent that is over are gone, whoever still remembers them
+    const age = k => (out[k].owed || out[k].keep ? Infinity : out[k].t || 0); if (keys.length > limit) keys.sort((a, b) => age(a) - age(b) || 0).slice(0, keys.length - limit).forEach(k => delete out[k]);
     return (this.saved = out);
   }
 }

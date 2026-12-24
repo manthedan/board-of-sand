@@ -219,7 +219,7 @@ export class Engine {
   arrive() {
     const p = this.cam.place;
     this.hover = null; this.cursor = null; this.hint = null; this.setChoosing(false);
-    this.wake(p.core);
+    this.wake(p.core); this.world.well?.arrive(this, p);
     this.hooks.arrive?.(p); this.touch(300);
   }
   setChoosing(on) { if (this.choosing !== on) { this.choosing = on; this.touch(100); this.hooks.choosing?.(on); } }
@@ -235,12 +235,12 @@ export class Engine {
   }
   busy(core) { return !!(core.game.pending && core.game.pending(core.s)); }
   play(action, core = this.cam.place.core) {
-    if (this.lock || !this.settled) return false;
+    if (this.lock || !this.settled) return false; const well = this.world.well?.of(core) && this.world.well, does = well?.play(this, core, action); if (does !== undefined && well) return does;      // the well has its own manners (descent.js)
     if (core.over) {
       if (core.over === 'won' || this.now - (core.overAt || 0) < 600) return false;
       const w = action.type === 'tap' && this.wound(core); if (w && (action.slot === w || this.beside(core, w, action.x, action.y))) { this.dive(w); return true; }      // the piece that beat you is the way back in
       if (core.game.undo?.(action) && core.game.act(core.s, action, this.ctx(core))) {   // some puzzles let you take back the losing move
-        core.over = core.game.status(core.s); this.changed(core); return true;
+        core.over = core.game.status(core.s); if (!core.over) well?.back(core, false); this.changed(core); return true;
       }
       if ((action.type === 'tap' || action.key === 'space' || action.key === 'enter')) { this.redeal(); return true; }
       return false;
@@ -261,9 +261,9 @@ export class Engine {
   inward(action) { const core = this.cam.place.core, to = this.settled && !this.lock && !core.over && core.game.into?.(core.s, action, core.v, this.now); return to && this.world.child(core, to).game === core.game ? to : null; }
   changed(core, quiet) {
     core.ver++; core.n++; core.touched = true; this.world.stamp(core);
-    const st = core.game.status(core.s);
+    const well = this.world.well?.of(core) && this.world.well, over = core.game.status(core.s), st = well ? well.judge(core, over) : over;
     if (st && !core.over) {
-      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core, quiet);
+      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core, quiet); if (well) core.owed ? well.won(core) : well.lost(core, this);
       if (!quiet) st === 'won' ? this.cascade() : (this.hooks.sound?.('lose', core.level), this.hooks.lost?.(core, st));
     }
     this.wake(core); this.touch(500); this.hooks.change?.(core);
@@ -275,7 +275,7 @@ export class Engine {
   }
   redeal() {
     const core = this.cam.place.core;
-    if (this.lock || !this.settled) return;
+    if (this.lock || !this.settled || this.world.well && !this.world.well.mayDeal(this, core)) return;
     this.crumble(); this.world.redeal(core); if (this.world.falls) this.cam.place = this.world.place(core.addr); this.hooks.sound?.('sand', core.level);
     this.hint = null; this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
   }
@@ -304,7 +304,7 @@ export class Engine {
   askHint() {
     const core = this.cam.place.core;
     if (!this.settled || core.over === 'won' || this.busy(core)) return null; const into = this.wound(core) || this.shut(core); if (into) { this.hint = null; return { slot: into, enter: true }; }
-    if (core.over) return null; const a = core.game.auto(core.s, this.ctx(core, true).rng);
+    if (core.over || this.world.well && !this.world.well.hint(core)) return null; const a = core.game.auto(core.s, this.ctx(core, true).rng); if (a) this.world.well?.pay(core);
     this.hint = a ? { a, t0: this.now } : null; this.touch(2600);
     return a;
   }
@@ -323,18 +323,25 @@ export class Engine {
   async cascade(after) {
     const trip = this.trip, away = () => trip !== this.trip;      // gone elsewhere: the rest is still owed, and is made when you come back
     this.lock = true; this.brisk = false; this.lockedAt = this.now; this.soon = []; await after; if (away()) return;
-    let p = this.cam.place, k = 0;
+    let p = this.cam.place, k = 0, fell = 0, glad = false; const well = this.world.well;
     try {
       for (;;) {
         this.crown(p.core, k); this.touch(1400);
         this.hooks.sound?.('win', p.core.level, { k });
-        const u = this.up(p), slot = p.slot, run = k ? Math.max(260, 640 - 95 * k) : 860;
+        const u = this.up(p), slot = p.slot, how = well?.next(p.core, u.core), run = how === 'pass' && k ? 300 : k ? Math.max(260, 640 - 95 * k) : 860;
+        if (how === 'stay') {      // in the well a win stays where it is if there is nothing above it to help; and from there you go on down
+          p.core.owed = false; await this.wait(run); if (away()) return; const low = well.lowest(p.core); if (low !== p.core) { await this.travel(low.addr); if (away()) return; } this.hooks.change?.(this.cam.place.core); break;
+        }
         await this.wait(run * .45); if (away()) return; this.carry(u.core, slot, k); await this.wait(run * .55); if (away()) return;     // the gold runs; the slab works loose; we leave while it still runs
         await this.climb(1, Math.max(640, 1160 - 115 * k) * (this.brisk ? .5 : 1)); if (away()) return;
         k++;
-        if (u.core === p.core) { p = u; continue; }       // a board inside itself: keep going out
-        p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
-        const m = this.cellM(u.core, slot), was = u.core.over, shut = this.shut(u.core), cell = this.cellOf(u.core, slot).label; let msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; this.risen(u.core, slot); this.hooks.back?.(u.core, cell, p.core); }
+        if (u.core === p.core || how === 'pass') { p.core.owed = false; p = u; continue; }       // a board inside itself: keep going out. And so does the tablet, through a board that is won
+        if (how === 'home') {
+          p.core.owed = false; const m = this.cellM(u.core, slot), said = well.deliver(slot); u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k); glad = true; this.hooks.sound?.('tablet', u.core.level, { k }); this.hooks.say?.(said, false, 9000); this.changed(u.core, true);
+          if (u.core.over !== 'won') break; await this.wait(2600); if (away()) return; p = u; continue;
+        }
+        fell++; p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
+        const m = this.cellM(u.core, slot), was = u.core.over, shut = this.shut(u.core), cell = this.cellOf(u.core, slot).label; let msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; well?.back(u.core, true); this.risen(u.core, slot); this.hooks.back?.(u.core, cell, p.core); }
         u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k);
         this.changed(u.core, true); if (shut && !u.core.over && !this.shut(u.core)) { msg += ' Now it can be finished.'; this.hooks.key?.(u.core, cell, p.core); this.hooks.sound?.('open', u.core.level); }      // the board that could only be helped from inside has been
         this.hooks.sound?.(was ? 'risen' : 'boon', u.core.level, { k }); this.hooks.say?.(msg);
@@ -342,12 +349,12 @@ export class Engine {
         await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;
         p = u;
       }
-    } finally { if (!away()) { this.lock = this.brisk = false; if (k > 2) this.feast(this.cam.place.core, k); this.hooks.settled?.(this.cam.place, k); } }
+    } finally { if (!away()) { this.lock = this.brisk = false; if (fell > 2 || glad) this.feast(this.cam.place.core, k); this.hooks.settled?.(this.cam.place, glad ? 0 : fell); } }
   }
   /** The same without the show, for a win that was cut short in a place you have left since. */
   settle(core) {
     for (let won = true; won;) {
-      const { core: u, slot } = this.world.parent(core); core.owed = false; const was = u.over; if (this.world.give(u, slot, this.ctx(u, true)) === null) return; if (was) u.over = null;
+      const { core: u, slot } = this.world.parent(core), how = this.world.well?.next(core, u); if (how && how !== 'stay') return; core.owed = false; if (how) return; const was = u.over; if (this.world.give(u, slot, this.ctx(u, true)) === null) return; if (was) { u.over = null; this.world.well?.back(u, true); }
       this.changed(u, true); won = u.over === 'won'; core = u;
     }
   }
@@ -483,7 +490,7 @@ export class Engine {
   live(t) {
     if (this.reduced || document.hidden || t - (this.lastLive || 0) < 700 || !this.settled) return;
     this.lastLive = t;
-    const pool = this.visible.filter(c => !c.touched && c.addr.includes('-') && c.game.ambient !== false && c !== this.cam.place.core);
+    const pool = this.visible.filter(c => !c.touched && c.addr.includes('-') && c.game.ambient !== false && c !== this.cam.place.core && !this.world.well?.of(c));
     if (!pool.length) return;
     const c = pool[Math.floor(Math.random() * pool.length)], ctx = this.ctx(c, true);
     try {

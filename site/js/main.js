@@ -8,6 +8,8 @@ import { Sound } from './audio.js';
 import { Omens, num } from './omens.js';
 import { Thread } from './map.js';
 import { M, palette } from './lib.js';
+import { GIFTS } from './descent.js';
+import { token } from './signs.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'board-of-sand-1';
@@ -42,7 +44,7 @@ function merge(raw) {
 /** Room for more: forget the half of all boards that has not been played for longest. */
 function thin() {
   const all = Object.values(mem.worlds).flatMap(w => Object.entries(w.boards).map(([k, b]) => [b.t || 0, w.boards, k])).sort((a, b) => a[0] - b[0]);
-  for (const [, boards, k] of all.slice(0, all.length >> 1)) if (!boards[k].owed) delete boards[k];
+  for (const [, boards, k] of all.slice(0, all.length >> 1)) if (!boards[k].owed && !boards[k].keep) delete boards[k];
 }
 let saveAt = 0, took = 0;
 function save() {
@@ -82,7 +84,7 @@ function describe() {
   const p = engine.cam.place, core = p.core;
   $('name').textContent = core.game.name;
   $('rule').textContent = core.game.rule;
-  document.querySelector('.here').classList.toggle('won', core.over === 'won');
+  document.querySelector('.here').classList.toggle('won', core.over === 'won'); tally();
   const list = $('thread'); list.textContent = '';
   let q = p; const rows = [], deep = world.falls ? world.deep : 60;      // a board that holds itself is named once, however often you have gone through it, and its button leads all the way out of it. In the board inside itself every floor is that board, and each is named
   for (let i = 1; i <= deep; i++) { const u = engine.up(q), r = world.falls ? null : rows.find(r => r.u.core === u.core); if (r) { r.i = i; r.self = true; } else if (rows.length < 4) rows.unshift({ u, slot: q.slot, i, self: !world.falls && u.core === core }); else break; q = u; }
@@ -100,7 +102,7 @@ function describe() {
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
     const s = document.createElement('span'); s.textContent = world.falls ? '' : `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
-  }
+  } else if (world.well && mem.begun) road(core);
   stake(); document.title = 'The Board of Sand';
 }
 /** Three boards or more stand ready to fall: hear it once, when you come under them. */
@@ -110,7 +112,7 @@ const spotOf = (core, slot) => { const n = core.s.n, i = +slot.slice(1), r = i /
 /** The gold line, and under it what this board says of itself. Where there is room for one only, the one that matters more. */
 function stake() {
   const p = engine.cam.place, core = p.core, { text, chain } = omens.stake(p), way = omens.way(p);
-  $('stake').textContent = text; $('way').textContent = way.text; $('way').className = way.kind || '';
+  tally(); $('stake').textContent = text; $('way').textContent = way.text; $('way').className = way.kind || '';
   document.querySelector('.here').dataset.first = way.kind === 'shut' || way.text && chain < 3 ? 'way' : 'stake';
   $('deal').textContent = core.over ? 'Deal again' : 'New deal'; squeeze();
 }
@@ -122,19 +124,55 @@ function squeeze() {
   for (let i = 0; i < SPARE.length && low(); i++) box.dataset.spare = SPARE.slice(0, i + 1).join(' ');
 }
 const CHOOSE = 'Choose a cell to fall into.', THROUGH = 'Not from here. Go in through ', that = k => k.label.replace(/^(an?|the) /, 'this ');
+/* ---------- the well ---------- */
+const LAMP = '<svg viewBox="0 0 34 30" aria-hidden="true"><path class="flame" d="M28.6 1.4c3.4 4.4 4 7.200 1.900 9.600-1.500 1.600-4.300 1.400-5.300-.500-1.200-2.500.600-4.600 3.400-9.100Z"/><path class="clay" d="M2 14.500c4-1.200 10.500-1.700 17-.700l8.600-1.300c1.700-.200 2.600 1.900 1.300 3-1.900 1.700-4.300 3.800-6 5.900-1.700 3.700-5 6.100-9.600 6.100C6.800 27.500 2.800 22 2 14.500Z"/></svg>';
+const Num = n => { const w = num(n); return w[0].toUpperCase() + w.slice(1); }, make = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt !== undefined) x.textContent = txt; return x; };
+/** The picture of a gift, as big as a letter. */
+function little(id, ink = '#ece4d3', gap = '#2a221d') { const c = make('canvas'), g = c.getContext('2d'); c.width = c.height = 64; g.setTransform(.064, 0, 0, .064, 0, 0); g.px = .064; token(g, id, ink, gap); return c; }
+/** What there is to see of a descent: how deep, how many lamps, what you were given. */
+let tallied = '';
+function tally() {
+  const core = engine.cam.place.core, t = world.well?.tally(core) || null, box = $('run'), offers = t && !t.hub ? world.well.offers(core) : [], key = JSON.stringify([t, core.addr, core.over, offers]); if (key === tallied) return; tallied = key;
+  document.body.classList.toggle('well', !!t); document.body.classList.toggle('offer', offers.length > 0); box.hidden = !t || t.hub; $('hint').textContent = t && !t.hub ? `Hint (${t.hints})` : 'Hint'; for (const id of ['hint', 'deal']) $(id).disabled = !!t && (t.hub || core.over === 'won');
+  if (!t || t.hub) { $('offers').replaceChildren(); return; }
+  const head = make('p', 'floor', t.floors ? t.d > t.floors ? `Under the bottom` : `Floor ${t.d} of ${t.floors}` : `Floor ${t.d}`), lamps = make('p', 'lamps'), bag = make('div', 'bag');
+  lamps.setAttribute('role', 'img'); lamps.setAttribute('aria-label', `${Num(t.lit)} ${t.lit === 1 ? 'lamp burns' : 'lamps burn'}.` + (t.ember ? ` ${Num(t.ember)} will burn again when the lost board is won back.` : '') + (t.out ? ` ${Num(t.out)} ${t.out === 1 ? 'is' : 'are'} out.` : ''));
+  for (let i = 0; i < t.cap; i++) { const s = make('span', i < t.lit ? 'on' : i < t.lit + t.ember ? 'ember' : 'off'); s.innerHTML = LAMP; lamps.append(s); }
+  if (t.tablet) bag.append(make('span', 'tablet', `The tablet of ${t.called}`));
+  const count = {}; for (const id of t.gifts) count[id] = (count[id] || 0) + 1;
+  for (const id in count) {
+    if (id === 'oil' || id === 'reeds') continue; const g = GIFTS[id], b = make('button', id === 'knife' ? 'gift use' : 'gift'); b.append(little(id), make('span', '', id === 'knife' ? `Take back a move (${t.knife})` : g.short)); b.title = g.does; b.disabled = id === 'knife' && !t.knife;
+    b.onclick = () => { sound.unlock(); if (id === 'knife') { if (!flying()) world.well.cut(engine); } else say(`${g.name}. ${g.does}`, false, 4600); }; bag.append(b);
+  }
+  box.replaceChildren(head, lamps, bag);
+  $('offers').replaceChildren(...offers.map(([slot, id]) => {
+    const b = make('button', 'offer'), d = make('span'), child = world.child(core, slot), under = make('small', '', `${GIFTS[id].does} Under it: ${child.game.name}.`); d.append(make('b', '', GIFTS[id].name), under); b.append(little(id, '#17120f', '#c9bda6'), d);
+    b.onpointerenter = () => { if (engine.settled) { engine.hover = slot; engine.touch(60); peek(slot); } }; b.onpointerleave = () => { engine.hover = null; engine.touch(60); peek(null); }; b.onclick = () => { sound.unlock(); if (!flying() && core === engine.cam.place.core) fall(slot); };
+    return b;
+  }));
+}
+/** The way to the well, back to where you were in it, and up again. */
+function road(core) {
+  const w = world.well, t = w.tally(core), n = w.home, b = make('button'), s = make('span'), last = w.hub.s.last, go = addr => () => { if (!engine.lock && engine.settled) engine.travel(addr); };
+  if (!t) { s.textContent = n ? `${Num(n)} of eighteen tablets ${n === 1 ? 'is' : 'are'} home. ` : 'One place in here has a bottom. '; b.textContent = 'Go to the well'; b.onclick = go(w.addr); }
+  else if (t.hub) { const at = last && world.exists(last) && w.where(last), r = at && w.hub.s.runs[at.shaft]; if (!r) return; s.textContent = `You were on floor ${at.d}${r.floors ? ` of ${r.floors}` : ''} of a shaft. `; b.textContent = 'Go on there'; b.onclick = go(last); }
+  else { b.textContent = 'Up to the well'; b.onclick = go(w.addr); }
+  $('law').append(s, b);
+}
 let sayT = 0, told = null;      // told: the lost board that the words on the screen are about
-function say(t, hold) {
+function say(t, hold, ms = 3400) {
   clearTimeout(sayT); told = null; const e = $('say');
   if (!t) { e.classList.remove('on'); return; }
   e.textContent = t; e.classList.add('on'); $('inside').classList.remove('on');
-  if (!hold) sayT = setTimeout(() => e.classList.remove('on'), 3400);
+  if (!hold) sayT = setTimeout(() => e.classList.remove('on'), ms);
 }
 let pane = null, n = 0;
 function peek(id) {      // what is in the cell under the pointer?
   const e = $('inside');
   if (engine.choosing && engine.settled) { if (id) $('say').classList.remove('on'); else say(CHOOSE, true); }      // while a cell is being chosen, what is in it matters more than the invitation to choose
   if (!id || !engine.settled || engine.lock || $('say').classList.contains('on')) { e.classList.remove('on'); return; }
-  const core = engine.cam.place.core, cell = engine.cellOf(core, id), child = world.child(core, id);
+  const core = engine.cam.place.core, cell = engine.cellOf(core, id), special = world.well?.inside(core, id), child = special && !special.gift ? null : world.child(core, id);
+  if (special) { const b = document.createElement('b'), i = document.createElement('i'); b.textContent = special.what; i.textContent = special.tells + (special.gift ? ` Under it: ${child.game.name}.` : ''); e.replaceChildren(b, i); e.classList.add('on'); return; }
   const label = cell.label[0].toUpperCase() + cell.label.slice(1), b = document.createElement('b');
   b.textContent = child === core ? 'this very board' : child.game.name;
   const w = engine.choosing ? omens.inside(core, id) : '', i = document.createElement('i'); i.textContent = w;
@@ -144,6 +182,7 @@ function peek(id) {      // what is in the cell under the pointer?
 
 /** A board is over, and not won. There are always two ways on. */
 function lament(core, how) {
+  if (world.well?.of(core) && how !== 'draw') { const w = engine.wound(core), t = world.well.tally(core); return w ? `You lost this board, and ${t.lit ? 'a lamp' : 'the last lamp'} goes out. Win inside ${engine.cellOf(core, w).label}, and both come back.` : 'You lost this board, and a lamp goes out.'; }
   const w = engine.wound(core), deal = 'tap the board to deal again'; if (!w) return how === 'draw' ? 'Nobody won. Tap the board to deal again.' : 'You lost this board. Tap it to deal again.';
   return `${how === 'draw' ? 'Nobody won' : 'You lost this board'}. Win inside ${engine.cellOf(core, w).label} to undo it, or ${deal}.`;
 }
@@ -158,7 +197,7 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   arrive(p) { if (told && told !== p.core) say(''); describe(); foretell(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
   won(core, fell) { if (!wins()) mem.fell = 0; mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; if (fell && mem.fell >= 0) mem.fell++; },      // fell: to the win in one of its cells. Older saves do not know how many did
-  lost(core, how) { if (core === engine.cam.place.core) { say(lament(core, how), true); told = core; } },
+  lost(core, how) { if (core === engine.cam.place.core && !(world.well?.of(core) && world.well.run(world.well.of(core).shaft).over)) { say(lament(core, how), true); told = core; } },
   settled(place, k) { describe(); foretell(); if (k > 2) { const e = $('say'), was = e.classList.contains('on') ? e.textContent + ' ' : '', w = num(k); say(`${was}${w[0].toUpperCase()}${w.slice(1)} boards fell.`); sound.play('feast', place.core.level, { k }); } if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
   memory: () => mem,
   // what really happened, for whoever tells stories (stage/aleph-words.js)
@@ -175,7 +214,7 @@ let missing = false;
 const lit = new Promise(up => {
   Promise.resolve(engine.ready).then(() => { engine.touch(3000); return frames(14); }).then(up, e => { console.error(e); missing = true; window.late?.(); });      // no pieces, no game: say so (index.html)
   setTimeout(() => missing || up(), 15000);
-}).then(() => { document.body.classList.remove('dark'); });
+}).then(() => { document.body.classList.remove('dark'); }); engine.lit = lit;
 let ownHash = '';
 function setHash() { ownHash = '#' + world.law + '-' + engine.cam.place.core.addr; try { if (mem.begun && location.hash !== ownHash) location.replace(ownHash); } catch {} }
 addEventListener('hashchange', () => { if (location.hash === ownHash) return; const h = fromHash(); if (h) enter(h.law, h.addr); });
@@ -251,10 +290,15 @@ const mid = (slot, m = engine.cellM(engine.cam.place.core, slot)) => ({ x: m[0] 
 /** Play this, or, while the other side is still thinking, as soon as it has moved. */
 function act(a, again) { const core = engine.cam.place.core; if (core.over || !engine.busy(core)) return engine.play(a); if (!again) engine.later(core, () => act(a)); return true; }
 function tap(g) {
-  const core = engine.cam.place.core, id = g.slot || g.cell; if (engine.choosing) { if (id) { went = { x: g.x, y: g.y, t: engine.now }; fall(id); } return true; }
+  const core = engine.cam.place.core, id = g.slot || g.cell; if (!engine.choosing && id && world.well?.falls(core)) return into2(g, id); if (engine.choosing) { if (id) { went = { x: g.x, y: g.y, t: engine.now }; fall(id); } return true; }
   if (!core.over && engine.busy(core)) { if (!(near([g.x, g.y], [last1.x, last1.y], 24) && engine.now - last1.t < 350)) engine.later(core, () => tap(g)); return true; }      // a double click is one move, not two
   const done = engine.play({ type: 'tap', x: g.bx, y: g.by, slot: g.slot }) || (!g.slot && !!g.cell && engine.play({ type: 'tap', ...mid(g.cell) })); if (done) last1 = { x: g.x, y: g.y, t: engine.now }; return done;
 }
+/** In the well a tap falls. A finger cannot hover, so its first tap tells what is there and the second one goes in. */
+let armed = ''; const into2 = (g, id) => {
+  const core = engine.cam.place.core, k = core.addr + '/' + id; if (g.touch && armed !== k) { armed = k; $('say').classList.remove('on'); engine.cursor = id; engine.touch(60); peek(id); return true; }
+  armed = ''; went = { x: g.x, y: g.y, t: engine.now }; return engine.play({ type: 'tap', x: g.bx, y: g.by, slot: id });
+};
 const fall = id => { if (world.has(engine.cam.place.core, id)) engine.setChoosing(false); engine.dive(id); };
 const flick = (g, dx, dy) => act({ type: 'swipe', dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up', x: g.bx, y: g.by, slot: g.slot });
 
@@ -391,7 +435,7 @@ function key(e, k) {
   }
   if (k === 'Escape') engine.choosing ? engine.setChoosing(false) : $('climb').click();
   else if (k === 'e') $('fall').click(); else if (k === 'h') $('hint').click();
-  else if (k === 'r') $('deal').click(); else if (k === 'm') $('sound').click();
+  else if (k === 'r') $('deal').click(); else if (k === 'm') $('sound').click(); else if (k === 'z') world.well?.cut(engine);
 }
 
 /** A button pressed while the camera moves is pressed again when it is there. */
@@ -399,7 +443,7 @@ const ready = f => () => { sound.unlock(); if (!flying()) return f(); const to =
 $('climb').onclick = () => { sound.unlock(); engine.lock ? mem.begun && engine.hurry() : engine.out(); };
 $('fall').onclick = ready(() => { engine.setChoosing(!engine.choosing); if (engine.choosing && document.activeElement !== $('fall')) { const core = engine.cam.place.core; engine.cursor ||= engine.wound(core) || engine.shut(core) || engine.slotToward(null, 'up'); peek(engine.cursor); } });
 const hint = ready(() => {
-  const core = engine.cam.place.core; if (core.over === 'won') return; if (engine.busy(core)) return engine.later(core, hint); const a = engine.askHint();
+  const core = engine.cam.place.core; if (core.over === 'won') return; if (engine.busy(core)) return engine.later(core, hint); const dry = !core.over && !engine.shut(core) && world.well && !world.well.hint(core); if (dry) return say('You have no hints left. A bundle of reeds would bring four more.'); const a = engine.askHint();
   if (a?.enter) into(a.slot); else if (!a && !core.over) say('No hint for this position. Try winning inside a cell.');
 });
 /** The way on is inside a cell: take the hand there, and leave the falling to them. */
