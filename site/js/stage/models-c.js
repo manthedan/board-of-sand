@@ -126,6 +126,8 @@ const FIRE = {
     float f = pow(1. - max(0., dot(-V, n)), 4.); vec3 col = mix(vec3(.020, .022, .030), vec3(.30, .105, .012), lit); col *= .7 + .6 * n2(q * 9. + 3.); col += vec3(.05, .09, .2) * (.10 + f) * (1. - lit * .7);
     col += lit * (vec3(1.6, .95, .32) * exp(-dist * dist * 420.) + vec3(.9, .30, .04) * exp(-dist * 9.) * .5); col *= smoothstep(.262, .235, length(q)) * .75 + .25; gl_FragColor = vec4(col, 1.); }`],
 };
+/** a flame carried close to the eye (burden.js): it is sharp, whatever lies behind it */
+FIRE.torch = [FIRE.flame[0], FIRE.flame[1].replace('* 1.12, 1.)', '* 1.12, clamp(body * 2.2, 0., 1.))')];
 /** Give a pool model its own paint. It borrows the clock and the eye from the stone. */
 function kindle(pool, name, blend, order) {
   const [v, f] = FIRE[name], { uTime, uEye, uClear } = pool.mat.uniforms;
@@ -152,11 +154,12 @@ function lamp(seg, k) {
 function lamps(pool) {
   const [a, oilA] = lamp(88, 2), [b, oilB] = lamp(44, 1); pool.model('lamp', a, b); pool.model('oil', oilA, oilB);
   pool.model('ember', lathe([[.03, 0], [.034, .018], [.022, .04], [0, .046]], 10));
-  pool.model('flame', quad(-.5, .5, 0, 1)); pool.model('pool', quad(-1.3, 1.3, -1.3, 1.3, .34)); pool.model('smoke', quad(-.5, .5, 0, 1));
+  pool.model('flame', quad(-.5, .5, 0, 1)); pool.model('torch', quad(-.5, .5, 0, 1)); pool.model('pool', quad(-1.3, 1.3, -1.3, 1.3, .34)); pool.model('smoke', quad(-.5, .5, 0, 1));
   kindle(pool, 'pool', { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor }, 3);
   kindle(pool, 'oil', { transparent: false, depthWrite: true, side: THREE.FrontSide }, 0);
   kindle(pool, 'smoke', { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, 5);
   kindle(pool, 'flame', { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }, 6);
+  kindle(pool, 'torch', { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }, 6);
 }
 
 /* ---------- baked pieces: tools/sc-bake.mjs writes them ---------- */

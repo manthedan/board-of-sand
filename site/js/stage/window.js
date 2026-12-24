@@ -4,7 +4,7 @@
 // hour (light.js). All of it hangs on the camera's rail, so a hand on the wheel can stop anywhere and turn round.
 import * as THREE from 'three';
 import { M, clamp, lerp, ss, hash, palette } from '../lib.js';
-import { AT, WIDE, LAMP, COLD, FLAME, hourAt, blend } from './light.js';
+import { AT, WIDE, LAMP, COLD, FLAME, hourAt, deepHour, blend } from './light.js';
 
 const u = v => ({ value: v }), V4 = () => new THREE.Vector4();
 const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = true;
@@ -118,7 +118,7 @@ export class Hall {
     const s = this.stage, c = s.cam, p = c.place; if (!p) return; const q = c.slot ? s.target() : null, t = q ? c.t : 0, now = s.now, dt = clamp(now - this.at, 0, 100), still = s.reduced; this.at = now;
     const a = s.aleph?.where?.() ?? -1, own = a < 0 ? 0 : a < IN ? ss(0, IN * .92, a) : a < OUT ? 1 : 1 - ss(OUT, 1, a);      // 1: the Aleph's own light, which is the lamp's
     // the hour: two floors, and how far you are between them
-    const land = s.world.land, h = this.level = lerp(p.core.level, q ? q.core.level : 0, q ? t : 0) - land, v = hourAt(h, this.now); if (own) blend(v, LAMP, own, v);
+    const land = s.world.land, W0 = s.world.well, deep = c => { const at = W0?.of(c); return at && !at.hub ? deepHour(at.d, W0.run(at.shaft).floors) : null; }, dp = deep(p.core), dq = q && deep(q.core), v = dp || dq ? blend(dp || hourAt(p.core.level - land, this.now), q ? dq || hourAt(q.core.level - land, this.tmp) : dp, q ? t : 0, this.now) : hourAt(lerp(p.core.level, q ? q.core.level : 0, q ? t : 0) - land, this.now); if (own) blend(v, LAMP, own, v);
     // the air of the two cells
     const A = this.airOf(p), B = this.airOf(q), k = q ? ss(.12, .95, t) : 0, air = f => (lerp(A?.[f] || 0, B?.[f] || 0, k)) * (1 - own), warm = air('warm'); this.gust = still ? 0 : air('flicker');
     if (warm < 0) blend(v, COLD, -warm, v); else if (warm > 0) blend(v, FLAME, warm, v);

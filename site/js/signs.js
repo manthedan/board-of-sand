@@ -7,6 +7,9 @@ const loop = (g, pts, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin 
 const arc = (g, x, y, r, a, b, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); };
 const oval = (g, x, y, rx, ry, c, turn = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, turn, 0, TAU); g.fill(); };
 
+/** What is drawn next lies on what was drawn before. */
+const over = g => { if (g.zh) g.at(g.zh[0], g.zh[1] + 8); };
+
 const GAME = {
   ur(g, c, gap) { rosette(g, 500, 500, 360, c, gap); },
   tictactoe(g, c) { for (const k of [385, 615]) { line(g, [[k, 170], [k, 830]], 62, c); line(g, [[170, k], [830, k]], 62, c); } },
@@ -29,17 +32,23 @@ const GAME = {
   deep(g, c) { for (const r of [370, 262, 154]) ring(g, 500, 500, r, 44, c); disc(g, 500, 500, 62, c); },
 };
 const GIFT = {
-  oil(g, c, gap) { poly(g, [[440, 330], [560, 330], [740, 640], [700, 800], [300, 800], [260, 640]], c); box(g, 430, 190, 140, 150, c, 20); box(g, 390, 165, 220, 58, c, 26); g.fillStyle = gap; g.beginPath(); g.moveTo(500, 460); g.quadraticCurveTo(610, 610, 500, 700); g.quadraticCurveTo(390, 610, 500, 460); g.fill(); },
+  oil(g, c, gap) { poly(g, [[440, 330], [560, 330], [740, 640], [700, 800], [300, 800], [260, 640]], c); box(g, 430, 190, 140, 150, c, 20); box(g, 390, 165, 220, 58, c, 26); over(g); g.fillStyle = gap; g.beginPath(); g.moveTo(500, 460); g.quadraticCurveTo(610, 610, 500, 700); g.quadraticCurveTo(390, 610, 500, 460); g.fill(); },
   reeds(g, c, gap) { for (const [x, t] of [[-1, -170], [0, 0], [1, 170]]) { line(g, [[500 + x * 50, 830], [500 + x * 60, 560], [500 + t, 210]], 54, c); oval(g, 500 + t * 1.02, 270, 46, 120, c, t / 640); } line(g, [[400, 640], [600, 640]], 62, c); },
-  wine(g, c, gap) { oval(g, 500, 590, 220, 250, c); box(g, 425, 240, 150, 150, c, 10); box(g, 370, 200, 260, 66, c, 28); arc(g, 330, 400, 90, 1.7, 4.4, 42, c); arc(g, 670, 400, 90, -1.3, 1.4, 42, c); line(g, [[340, 580], [660, 580]], 34, gap, 'butt'); },
+  wine(g, c, gap) { oval(g, 500, 590, 220, 250, c); box(g, 425, 240, 150, 150, c, 10); box(g, 370, 200, 260, 66, c, 28); arc(g, 330, 400, 90, 1.7, 4.4, 42, c); arc(g, 670, 400, 90, -1.3, 1.4, 42, c); over(g); line(g, [[340, 580], [660, 580]], 34, gap, 'butt'); },
   sand(g, c) { for (const [y, w] of [[350, 200], [510, 300], [670, 360]]) { g.strokeStyle = c; g.lineWidth = 62; g.lineCap = 'round'; g.beginPath(); g.moveTo(500 - w, y); g.quadraticCurveTo(500 - w / 2, y - 120, 500, y); g.quadraticCurveTo(500 + w / 2, y + 120, 500 + w, y); g.stroke(); } },
-  bread(g, c, gap) { oval(g, 500, 530, 350, 235, c, -.12); for (const x of [-150, 0, 150]) line(g, [[500 + x - 50, 640 - x * .1], [500 + x + 50, 430 - x * .1]], 40, gap); },
+  bread(g, c, gap) { oval(g, 500, 530, 350, 235, c, -.12); over(g); for (const x of [-150, 0, 150]) line(g, [[500 + x - 50, 640 - x * .1], [500 + x + 50, 430 - x * .1]], 40, gap); },
   knife(g, c, gap) { poly(g, [[190, 640], [300, 540], [780, 190], [820, 300], [420, 720], [300, 750]], c); line(g, [[330, 660], [190, 810]], 100, c); },
   beads(g, c, gap) { for (let i = 0; i < 9; i++) { const a = -2.2 + i * .55; disc(g, 500 + Math.cos(a + Math.PI / 2 + .02) * 270, 440 + Math.sin(a + Math.PI / 2 + .02) * 270, i === 4 ? 96 : 66, c); } line(g, [[330, 210], [430, 150]], 34, c); line(g, [[670, 210], [570, 150]], 34, c); },
   shell(g, c) { g.strokeStyle = c; g.lineWidth = 76; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= 70; i++) { const a = i / 70 * TAU * 2.35 + .6, r = 34 + 300 * (i / 70) ** 1.25; i ? g.lineTo(500 + Math.cos(a) * r, 500 + Math.sin(a) * r) : g.moveTo(500 + Math.cos(a) * r, 500 + Math.sin(a) * r); } g.stroke(); },
   scales(g, c) { line(g, [[500, 200], [500, 800]], 54, c); line(g, [[190, 300], [810, 300]], 54, c); line(g, [[340, 810], [660, 810]], 60, c); for (const x of [215, 785]) { line(g, [[x, 300], [x - 105, 560]], 26, c); line(g, [[x, 300], [x + 105, 560]], 26, c); g.fillStyle = c; g.beginPath(); g.arc(x, 555, 135, 0, Math.PI); g.closePath(); g.fill(); } },
   honey(g, c, gap) { for (const [x, y] of [[500, 325], [345, 590], [655, 590]]) loop(g, Array.from({ length: 6 }, (_, i) => [x + 150 * Math.sin(i * TAU / 6), y - 150 * Math.cos(i * TAU / 6)]), 50, c); disc(g, 345, 590, 86, c); },
-  thread(g, c, gap) { disc(g, 470, 500, 290, c); for (const k of [-120, 0, 120]) line(g, [[470 + k - 130, 500 + k * .4 - 190 + Math.abs(k) * .5], [470 + k + 130, 500 + k * .4 + 190 - Math.abs(k) * .5]], 26, gap); g.strokeStyle = c; g.lineWidth = 44; g.lineCap = 'round'; g.beginPath(); g.moveTo(640, 720); g.quadraticCurveTo(760, 850, 850, 760); g.stroke(); },
+  thread(g, c, gap) { disc(g, 470, 500, 290, c); over(g); for (const k of [-120, 0, 120]) line(g, [[470 + k - 130, 500 + k * .4 - 190 + Math.abs(k) * .5], [470 + k + 130, 500 + k * .4 + 190 - Math.abs(k) * .5]], 26, gap); g.strokeStyle = c; g.lineWidth = 44; g.lineCap = 'round'; g.beginPath(); g.moveTo(640, 720); g.quadraticCurveTo(760, 850, 850, 760); g.stroke(); },
 };
 export const sign = (g, id, ink, gap) => GAME[id](g, ink, gap);
 export const token = (g, id, ink, gap) => GIFT[id](g, ink, gap);
+/** A gift as it lies in a cell: a disc of shell with its picture cut into it. z: in stone, the height it lies at. */
+export function medal(g, id, z = 0) {
+  const on = (a, h) => g.carve && g.at(z + a, h), clay = '#c9bda6';
+  on(0, 100); disc(g, 500, 500, 452, INK); on(0, 150); disc(g, 500, 500, 420, PALE); on(150, 22); ring(g, 500, 500, 392, 26, clay); g.save(); g.translate(500, 500); g.scale(.72, .72); g.translate(-500, -500); on(150, 40); token(g, id, INK, PALE); g.restore(); if (g.carve) { g.at(); g.top = z + 200; }
+}
+const INK = '#17120f', PALE = '#ece4d3';

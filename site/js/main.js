@@ -128,25 +128,26 @@ const CHOOSE = 'Choose a cell to fall into.', THROUGH = 'Not from here. Go in th
 const LAMP = '<svg viewBox="0 0 34 30" aria-hidden="true"><path class="flame" d="M28.6 1.4c3.4 4.4 4 7.200 1.900 9.600-1.500 1.600-4.300 1.400-5.300-.500-1.200-2.500.600-4.600 3.400-9.100Z"/><path class="clay" d="M2 14.500c4-1.200 10.500-1.700 17-.700l8.600-1.300c1.700-.200 2.600 1.900 1.300 3-1.900 1.700-4.300 3.800-6 5.900-1.700 3.700-5 6.100-9.600 6.100C6.800 27.500 2.800 22 2 14.500Z"/></svg>';
 const Num = n => { const w = num(n); return w[0].toUpperCase() + w.slice(1); }, make = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt !== undefined) x.textContent = txt; return x; };
 /** The picture of a gift, as big as a letter. */
-function little(id, ink = '#ece4d3', gap = '#2a221d') { const c = make('canvas'), g = c.getContext('2d'); c.width = c.height = 64; g.setTransform(.064, 0, 0, .064, 0, 0); g.px = .064; token(g, id, ink, gap); return c; }
+function little(id, ink = '#17120f', gap = '#c9bda6') { const c = make('canvas'), g = c.getContext('2d'); c.width = c.height = 64; g.setTransform(.064, 0, 0, .064, 0, 0); g.px = .064; token(g, id, ink, gap); return c; }
 /** What there is to see of a descent: how deep, how many lamps, what you were given. */
 let tallied = '';
 function tally() {
   const core = engine.cam.place.core, t = world.well?.tally(core) || null, box = $('run'), offers = t && !t.hub ? world.well.offers(core) : [], key = JSON.stringify([t, core.addr, core.over, offers]); if (key === tallied) return; tallied = key;
-  document.body.classList.toggle('well', !!t); document.body.classList.toggle('offer', offers.length > 0); box.hidden = !t || t.hub; $('hint').textContent = t && !t.hub ? `Hint (${t.hints})` : 'Hint'; for (const id of ['hint', 'deal']) $(id).disabled = !!t && (t.hub || core.over === 'won');
-  if (!t || t.hub) { $('offers').replaceChildren(); return; }
-  const head = make('p', 'floor', t.floors ? t.d > t.floors ? `Under the bottom` : `Floor ${t.d} of ${t.floors}` : `Floor ${t.d}`), lamps = make('p', 'lamps'), bag = make('div', 'bag');
+  document.body.classList.toggle('well', !!t); document.body.classList.toggle('hub', !!t?.hub); document.body.classList.toggle('offer', offers.length > 0); box.hidden = !t || t.hub; $('hint').textContent = t && !t.hub ? `Hint (${t.hints})` : 'Hint'; for (const id of ['hint', 'deal']) $(id).disabled = !!t && (t.hub || core.over === 'won');
+  if (!t || t.hub) { $('offers').replaceChildren(); $('bag').replaceChildren(); return; }
+  const head = make('p', 'floor', t.floors ? t.d > t.floors ? `Under the bottom` : `Floor ${t.d} of ${t.floors}` : `Floor ${t.d}`), lamps = make('p', 'lamps'), bag = $('bag'); bag.replaceChildren();
   lamps.setAttribute('role', 'img'); lamps.setAttribute('aria-label', `${Num(t.lit)} ${t.lit === 1 ? 'lamp burns' : 'lamps burn'}.` + (t.ember ? ` ${Num(t.ember)} will burn again when the lost board is won back.` : '') + (t.out ? ` ${Num(t.out)} ${t.out === 1 ? 'is' : 'are'} out.` : ''));
   for (let i = 0; i < t.cap; i++) { const s = make('span', i < t.lit ? 'on' : i < t.lit + t.ember ? 'ember' : 'off'); s.innerHTML = LAMP; lamps.append(s); }
+  if (t.cap > 5) lamps.classList.add('many');
   if (t.tablet) bag.append(make('span', 'tablet', `The tablet of ${t.called}`));
   const count = {}; for (const id of t.gifts) count[id] = (count[id] || 0) + 1;
   for (const id in count) {
-    if (id === 'oil' || id === 'reeds') continue; const g = GIFTS[id], b = make('button', id === 'knife' ? 'gift use' : 'gift'); b.append(little(id), make('span', '', id === 'knife' ? `Take back a move (${t.knife})` : g.short)); b.title = g.does; b.disabled = id === 'knife' && !t.knife;
+    if (id === 'oil' || id === 'reeds') continue; const g = GIFTS[id], b = make('button', id === 'knife' ? 'gift use' : 'gift'); b.append(little(id), make('span', id === 'knife' ? '' : 'told', id === 'knife' ? `Take back a move (${t.knife})` : g.short)); b.title = `${g.name}. ${g.does}`; b.disabled = id === 'knife' && !t.knife;
     b.onclick = () => { sound.unlock(); if (id === 'knife') { if (!flying()) world.well.cut(engine); } else say(`${g.name}. ${g.does}`, false, 4600); }; bag.append(b);
   }
-  box.replaceChildren(head, lamps, bag);
+  box.replaceChildren(head, lamps);
   $('offers').replaceChildren(...offers.map(([slot, id]) => {
-    const b = make('button', 'offer'), d = make('span'), child = world.child(core, slot), under = make('small', '', `${GIFTS[id].does} Under it: ${child.game.name}.`); d.append(make('b', '', GIFTS[id].name), under); b.append(little(id, '#17120f', '#c9bda6'), d);
+    const b = make('button', 'offer'), d = make('span'), child = world.child(core, slot), under = make('small', '', `${GIFTS[id].does} Under it: ${child.game.name}.`); d.append(make('b', '', GIFTS[id].name), under); b.append(little(id), d);
     b.onpointerenter = () => { if (engine.settled) { engine.hover = slot; engine.touch(60); peek(slot); } }; b.onpointerleave = () => { engine.hover = null; engine.touch(60); peek(null); }; b.onclick = () => { sound.unlock(); if (!flying() && core === engine.cam.place.core) fall(slot); };
     return b;
   }));
@@ -160,8 +161,8 @@ function road(core) {
   $('law').append(s, b);
 }
 let sayT = 0, told = null;      // told: the lost board that the words on the screen are about
-function say(t, hold, ms = 3400) {
-  clearTimeout(sayT); told = null; const e = $('say');
+function say(t, hold, ms = 3400, about = null) {
+  clearTimeout(sayT); told = about; const e = $('say');
   if (!t) { e.classList.remove('on'); return; }
   e.textContent = t; e.classList.add('on'); $('inside').classList.remove('on');
   if (!hold) sayT = setTimeout(() => e.classList.remove('on'), ms);
@@ -182,7 +183,7 @@ function peek(id) {      // what is in the cell under the pointer?
 
 /** A board is over, and not won. There are always two ways on. */
 function lament(core, how) {
-  if (world.well?.of(core) && how !== 'draw') { const w = engine.wound(core), t = world.well.tally(core); return w ? `You lost this board, and ${t.lit ? 'a lamp' : 'the last lamp'} goes out. Win inside ${engine.cellOf(core, w).label}, and both come back.` : 'You lost this board, and a lamp goes out.'; }
+  if (world.well?.of(core) && how !== 'draw') { return world.well.tally(core).lit ? 'You lost, and a lamp goes out.' : 'You lost, and the last lamp goes out.'; }      // what can be done about it stands above, for as long as it can be done
   const w = engine.wound(core), deal = 'tap the board to deal again'; if (!w) return how === 'draw' ? 'Nobody won. Tap the board to deal again.' : 'You lost this board. Tap it to deal again.';
   return `${how === 'draw' ? 'Nobody won' : 'You lost this board'}. Win inside ${engine.cellOf(core, w).label} to undo it, or ${deal}.`;
 }

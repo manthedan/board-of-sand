@@ -13,12 +13,14 @@ import { environment, lamps } from './light.js';
 import { Lens } from './post.js';
 import { Hall } from './window.js';
 import { Dust } from './dust.js';
+import { Burden } from './burden.js';
 import { Sand } from './sand.js';
 import { Aleph } from './aleph.js';
 import { sculpt } from './models.js';
 import { stand } from './cube3.js';
 import { yard } from './maze3.js';
 import { Painter, PIC } from './painter.js';
+import { medal } from '../signs.js';
 
 const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, see stone.js)
 const DYES = [M.malachite, M.lapis, M.carnelian, M.turquoise, M.amethyst, M.jasper, M.slate, M.rose];      // for boards so far out that nobody has seen what they lie in
@@ -38,7 +40,7 @@ export function lift3(m, z = 0, k = 1) {
 
 export class Stage extends Engine {
   constructor(...a) {
-    super(...a); this.sand = new Sand(this); this.aleph = new Aleph(this); this.dust = new Dust(this); this.fx = [this.sand, this.aleph, this.dust];
+    super(...a); this.sand = new Sand(this); this.aleph = new Aleph(this); this.dust = new Dust(this); this.burden = new Burden(this); this.fx = [this.sand, this.aleph, this.dust];
     stand(this); yard(this);
     this.ready = sculpt(this.pool).then(() => { this.recarve(); });
   }
@@ -90,14 +92,14 @@ export class Stage extends Engine {
   /* ---------- looking through the stone, before you fall ---------- */
   /** A cell someone is choosing comes up out of its board, grows, and what stands on it turns to sand: under it is the board you would fall into. Null: this cell is as it always is. */
   pane(core, id, m, c = this.carving(core)) {
-    const g = this.glass.size && core === this.cam.place.core && this.glass.get(id); if (!g || !g.x) return null; const k = scaleOf(m), K = lerp(1, Math.max(1.12, (this.finger ? .48 : .4) / k), g.x), h = 500 * k * K;
+    const g = this.glass.size && core === this.cam.place.core && this.glass.get(id); if (!g || !g.x) return null; const p = c.cells.get(id), k = scaleOf(m), K = lerp(1, Math.max(1.12, (this.finger ? .48 : .4) / k), g.x), h = 500 * k * K;
     const x0 = m[0] * 500 + m[2] * 500 + m[4], y0 = m[1] * 500 + m[3] * 500 + m[5], edge = (v, o) => clamp(v, h - o, 1000 - h + o); let x = edge(x0, 24), y = edge(y0, 24);
     if (this.finger) { y = Math.max(h - 70, y0 - h - 80); if (y + h > y0 - 60) x = edge(x0 + (x0 < 500 ? 1 : -1) * (h + 90), 40); }      // not under the finger: above it, or if there is no room, beside it
     x = lerp(x0, x, g.x); y = lerp(y0, y, g.x); const A = [m[0] * K, m[1] * K, m[2] * K, m[3] * K]; c.tall ??= Math.max(core.type === 'lights' ? 1150 : 0, ...[...c.cells.values()].map(p => p.h)) / 1000;      // a flame stands higher than its lamp
-    return { x: g.x, clear: g.held ?? g.x, m: [...A, x - (A[0] + A[2]) * 500, y - (A[1] + A[3]) * 500], z: g.x * (Math.min(1.7, c.tall) * k + .05) };
+    return { x: g.x, clear: g.held ?? g.x, m: [...A, x - (A[0] + A[2]) * 500, y - (A[1] + A[3]) * 500], z: g.x * (p && p.brim > p.top ? (p.brim - p.top * K) / 1000 * k + .08 : Math.min(1.7, c.tall) * k + .05) };
   }
   panes() {
-    const c = this.cam, core = c.place.core, G = this.glass, id = this.choosing && this.settled && !core.game.board3 ? this.cursor || this.hover : null; if (this.glazed !== core) { G.clear(); this.glazed = core; } if (id && !G.has(id)) G.set(id, { x: 0, v: 0 });
+    const c = this.cam, core = c.place.core, G = this.glass, W = this.world.well, look = this.choosing || W && this.settled && W.falls(core) && !W.offers(core).length, over = look && this.settled && !core.game.board3 ? this.cursor || this.hover : null, id = over && (!W || W.open(core, over)) ? over : null; if (this.glazed !== core) { G.clear(); this.glazed = core; } if (id && !G.has(id)) G.set(id, { x: 0, v: 0 });
     for (const [k, g] of G) {
       if (c.slot === k) { g.held ??= g.x; g.x = g.held * (1 - ss(0, .85, c.t)); g.v = 0; continue; } g.held = undefined;      // falling into it: it sinks back into its seat while you come closer, and stays clear
       const to = k === id ? 1 : 0; if (this.reduced) g.x = to; else { g.v += (to - g.x) * .15; g.v *= .66; g.x += g.v; } if (Math.abs(g.x - to) + Math.abs(g.v) > .003) this.touch(50); else { g.x = to; g.v = 0; if (!to) G.delete(k); }
@@ -131,11 +133,12 @@ export class Stage extends Engine {
     const v = core.v, now = this.now, fresh = !c || c.ver !== core.ver, until = fresh && c ? now + 950 : c ? c.until : 0, { game, s } = core, R = this.relief(game), pal = palette(tint), C = this.carver;
     Object.assign(n, { ver: core.ver, tint, pass: v.pass, at: now, until: v.wasLive ? now + 60 : until, cells: new Map() });
     if (n.until > now) this.touch(n.until - now + 20);
+    const well = core.over === 'won' && this.world.well;      // where gifts are laid out
     C.reset(1); game.base(C, s, pal, v, now); if (C.ops[0] && !C.ops[0].zh) C.ops[0].zh = [-TRAY * 1000, TRAY * 1000]; stack(C.ops, 0, R.base, R.base);
     n.base = this.flat(C.ops, pal.bg, R.bevel);
     const cut = e => {
-      C.reset(1); game.cell?.(C, s, e.k, pal, v, now); const under = C.ops[0]?.color || pal.bg, h = stack(C.ops, 0, R.tile, R.tileStep), top = C.top ?? h, tile = this.flat(C.ops, under, R.bevel);
-      C.reset(1); game.face?.(C, s, e.k, pal, v, now); const H = Math.max(stack(C.ops, top + 1, R.piece, R.pieceStep), C.top ?? 0); return { tile, top, face: this.flat(C.ops, under, R.bevel), h: C.ops.length ? H : top };
+      C.reset(1); game.cell?.(C, s, e.k, pal, v, now); const under = C.ops[0]?.color || pal.bg, h = stack(C.ops, 0, R.tile, R.tileStep), top = C.top ?? h, brim = C.brim ?? top, tile = this.flat(C.ops, under, R.bevel);
+      const gift = well && well.gift(core, e.k.id); C.reset(1); gift ? medal(C, gift, top) : game.face?.(C, s, e.k, pal, v, now); const H = Math.max(stack(C.ops, top + 1, R.piece, R.pieceStep), C.top ?? 0); return { tile, top, brim, face: this.flat(C.ops, under, R.bevel), h: C.ops.length ? H : top };
     };
     for (const e of map.values()) if (!e.k.hide || game.slot3) { yield; n.cells.set(e.k.id, cut(e)); }      // in the round, what is hidden may still be on the way to you
     yield; n.ghosts = v.ghosts ? v.ghosts.map(e => [e, cut(e)]) : null;
@@ -226,7 +229,7 @@ export class Stage extends Engine {
     this.embers(way);
     this.aim(); this.pool.begin(); this.plates.begin(); for (const f of this.fx) f.begin?.(this); this.shadowDirty = true;
     this.board(p.core, M4, tint, 0, c.place, 0, 1, hops);
-    this.decorate(); for (const f of this.fx) f.frame(this);
+    this.decorate(); this.burden.lay(); for (const f of this.fx) f.frame(this);
     this.pool.end(); this.plates.end();
     this.shoot();
     if (this.tick % 120 === 0) { this.tidy(); this.sweep3(); }
@@ -293,7 +296,7 @@ export class Stage extends Engine {
           if (r < .9 && this.world.loopAt(core, id)) this.aleph.orb(core, id, new THREE.Matrix4().set(...w, 0, 0, 0, 1), p.top / 1000, on ? 1 - ss(.3, .8, r) : 1, own);
         } else if (al > .01) this.touch(60);
       }
-      if (on && path.ember > .01) this.put(this.rim(core, p.top, EMBER, 17, 15, 10 + path.ember * HEAT), w, 0, 1, sd);
+      if (on && path.ember > .01) this.put(this.rim(core, p.brim, EMBER, 17, 15, 10 + path.ember * HEAT), w, 0, 1, sd);
       if (veil < .995) this.put(p.face, w, veil, own, sd, rise, tone, ta, far || cpx < (this.low && !few ? 260 : here || mine ? 60 : 130));
     };
     // the way in comes first: what you look at has first call on the frame's time
@@ -306,7 +309,7 @@ export class Stage extends Engine {
   pxAt(m) { const e = m.elements, s = m.getMaxScaleOnAxis(), d = Math.max(.3, v1.set(e[12], e[13], e[14]).distanceTo(this.eye.position)); return s * this.focal / d; }
 
   springs() {
-    const core = this.cam.place.core, id = this.settled && !core.over && !core.v.grip ? this.cursor || this.hover : null, L = core.v.lift3 ||= new Map(); if (id && !L.has(id)) L.set(id, { x: 0, v: 0 });
+    const core = this.cam.place.core, id = this.settled && (!core.over || this.falls(core)) && !core.v.grip ? this.cursor || this.hover : null, L = core.v.lift3 ||= new Map(); if (id && !L.has(id)) L.set(id, { x: 0, v: 0 });
     for (const [k, s] of L) { const to = k === id ? .075 : 0; s.v += (to - s.x) * .12; s.v *= .72; s.x += s.v; if (Math.abs(s.x - to) + Math.abs(s.v) > 4e-4) this.touch(50); else { s.x = to; if (!to) L.delete(k); } }
   }
 
@@ -315,11 +318,12 @@ export class Stage extends Engine {
     const core = this.cam.place.core; if (!this.settled) return; const v = core.v, C = this.carver, map = this.layout(core, v.tint), mark = (id, col, w, z, glow, at) => {
       if (core.game.mark3 && core.game.mark3(this, core, id, col, w, z, glow)) return;
       const e = map.get(id) || (at && { k: { id }, m: at }); if (!e) return; const f = this.seat3(core, e).elements, c = this.carving(core).cells.get(id);
-      this.put(this.rim(core, c ? c.top : 0, col, w, z, glow), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
+      this.put(this.rim(core, c ? c.brim : 0, col, w, z, glow), [f[0], f[4], f[8], f[12], f[1], f[5], f[9], f[13], f[2], f[6], f[10], f[14]], 0, 1, 3);
     };
     const door = this.wound(core) || this.choosing && this.shut(core);      // the way on: into a lost board through the piece that beat you, into a shut one through the cell that holds the key
     if (this.choosing) { for (const e of map.values()) if (!e.k.hide) { const way = e.k.id === door || !core.over && this.world.loaded(core, e.k.id); mark(e.k.id, way ? EMBER : M.gold, way ? 56 : 30, 4, way ? GLOW : .5 + .4 * Math.sin(this.now / 260)); } } else if (door && !this.lock) { mark(door, EMBER, 56, 4, GLOW); this.touch(60); }
-    const h = this.cursor || this.hover; if (h && !v.grip && map.has(h) && (!core.over || this.choosing)) mark(h, this.cursor || this.choosing ? M.gold : M.shell, this.cursor || this.choosing ? 54 : 26, 6, this.cursor || this.choosing ? 1.4 : .35);
+    const falls = this.falls(core), h = this.cursor || this.hover, gold = this.cursor || this.choosing || falls; if (falls && this.world.well.offers(core).length) { for (const [id] of this.world.well.offers(core)) if (id !== h) mark(id, M.gold, 30, 4, this.reduced ? .8 : .55 + .45 * Math.sin(this.now / 420)); if (!this.reduced) this.touch(60); }
+    if (h && !v.grip && map.has(h) && (!core.over || this.choosing || falls)) mark(h, gold ? M.gold : M.shell, gold ? 54 : 26, 6, gold ? 1.4 : .35);
     if (this.hint) {
       const p = (this.now - this.hint.t0) / 2400;
       if (p < 1) { const a = this.hint.a, g = 1.2 + Math.sin(this.now / 150); if (a.slot && map.has(a.slot)) { mark(a.slot, M.gold, 70, 8, g); if (a.to) mark(a.to, M.gold, 70, 8, g); } this.arrow(core, a, map, g); this.touch(60); } else this.hint = null;
@@ -402,19 +406,19 @@ export class Stage extends Engine {
   onPlane(ray, m4) { const i = m4.clone().invert(), o = v1.copy(ray.origin).applyMatrix4(i), d = v2.copy(ray.direction).transformDirection(i); if (Math.abs(d.z) < 1e-6) return null; const k = -o.z / d.z; return k > 0 ? [o.x + d.x * k, o.y + d.y * k] : null; }
   toBoard(x, y) {
     if (!this.focal) return [-1, -1]; const core = this.cam.place.core, at = core.game.toBoard3 && core.game.toBoard3(this, core, x, y); if (at) return at; const c = this.carving(core), W = this.rail3(this.cam.place, this.cam.slot, this.cam.t), first = c.cells.values().next().value, k = first ? scaleOf(this.layout(core, core.v.tint).values().next().value.m) : 0;
-    const p = this.onPlane(this.ray(x, y), W.multiply(new THREE.Matrix4().makeTranslation(0, 0, first ? first.top / 1000 * k : 0))); return p ? [(p[0] + .5) * 1000, (.5 - p[1]) * 1000] : [-1, -1];
+    const p = this.onPlane(this.ray(x, y), W.multiply(new THREE.Matrix4().makeTranslation(0, 0, first ? first.brim / 1000 * k : 0))); return p ? [(p[0] + .5) * 1000, (.5 - p[1]) * 1000] : [-1, -1];
   }
   toScreen(x, y) {
-    const core = this.cam.place.core, c = this.carving(core), first = c.cells.values().next().value, k = first ? scaleOf(this.layout(core, core.v.tint).values().next().value.m) : 0, p = v1.set(x / 1000 - .5, .5 - y / 1000, first ? first.top / 1000 * k : 0).applyMatrix4(this.rail3(this.cam.place, null, 0)).project(this.eye);
+    const core = this.cam.place.core, c = this.carving(core), first = c.cells.values().next().value, k = first ? scaleOf(this.layout(core, core.v.tint).values().next().value.m) : 0, p = v1.set(x / 1000 - .5, .5 - y / 1000, first ? first.brim / 1000 * k : 0).applyMatrix4(this.rail3(this.cam.place, null, 0)).project(this.eye);
     return [(p.x + 1) / 2 * this.W, (1 - p.y) / 2 * this.H];
   }
   slotAt(x, y) {
     if (!this.focal) return null; const core = this.cam.place.core; if (core.game.pick3) return core.game.pick3(this, core, x, y); const W = this.rail3(this.cam.place, this.cam.slot, this.cam.t), ray = this.ray(x, y), c = this.carving(core), list = [...this.layout(core, core.v.tint).values()]; let best = null, d = 1e9;
     for (const e of list) {
       if (e.k.hide) continue; const p = c.cells.get(e.k.id), m = this.cur(e, core.v.D), X = core.game.slot3 ? core.game.slot3(THREE, e.k, m, core.s, core.v, this.now) : null, L = new THREE.Matrix4().multiplyMatrices(W, X || lift3(m, 0));
-      const i = L.invert(), o = v1.copy(ray.origin).applyMatrix4(i), q = v2.copy(ray.direction).applyMatrix3(new THREE.Matrix3().setFromMatrix4(i)); const top = (p ? p.top : 0) / 1000, k = (top - o.z) / q.z;
+      const i = L.invert(), o = v1.copy(ray.origin).applyMatrix4(i), q = v2.copy(ray.direction).applyMatrix3(new THREE.Matrix3().setFromMatrix4(i)); const top = (p ? p.brim : 0) / 1000, k = (top - o.z) / q.z;
       if (k > 0 && k < d && Math.abs(o.x + q.x * k) <= .5 && Math.abs(o.y + q.y * k) <= .5) { d = k - 1e-4; best = e.k.id; }
-      if (p && p.h - p.top > 120) for (let s = 1; s <= 4; s++) { const zz = top + (p.h / 1000 - top) * s / 4, kk = (zz - o.z) / q.z; if (kk > 0 && kk < d && Math.hypot(o.x + q.x * kk, o.y + q.y * kk) < .27) { d = kk; best = e.k.id; } }
+      if (p && p.h - p.brim > 120) for (let s = 1; s <= 4; s++) { const zz = top + (p.h / 1000 - top) * s / 4, kk = (zz - o.z) / q.z; if (kk > 0 && kk < d && Math.hypot(o.x + q.x * kk, o.y + q.y * kk) < .27) { d = kk; best = e.k.id; } }
     }
     return best;
   }

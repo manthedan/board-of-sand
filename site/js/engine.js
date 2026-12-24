@@ -3,6 +3,7 @@
 // and without running out of floating point.
 
 import { B, M, mul, inv, apply, scaleOf, lerp, clamp, ss, easeOut, easeInOut, palette, fade, mix, Rng, hash } from './lib.js';
+import { medal } from './signs.js';
 
 const THUMB = 210;          // device px; boards smaller than this are drawn from a cached picture
 const slotMatrix = k => k.m || [k.s / B, 0, 0, k.s / B, k.x, k.y];
@@ -337,7 +338,7 @@ export class Engine {
         k++;
         if (u.core === p.core || how === 'pass') { p.core.owed = false; p = u; continue; }       // a board inside itself: keep going out. And so does the tablet, through a board that is won
         if (how === 'home') {
-          p.core.owed = false; const m = this.cellM(u.core, slot), said = well.deliver(slot); u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k); glad = true; this.hooks.sound?.('tablet', u.core.level, { k }); this.hooks.say?.(said, false, 9000); this.changed(u.core, true);
+          p.core.owed = false; const m = this.cellM(u.core, slot), said = well.deliver(slot); u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k); glad = true; this.hooks.sound?.('tablet', u.core.level, { k }); this.hooks.say?.(said, false, 9000, u.core); this.changed(u.core, true);
           if (u.core.over !== 'won') break; await this.wait(2600); if (away()) return; p = u; continue;
         }
         fell++; p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
@@ -555,7 +556,7 @@ export class Engine {
     const { game, s, v } = core, pal = palette(tint), W = this.canvas.width, H = this.canvas.height;
     const view = this.frame.size * 1.04, unit = scaleOf(m);
     const way = v.way = !kids ? null : hop >= 0 ? this.way[hop] : { slot: null, t: 0, size: this.frame.size };
-    const map = this.layout(core, tint), pass = v.pass;
+    const map = this.layout(core, tint), pass = v.pass, well = core.over === 'won' && this.world.well;
     g.save();
     g.setTransform(...m); g.px = unit;
     if (kids) { g.beginPath(); g.rect(0, 0, B, B); g.clip(); }
@@ -572,7 +573,7 @@ export class Engine {
       const o = g.globalAlpha; g.globalAlpha = o * a0;
       g.setTransform(...mm); g.px = u;
       game.cell?.(g, s, e.k, pal, v, this.now);
-      const a = kids && !e.ghost && !e.k.solid ? childAlpha(r) : 0;
+      const gift = well && !e.ghost && well.gift(core, e.k.id), a = kids && !e.ghost && !e.k.solid && !(gift && r < .3) ? childAlpha(r) * (e.k.dim ? lerp(e.k.dim, 1, ss(.16, .4, r)) : 1) : 0;
       if (a > .01) {
         const child = way.slot === e.k.id && way.core || this.spend(() => this.world.child(core, e.k.id, r > .3 || this.budget > 0));
         if (child) {
@@ -584,7 +585,7 @@ export class Engine {
         } else this.touch(60);
       }
       const f = kids ? faceAlpha(r) : 1;
-      if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => game.face?.(g, s, e.k, pal, v, this.now)); }
+      if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => (gift ? medal(g, gift) : game.face?.(g, s, e.k, pal, v, this.now))); }
       g.globalAlpha = o;
     }
     g.setTransform(...m); g.px = unit; v.way = way; if (kids) this.held(core, pass, map, way?.slot);
@@ -614,6 +615,8 @@ export class Engine {
     g.strokeStyle = M.gold; g.lineWidth = 34; g.beginPath(); g.arc(500, 500, 430, 0, 7); g.stroke();
     g.lineWidth = 12; g.beginPath(); g.arc(500, 500, 385, 0, 7); g.stroke();
   }
+  /** On this board pointing at a cell is choosing it: it has been won, or it is the well, and a tap falls. */
+  falls(core) { return !!this.world.well?.falls(core); }
   effects(g, core, m, pal) {
     const v = core.v, now = this.now;
     if (v.wonAt) {
@@ -633,16 +636,16 @@ export class Engine {
       } else v.flash = null;
     }
     if (core !== this.cam.place.core || !this.settled) return;
-    const door = this.wound(core) || this.choosing && this.shut(core);
+    const door = this.wound(core) || this.choosing && this.shut(core), falls = this.falls(core);
     for (const e of this.choosing || door ? this.layout(core, core.v.tint).values() : []) {
       const way = e.k.id === door || this.choosing && !core.over && this.world.loaded(core, e.k.id); if (e.k.hide || !this.choosing && !way) continue;
       g.setTransform(...mul(m, this.cur(e, v.D))); if (!way) g.setLineDash([70, 50]); g.strokeStyle = way ? M.gold : pal.accent; g.lineWidth = way ? 60 : 34; g.strokeRect(30, 30, 940, 940); g.setLineDash([]);
     }
     const h = this.cursor || this.hover;
-    if (h && !v.grip && this.layout(core, core.v.tint).has(h) && (!core.over || this.choosing)) {     // v.grip: the hand is holding part of the board
+    if (h && !v.grip && this.layout(core, core.v.tint).has(h) && (!core.over || this.choosing || falls)) {     // v.grip: the hand is holding part of the board
       g.setTransform(...mul(m, this.cellM(core, h)));
-      const w = this.cursor || this.choosing ? 56 : 30;
-      g.strokeStyle = this.cursor || this.choosing ? M.gold : pal.ink; g.lineWidth = w; fade(g, this.cursor || this.choosing ? 1 : .8, () => g.strokeRect(w / 2, w / 2, B - w, B - w));
+      const gold = this.cursor || this.choosing || falls, w = gold ? 56 : 30;
+      g.strokeStyle = gold ? M.gold : pal.ink; g.lineWidth = w; fade(g, gold ? 1 : .8, () => g.strokeRect(w / 2, w / 2, B - w, B - w));
     }
     if (this.hint) {
       const p = (now - this.hint.t0) / 2400;

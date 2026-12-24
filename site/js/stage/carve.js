@@ -6,6 +6,7 @@
 //   g.solid(name, o)        a sculpted model. o: {x, y, s, z, color, rim, turn, tilt, glow}
 //   g.glow = 0..3           following shapes give light
 //   g.top = z               in cell(): the height the little board lies at; in face(): how high the piece reaches (for things made with at() or solid())
+//   g.brim = z              in cell(): the height of its edge, if the little board lies in a hole
 import * as THREE from 'three';
 import { mix } from '../lib.js';
 import { GLYPHS } from './glyphs.js';
@@ -38,7 +39,7 @@ export class Carver {
   reset(px = 1) {
     this.ops = []; this.px = px; this.m = [1, 0, 0, 1, 0, 0]; this.stack = []; this.subs = []; this.cur = null;
     this.globalAlpha = 1; this.fillStyle = '#000000'; this.strokeStyle = '#000000'; this.lineWidth = 1; this.lineCap = 'butt'; this.lineJoin = 'miter';
-    this.font = '700 10px x'; this.textAlign = 'left'; this.textBaseline = 'alphabetic'; this.clipPoly = null; this.zh = null; this.glow = 0; this.dash = []; this.top = null;
+    this.font = '700 10px x'; this.textAlign = 'left'; this.textBaseline = 'alphabetic'; this.clipPoly = null; this.zh = null; this.glow = 0; this.dash = []; this.top = this.brim = null;
     return this;
   }
   /* hints only a sculptor needs */
