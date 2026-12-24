@@ -158,7 +158,7 @@ export class Thread {
     this.root = root; this.engine = engine; this.go = go; const q = s => root.querySelector(s);
     this.cv = q('canvas'); this.g = this.cv.getContext('2d', { alpha: false }); this.list = q('.knots'); this.says = q('.words'); this.homeB = q('.home'); this.wholeB = q('.whole'); this.lamp = q('.lamp');
     this.view = { x: 0, y: 0, k: 1 }; this.goal = null; this.v = [0, 0]; this.pics = new Map(); this.running = false; this.on = false; this.at = null; this.fingers = new Map();
-    new ResizeObserver(() => { if (this.on) this.size(); }).observe(root); this.hands();
+    addEventListener('resize', () => { if (this.on) this.size(); }); this.hands();
   }
   get calm() { return this.engine().reduced; }
 
@@ -187,7 +187,7 @@ export class Thread {
     const lay = (pts, e) => { const p = new Path2D(); p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length - 2; i += 2) p.quadraticCurveTo(pts[i], pts[i + 1], (pts[i] + pts[i + 2]) / 2, (pts[i + 1] + pts[i + 3]) / 2); p.lineTo(pts[pts.length - 2], pts[pts.length - 1]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); } return Object.assign(e, { pts, path: p, box: [x0 - 20, y0 - 20, x1 + 20, y1 + 20] }); };
     const arc = (a, b) => { const out = [], n = Math.max(2, Math.ceil((b - a) * rad((a + b) / 2) / 16)); for (let i = 0; i <= n; i++) out.push(...at(lerp(a, b, i / n))); return out; };
     for (const n of spine) if (n.out) E.push(n.cord = lay(arc(n.th, n.out.th), { won: n.won, w: wide(n.won), main: true }));
-    this.tail = arc(end, this.path.tail); this.tailed = null;                          // the thread runs on, to floors where you have not been
+    this.tail = arc(end, this.path.tail); this.tailed = null; { const P = this.tail, z = P.length; this.tailAt = { x: (P[0] + P[z - 2]) / 2, y: (P[1] + P[z - 1]) / 2, q: Math.hypot(P[0] - P[z - 2], P[1] - P[z - 1]) * .7 + 20 }; }                          // the thread runs on, to floors where you have not been
     for (const n of this.tree.all) if (n.up) {
       const p = n.up, sp = sizeAt(p.d) * (p.touched || p.here ? 1 : 0), c = n.at, x0 = p.x + c[0] * sp * .92, y0 = p.y + c[1] * sp * .92, dx = n.x - p.x, dy = n.y - p.y, L = Math.hypot(dx, dy), r = new Rng(hash(n.addr + '/sway')), s = (r.f() - .5) * .34 * L, bend = [p.x + dx * .42 - dy / L * s + dx * .06, p.y + dy * .42 + dx / L * s], bend2 = [p.x + dx * .74 + dy / L * s * .5, p.y + dy * .74 - dx / L * s * .5];
       const pt = t => { const u = 1 - t; return [u * u * u * x0 + 3 * u * u * t * bend[0] + 3 * u * t * t * bend2[0] + t * t * t * n.x, u * u * u * y0 + 3 * u * u * t * bend[1] + 3 * u * t * t * bend2[1] + t * t * t * n.y]; }, half = sp * .47; let cut = 0; if (sp) while (cut < .8) { const [x, y] = pt(cut); if (Math.abs(x - p.x) > half || Math.abs(y - p.y) > half) break; cut += .02; }
@@ -305,8 +305,8 @@ export class Thread {
     const g = this.g, d = this.dpr, { x, y, k } = this.view, W = this.cv.width, H = this.cv.height, K = k * d, tx = W / 2 - x * K, ty = H / 2 - y * K, T = this.tree, set = () => g.setTransform(K, 0, 0, K, tx, ty); this.tick = (this.tick || 0) + 1; this.asks = []; this.cloth();
     const X0 = x - W / 2 / K, X1 = x + W / 2 / K, Y0 = y - H / 2 / K, Y1 = y + H / 2 / K, sees = (n, q) => n.x + q > X0 && n.x - q < X1 && n.y + q > Y0 && n.y - q < Y1;
     /* the cloth */
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1411'; g.fillRect(0, 0, W, H); const fine = ss(.3, .75, K); set(); const M4 = new DOMMatrix([.42, 0, 0, .42, 0, 0]);
-    if (fine > 0) { this.weave.setTransform(M4); g.globalAlpha = fine; g.fillStyle = this.weave; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } const old = ss(.22, .8, K); if (old > 0) { g.globalAlpha = old; this.mottle.setTransform(new DOMMatrix([5, 0, 0, 5, 0, 0])); g.fillStyle = this.mottle; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } g.globalAlpha = 1;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1411'; g.fillRect(0, 0, W, H); const fine = ss(.3, .75, K); set(); 
+    if (fine > 0) { this.weave.setTransform({ a: .42, d: .42 }); g.globalAlpha = fine; g.fillStyle = this.weave; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } const old = ss(.22, .8, K); if (old > 0) { g.globalAlpha = old; this.mottle.setTransform({ a: 5, d: 5 }); g.fillStyle = this.mottle; g.fillRect(X0, Y0, X1 - X0, Y1 - Y0); } g.globalAlpha = 1;
     const show = T.all.filter(n => (n.touched || n.here) && sees(n, 80)), P = this.sheet(K, moving, this.trip && this.trip.b.k * d > .56), lay = c => { g.imageSmoothingQuality = 'high'; g.drawImage(c, P.x, P.y, c.width / P.K, c.height / P.K); };
     if (P) lay(P.under); else this.strings(g, K, sees, this.edges.filter(e => e.box[2] > X0 && e.box[0] < X1 && e.box[3] > Y0 && e.box[1] < Y1), show);
     if (this.at && this.at !== this.me) this.way(now, K);
@@ -326,7 +326,7 @@ export class Thread {
   }
   /** All that lies under the boards: the cords, the knots in them, and the shade of the boards themselves. */
   strings(g, K, sees, E, show) {
-    const min = 1.1 / K; g.lineJoin = 'round'; this.loose(g, K);
+    const min = 1.1 / K; g.lineJoin = 'round'; if (sees(this.tailAt, this.tailAt.q)) this.loose(g, K);
     if (K > .34) {
       g.save(); g.translate(3.2, 5); g.strokeStyle = 'rgb(5 2 1 / .5)'; g.lineCap = 'round'; for (const e of E) { g.lineWidth = e.w * 1.3 + 2; g.stroke(e.path); } g.restore();
       for (const e of E) if (!e.main) this.rope(g, e, K); for (const e of E) if (e.main) this.rope(g, e, K);
