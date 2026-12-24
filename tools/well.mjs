@@ -11,6 +11,8 @@ async function visit(name, { flat, touch, still, w = 1280, h = 800 }) {
   const over = async st => { await force(st); await p.waitForTimeout(300); await rest(); await p.waitForTimeout(250); };
   const tapAt = async slot => { const q = await p.evaluate(s => { const e = sand.engine, m = e.cellM(e.cam.place.core, s), f = e.toScreen ? e.toScreen(m[0] * 500 + m[2] * 500 + m[4], m[1] * 500 + m[3] * 500 + m[5]) : null; if (f) return [f[0] / e.dpr, f[1] / e.dpr]; const F = e.frame; for (let y = 0; y < innerHeight; y += 6) for (let x = 0; x < innerWidth; x += 6) if (e.slotAt(x * e.dpr, y * e.dpr) === s && e.slotAt((x + 12) * e.dpr, (y + 12) * e.dpr) === s) return [x + 6, y + 6]; }, slot); await p.touchscreen.tap(...q); await p.waitForTimeout(120); };
   await p.waitForFunction(() => window.sand && !document.body.classList.contains('dark'), null, { timeout: 60000 }); await p.waitForTimeout(500); await rest(); let x;
+  // a cell of an ordinary board is chosen, and then not
+  if (touch) await p.locator('#fall').tap(); else { await p.focus('#world'); await key('e', 200); } await p.waitForTimeout(500); say('any other board still lets you choose a cell', await p.evaluate(() => sand.engine.choosing) && !errors.length, errors.join(' ').slice(0, 300)); if (touch) await p.locator('#fall').tap(); else { await key('ArrowRight', 300); await key('Escape', 200); }
   // to the well
   const road = p.locator('#law button'); say('a button leads to the well', await road.innerText() === 'Go to the well', await road.innerText());
   if (touch) await road.tap(); else { let n = 0; for (; n < 40; n++) { await key('Tab', 15); if (await p.evaluate(() => document.activeElement.closest('#law'))) break; } say('Tab reaches it', n < 40); await key('Enter'); }

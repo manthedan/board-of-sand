@@ -56,6 +56,13 @@ await part('swoop', async () => {
   for (const shaft of SHAFTS) { const how = 'swoop ' + shaft, p = await open({ random: 5 }); await into(p, shaft, how); const top = p.at, s = p.slots(); await dive(p, s[2 % s.length], how); const low = p.at; await win(p, how); want('swoop', p.at === (top.over ? low : top), 'the win stayed below', how); if (!top.over) await win(p, how); want('swoop', p.at === low, 'not on the lowest board', how + ' ' + p.at.addr); want('swoop', W(p).offers(low).length === 3 && !W(p).offers(top).length, 'the gifts are not where you are', how); p.close(); }
 });
 
+/* ---------- everywhere else the well keeps out of it ---------- */
+await part('outside', async () => {
+  const p = await open({ random: 4 }), w = W(p), e = p.e; for (const a of ['6', '7', '9', '6-c1', '6-c9', '12']) { p.call(() => e.goTo(a)); await rest(p, 'outside ' + a); const c = p.at, u = e.up(e.cam.place).core, s = p.slots()[0];
+    for (const [name, f, is] of [['open', () => w.open(c, s), true], ['gift', () => w.gift(c, s), null], ['offers', () => w.offers(c).length, 0], ['falls', () => w.falls(c), false], ['inside', () => w.inside(c, s), null], ['tally', () => w.tally(c), null], ['stake', () => w.stake(e, e.cam.place), null], ['next', () => w.next(c, u), undefined], ['back', () => w.back(c, true), undefined], ['mayDeal', () => w.mayDeal(e, c), true], ['hint', () => w.hint(c), true], ['pay', () => w.pay(c), undefined], ['carries', () => w.carries(c), false], ['due', () => w.due(c), false], ['judge', () => w.judge(c, 'draw'), 'draw'], ['play', () => w.play(e, c, { type: 'tap', slot: s }), undefined], ['cut', () => w.cut(e), false], ['full', () => w.full(c), false], ['won', () => w.won(c), undefined], ['lost', () => w.lost(c, e), undefined]]) { let x; try { x = f(); } catch (err) { x = String(err); } want('outside', x === is, `${name} answers for a board that is not in the well`, `${a}: ${x}`); } }
+  p.close();
+});
+
 /* ---------- lamps ---------- */
 await part('lamps', async () => {
   const LOSE = Object.keys(GAMES).filter(g => GAMES[g].wound && GAMES[g].revive);

@@ -284,7 +284,7 @@ export class Well {
     this.keep(core, e.now);
   }
   /** May you fall through this cell? */
-  open(core, slot) { return !(this.of(core).hub && slot === 'deep' && this.home < DEEP); }
+  open(core, slot) { return !(this.of(core)?.hub && slot === 'deep' && this.home < DEEP); }
   closed() { const n = DEEP - this.home; return `A stone lid. It moves when ${n === 1 ? 'one more tablet is' : `${NUM[n]} more tablets are`} home.`; }
   /** On this board a tap falls. */
   falls(core) { const at = this.of(core); return !!at && (at.hub || core.over === 'won'); }
