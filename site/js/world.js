@@ -201,7 +201,7 @@ export class World {
   follow(e) { this.well?.follow(e); }
 
   /** Is this one of its cells, once everything on it has come to rest? */
-  has(core, slot) { return slotsOf(core).some(k => k.id === slot); }
+  has(core, slot) { return slotsOf(core).some(k => k.id === slot) && (!this.well || this.well.open(core, slot)); }
 
   exists(addr) {
     if (!/^\d{1,6}(-[a-z][a-z0-9]*)*$/.test(addr)) return false;

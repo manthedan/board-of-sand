@@ -21,7 +21,7 @@ const LANDING = 'lights';
 
 /* ---------- memory ---------- */
 let mem = { law: 'mixed', worlds: {}, wins: {}, sound: true, begun: false };
-const isLaw = l => l === 'mixed' || l === 'mirror' || !!GAMES[l];      // which worlds there are: the labyrinth, the board inside itself, and one for each game
+const isLaw = l => l === 'mixed' || l === 'mirror' || Object.hasOwn(GAMES, l);      // which worlds there are: the labyrinth, the board inside itself, and one for each game
 const isMap = x => x && typeof x === 'object' && !Array.isArray(x);
 /** What storage holds, made safe to lean on. */
 const read = raw => { let m; try { m = JSON.parse(raw); } catch {} m = isMap(m) ? m : {}; m.worlds = isMap(m.worlds) ? m.worlds : {}; m.wins = isMap(m.wins) ? m.wins : {}; for (const l in m.worlds) if (!isMap(m.worlds[l]) || !isMap(m.worlds[l].boards)) delete m.worlds[l]; if (!isLaw(m.law)) delete m.law; return m; };
@@ -41,10 +41,10 @@ function merge(raw) {
   if (isMap(o.deeds)) mem.deeds = { ...o.deeds, ...mem.deeds, chain: Math.max(o.deeds.chain || 0, mem.deeds?.chain || 0), mirror: Math.max(o.deeds.mirror || 0, mem.deeds?.mirror || 0) };
   for (const l in o.worlds) { const a = mem.worlds[l] ||= { at: o.worlds[l].at, boards: {} }, b = o.worlds[l].boards; for (const k in b) if (!(a.boards[k]?.t >= b[k].t)) a.boards[k] = b[k]; }
 }
-/** Room for more: forget the half of all boards that has not been played for longest. */
-function thin() {
-  const all = Object.values(mem.worlds).flatMap(w => Object.entries(w.boards).map(([k, b]) => [b.t || 0, w.boards, k])).sort((a, b) => a[0] - b[0]);
-  for (const [, boards, k] of all.slice(0, all.length >> 1)) if (!boards[k].owed && !boards[k].keep) delete boards[k];
+/** Room for more: the same without the half of all boards that has not been played for longest. */
+function thin(m) {
+  const all = Object.values(m.worlds).flatMap(w => Object.values(w.boards)).sort((a, b) => (a.t || 0) - (b.t || 0)), old = new Set(all.slice(0, all.length >> 1).filter(b => !b.owed && !b.keep)), few = o => Object.fromEntries(Object.entries(o).filter(([, b]) => !old.has(b)));
+  return { ...m, worlds: Object.fromEntries(Object.entries(m.worlds).map(([l, w]) => [l, { ...w, boards: few(w.boards) }])) };
 }
 let saveAt = 0, took = 0;
 function save() {
@@ -52,14 +52,17 @@ function save() {
   mem.law = world.law; (mem.worlds[world.law] ||= { boards: world.saved }).at = engine.cam.place.core.addr;
   if (raw !== last && raw) merge(raw);
   mem.worlds[world.law].boards = world.serialize();
-  for (let i = 0; i < 4; i++) try { const s = JSON.stringify(mem); localStorage.setItem(KEY, s); mark(s); break; } catch { thin(); }
+  let m = mem; for (let i = 0; i < 4; i++) try {
+    const s = JSON.stringify(m); localStorage.setItem(KEY, s); if (m !== mem) for (const l in m.worlds) for (const k in mem.worlds[l].boards) if (!m.worlds[l].boards[k]) delete mem.worlds[l].boards[k];      // forgotten only once the rest is safe: where nothing may be stored at all, nothing is lost while the page is open
+    mark(s); break;
+  } catch { m = thin(m); }
   took = performance.now() - t;
 }
 /** Soon, and at least that often however fast things change; seldom if there is so much to save that it takes a while. */
 const saveSoon = () => { saveAt ||= setTimeout(save, Math.max(700, took * 80)); };
 
 /* ---------- world ---------- */
-let world, engine;
+let world, engine, rising = false;      // rising: the well is full, and its win is on the way up. Whoever goes elsewhere meanwhile gets the words and buttons back
 const deed = d => { mem.deeds = { ...mem.deeds, ...d }; saveSoon(); };
 const sound = new Sound();
 function makeWorld(law) {
@@ -71,7 +74,7 @@ const fromHash = () => {
   return m && isLaw(m[1]) ? { law: m[1], addr: m[2] } : null;
 };
 function enter(law, addr) {
-  if (engine.cam.place && world) save();
+  if (engine.cam.place && world) save(); if (rising) begin();
   world = engine.world = makeWorld(law); engine.thumbs.clear(); engine.awake.clear();
   const at = addr || (mem.worlds[law] || {}).at;
   const go = at && world.exists(at) ? at : String(law === 'mixed' && !mem.begun ? 0 : world.land), debt = world.debt();
@@ -202,7 +205,9 @@ load();
 sound.on = mem.sound;
 const canvas = $('world');
 world = makeWorld('mixed');
-const flat = /[?&]flat\b/.test(location.search) || !window.DecompressionStream || !document.createElement('canvas').getContext('webgl2');      // the sculptures come packed
+/** Can the stage be built here? The sculptures come packed, and its light needs pictures brighter than white. */
+const able = () => { try { new DecompressionStream('deflate-raw'); const g = document.createElement('canvas').getContext('webgl2'); return !!(g?.getExtension('EXT_color_buffer_float') || g?.getExtension('EXT_color_buffer_half_float')); } catch { return false; } };
+const flat = /[?&]flat\b/.test(location.search) || !able();
 engine = new (flat ? Engine : Stage)(canvas, world, {
   arrive(p) { if (told && told !== p.core) say(''); describe(); foretell(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
   change(core) { if (world.well?.of(core)?.hub) describe(); else stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
@@ -212,7 +217,7 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   memory: () => mem,
   // what really happened, for whoever tells stories (stage/aleph-words.js)
   back(core, cell, by) { deed({ back: { game: core.type, cell, by: by.type } }); }, key(core, cell, by) { deed({ key: { game: core.type, cell, by: by.type } }); }, mirror(n) { deed({ mirror: Math.max(n, mem.deeds?.mirror || 0) }); },
-  rise() { $('title').hidden = true; document.body.classList.add('opening'); reframe(1800); }, full() { finale(); }, home(n) { deed({ tablets: n }); },
+  rise() { rising = true; $('title').hidden = true; document.body.classList.add('opening'); reframe(1800); }, full() { finale(); }, home(n) { deed({ tablets: n }); },
   land(law, addr) { enter(law, law === 'mirror' ? null : addr); }, leave() { enter('mixed'); },
   say, sound: (n, l, o) => sound.play(n, l, o), travel: (d, ms, L) => sound.travel(d, ms, L), moving: v => sound.moving(v),
   choosing(on) { $('fall').setAttribute('aria-pressed', on); canvas.classList.toggle('in', on); document.body.classList.toggle('choosing', on); if (on) say(CHOOSE, true); else { if (/^(Choose|Not from here)/.test($('say').textContent)) say(''); peek(null); } },
@@ -283,7 +288,7 @@ function finale() {
 }
 $('title').addEventListener('pointermove', e => engine.sand?.stir?.(e.clientX, e.clientY));
 function begin() {
-  if (!document.body.classList.contains('opening')) return;
+  rising = false; if (!document.body.classList.contains('opening')) return;
   $('title').hidden = true; engine.sand?.scatter?.(); document.body.classList.remove('opening'); reframe(1000); canvas.focus({ preventScroll: true });
 }
 $('begin').onclick = begin;
@@ -318,7 +323,7 @@ const into2 = (g, id) => {
   const core = engine.cam.place.core, k = core.addr + '/' + id; if (g.touch && armed !== k) { armed = k; $('say').classList.remove('on'); engine.cursor = id; engine.touch(60); peek(id); for (const o of $('offers').children) o.classList.remove('armed'); return true; }
   armed = ''; went = { x: g.x, y: g.y, t: engine.now }; return engine.play({ type: 'tap', x: g.bx, y: g.by, slot: id });
 };
-const fall = id => { if (world.has(engine.cam.place.core, id)) engine.setChoosing(false); engine.dive(id); };
+const fall = id => { const core = engine.cam.place.core; if (world.has(core, id)) engine.setChoosing(false); else if (world.well && !world.well.open(core, id)) return say(world.well.closed(core, id)); engine.dive(id); };
 const flick = (g, dx, dy) => act({ type: 'swipe', dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up', x: g.bx, y: g.by, slot: g.slot });
 
 /** A press while the camera is still moving: it hurries, and what was pressed is done on arrival. */

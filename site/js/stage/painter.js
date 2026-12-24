@@ -70,7 +70,7 @@ function shrink(a) {
   }
   return all;
 }
-function easel() { return new OffscreenCanvas(PIC, PIC).getContext('2d', { willReadFrequently: true }); }
+function easel() { return (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(PIC, PIC) : Object.assign(document.createElement('canvas'), { width: PIC, height: PIC })).getContext('2d', { willReadFrequently: true }); }
 function paint(g, n, end, words) { play(g, n, end, words); const a = new Uint32Array(g.getImageData(0, 0, PIC, PIC).data.buffer); return [a, shrink(a)]; }
 
 /** The second thread's own part. */

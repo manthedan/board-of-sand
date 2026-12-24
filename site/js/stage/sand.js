@@ -224,7 +224,7 @@ export class Sand {
     if (T.out && G.t - T.out > 1.9) { G.end(); this.title = null; S.focusAt = 0; }
   }
   /** Somebody wants to play: let go. */
-  scatter() { const T = this.title; if (!T || T.out) return; if (this.grains.mode !== 'title') { this.title = null; return; } T.out = this.grains.t; this.grains.u.uWind.value.y = this.grains.t; this.stage.touch(2000); }
+  scatter() { const T = this.title; if (!T || T.out) return; if (this.grains.mode !== 'title') { this.title = null; return; } T.out = Math.max(this.grains.t, 1e-3); this.grains.u.uWind.value.y = T.out; this.stage.touch(2000); }
   /** A hand passes over the letters (window pixels). */
   stir(x, y) { const T = this.title; if (!T) return; const S = this.stage, d = S.dpr || 1, H = S.H / d, W = S.W / d, a = (x - W / 2) / H, b = (H / 2 - y) / H, m = this.grains.u.uMouse.value; m.z = clamp((a - m.x) * 12, -1, 1); m.w = clamp((b - m.y) * 12, -1, 1); m.x = a; m.y = b; }
 }

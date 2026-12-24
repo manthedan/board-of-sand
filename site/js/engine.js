@@ -2,7 +2,7 @@
 // between framed boards, so zooming can go on for ever without getting lost
 // and without running out of floating point.
 
-import { B, M, mul, inv, apply, scaleOf, lerp, clamp, ss, easeOut, easeInOut, palette, fade, mix, Rng, hash } from './lib.js';
+import { B, M, mul, inv, apply, scaleOf, lerp, clamp, ss, easeOut, easeInOut, palette, fade, mix, Rng, hash, sheet } from './lib.js';
 import { medal } from './signs.js';
 
 const THUMB = 210;          // device px; boards smaller than this are drawn from a cached picture
@@ -47,7 +47,7 @@ export class Engine {
   get settled() { return !this.cam.slot && !this.flight; }
 
   goTo(addr) {
-    this.trip = (this.trip || 0) + 1; this.lock = this.brisk = false; this.soon = []; this.flight?.done();      // whatever was under way ends here, and must not go on in the new place
+    this.trip = (this.trip || 0) + 1; this.lock = this.brisk = false; this.soon = []; this.tide = this.braced = null; this.flight?.done();      // whatever was under way ends here, and must not go on in the new place
     this.cam = { place: this.world.place?.(addr) || { core: this.world.core(addr), up: null }, slot: null, t: 0, goal: 0 };
     this.flight = null; this.arrive();
   }
@@ -366,7 +366,7 @@ export class Engine {
     const trip = this.trip, n = this.world.well.size, { all, done } = this.braced?.trip === trip ? this.braced : this.brace(p); this.braced = null;
     this.hooks.rise?.(); this.hooks.say?.('The whole well is one win now, and it rises.', true); const t0 = this.now;
     await done; if (trip !== this.trip) return 0; await this.wait(Math.max(0, 2600 - this.now + t0)); if (trip !== this.trip) return 0; this.hooks.say?.('');
-    const up = this.climb(n, 860 * n); if (this.flight) this.flight.ease = sweep; this.tide = { all, k: 0 }; await up; this.swell(); this.tide = null; if (trip !== this.trip) return 0;
+    const up = this.climb(n, 860 * n); if (this.flight) this.flight.ease = sweep; this.tide = { all, k: 0 }; await up; if (trip !== this.trip) return 0; this.swell(); this.tide = null;
     p.core.owed = false; this.world.stamp(p.core); this.hooks.change?.(this.cam.place.core); return n;
   }
   /** The boards on that way, and all that has to be known about them before it begins: made ready while everybody still looks at the well. */
@@ -397,7 +397,7 @@ export class Engine {
   /* ---------- sand ---------- */
   crumble() {
     if (this.reduced) return;
-    const n = 84, { cx, cy, size } = this.frame, c = new OffscreenCanvas(n, n), x = c.getContext('2d', { willReadFrequently: true });
+    const n = 84, { cx, cy, size } = this.frame, c = sheet(n, n), x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(this.canvas, cx - size / 2, cy - size / 2, size, size, 0, 0, n, n);
     const d = x.getImageData(0, 0, n, n).data, rng = new Rng(this.now | 0), out = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -723,7 +723,7 @@ export class Engine {
     let t = this.thumbs.get(key);
     if (t && (t.ver === core.ver || this.budget <= 0)) { t.used = this.tick; if (t.ver !== core.ver) this.touch(60); return t; }
     if (!t && this.budget <= 0) { this.touch(60); return null; }
-    const c = t ? t.c : new OffscreenCanvas(THUMB, THUMB), g = c.getContext('2d');
+    const c = t ? t.c : sheet(THUMB, THUMB), g = c.getContext('2d');
     // a picture is drawn from the settled state, without cells moving
     const keep = { map: core.v.map, ver: core.v.ver, tint: core.v.tint, ghosts: core.v.ghosts, wasLive: core.v.wasLive };
     core.v.map = null; core.v.ghosts = null;

@@ -1,8 +1,9 @@
 // The words of a heading, read off the page glyph by glyph and turned into places for grains: where, how high on the
 // heap of its letter, and how much lamplight falls there. A step at a time: it takes longer than a frame.
+import { sheet } from '../lib.js';
 export function* readHeading(el, dpr, W, H, side, out) {
   const cs = getComputedStyle(el), box = el.getBoundingClientRect(), k = Math.min(2, Math.max(1, dpr)), pad = 12, w = Math.ceil((box.width + pad * 2) * k), h = Math.ceil((box.height + pad * 2 + 40) * k);
-  const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }), x0 = box.left - pad, y0 = box.top - pad - 20;
+  const c = sheet(w, h), g = c.getContext('2d', { willReadFrequently: true }), x0 = box.left - pad, y0 = box.top - pad - 20;
   g.scale(k, k); g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; const up = g.measureText('H').fontBoundingBoxAscent, R = document.createRange(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode());) for (let i = 0; i < n.length; i++) { const ch = n.data[i]; if (!ch.trim()) continue; R.setStart(n, i); R.setEnd(n, i + 1); const r = R.getBoundingClientRect(); g.fillText(ch, r.left - x0, r.top - y0 + up); }
   yield; const a = g.getImageData(0, 0, w, h).data, d = new Float32Array(w * h), big = 1e4, S2 = Math.SQRT2; let l = w, r = 0, t = h, b = 0; const spots = [];

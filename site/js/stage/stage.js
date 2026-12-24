@@ -47,7 +47,7 @@ export class Stage extends Engine {
   /** Something changed: lay the stones again. (Setting `dirty` alone only asks for the light to be drawn once more.) */
   touch(ms) { this.fresh = true; super.touch(ms); }
   /** Forget every cut stone (after models or fonts arrive). */
-  recarve() { for (const c of this.world.cores.values()) c.v.stones = null; for (const t of this.picOf) { t.ver = -1; t.ask = null; } this.touch(400); }
+  recarve() { for (const c of this.world.cores.values()) c.v.stones = c.v.ahead = null; for (const t of this.picOf) { t.ver = -1; t.ask = null; } this.touch(400); }
   context(canvas) {
     const r = this.r3 = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
@@ -339,12 +339,12 @@ export class Stage extends Engine {
   /** This cell is out of sight. What lies in it will be wanted as soon as you move: note it down. */
   yonder(core, k, o, big = false) {
     const kid = core.kids.get(k.id); if (kid) { kid.seen = Math.max(kid.seen, this.tick); if (k.pass !== undefined) kid.v.pass = k.pass; if (kid.game.board3) return; if (big ? kid.v.stones?.has(k.tint) : this.printed(kid, k.tint)) return; }
-    const l = this.beyond[this.due++] ||= {}; l.o = o; l.core = core; l.id = k.id; l.tint = k.tint; l.big = big;
+    const l = this.beyond[this.due++] ||= {}; l.o = o; l.core = core; l.id = k.id; l.tint = k.tint; l.pass = k.pass; l.big = big;
   }
   /** And make it ready in time that is left over, the nearest first. */
   sooner() {
     const L = this.beyond; while (this.due && this.budget > 1 && !this.painter.full) {
-      let b = 0; const n = this.due - 1; for (let i = 1; i <= n; i++) if (L[i].o < L[b].o) b = i; const l = L[b]; const kid = this.spend(() => this.world.child(l.core, l.id));
+      let b = 0; const n = this.due - 1; for (let i = 1; i <= n; i++) if (L[i].o < L[b].o) b = i; const l = L[b]; const kid = this.spend(() => this.world.child(l.core, l.id)); if (l.pass !== undefined) kid.v.pass = l.pass;
       if (!kid.game.board3) { if (l.big) { if (!this.early(kid, l.tint)) return; } else if (!this.print(kid, l.tint, true)) { this.due = 0; return; } } L[b] = L[n]; L[n] = l; this.due = n;
     }
   }

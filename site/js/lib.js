@@ -2,6 +2,8 @@
 // Every board is drawn in a 1000 x 1000 space. See SPEC.md.
 
 export const B = 1000;
+/** Something to paint on that nobody sees. Older browsers only have the kind that could be shown. */
+export const sheet = (w, h) => (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
 /* ---------- numbers ---------- */
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);

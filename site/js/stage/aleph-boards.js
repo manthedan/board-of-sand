@@ -24,7 +24,7 @@ export class Boards {
     /** For the shaders: which layer to show for each wish, so that nothing is ever empty. */
     this.have = new Array(this.all).fill(false); this.of = new Array(this.all).fill(-1); this.lay = new Float32Array(40); this.ready = 0; this.job = null; this.gen = 0;
     this.zoo = new World({ seed: 'aleph', law: 'mixed', intro: [], saved: {} }); this.cast = IDS.map((id, i) => this.deal(id, i)); this.kept = []; this.mirrors = new Map();
-    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = null; for (const c of [...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = null; }));      // the sculptures have arrived: everything is cut again
+    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = c.v.ahead = null; for (const c of [...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = c.v.ahead = null; }));      // the sculptures have arrived: everything is cut again
   }
   /** One board of each game, some moves in. */
   deal(id, i) {
