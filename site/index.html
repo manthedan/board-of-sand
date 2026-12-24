@@ -17,6 +17,9 @@
 <link rel="modulepreload" href="js/world.js">
 <link rel="modulepreload" href="js/lib.js">
 <link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/omens.js">
+<link rel="modulepreload" href="js/mirror.js">
+<link rel="modulepreload" href="js/map.js">
 <link rel="modulepreload" href="js/games/index.js">
 <link rel="modulepreload" href="js/games/2048.js">
 <link rel="modulepreload" href="js/games/chess.js">
@@ -37,6 +40,7 @@
 <link rel="modulepreload" href="js/games/tictactoe.js">
 <link rel="modulepreload" href="js/games/ur.js">
 <link rel="modulepreload" href="js/stage/aleph-boards.js">
+<link rel="modulepreload" href="js/stage/aleph-hand.js">
 <link rel="modulepreload" href="js/stage/aleph-light.js">
 <link rel="modulepreload" href="js/stage/aleph-words.js">
 <link rel="modulepreload" href="js/stage/aleph.js">
@@ -45,9 +49,11 @@
 <link rel="modulepreload" href="js/stage/dust.js">
 <link rel="modulepreload" href="js/stage/glyphs.js">
 <link rel="modulepreload" href="js/stage/light.js">
+<link rel="modulepreload" href="js/stage/window.js">
 <link rel="modulepreload" href="js/stage/models-a.js">
 <link rel="modulepreload" href="js/stage/models-b.js">
 <link rel="modulepreload" href="js/stage/models-c.js">
+<link rel="modulepreload" href="js/stage/maze3.js">
 <link rel="modulepreload" href="js/stage/models.js">
 <link rel="modulepreload" href="js/stage/painter.js">
 <link rel="modulepreload" href="js/stage/place.js">
@@ -78,6 +84,7 @@
     <h1 id="name"></h1>
     <p id="rule"></p>
     <p id="stake"></p>
+    <p id="way"></p>
     <p id="law"></p>
   </div>
 </header>
@@ -104,11 +111,24 @@
 
 <dialog id="book" aria-labelledby="book-title">
   <div class="book-head">
-    <h2 id="book-title">Atlas</h2>
+    <h2 id="book-title" class="told">Atlas</h2>
+    <div class="leaves" role="tablist" aria-labelledby="book-title">
+      <button id="leaf-thread" role="tab" aria-controls="map" aria-selected="true">The thread</button>
+      <button id="leaf-games" role="tab" aria-controls="games" aria-selected="false" tabindex="-1">The games</button>
+    </div>
     <button id="book-close">Close</button>
   </div>
-  <p id="book-intro"></p>
-  <ul id="cards"></ul>
+  <section id="map" class="map" role="tabpanel" aria-labelledby="leaf-thread">
+    <canvas aria-hidden="true"></canvas>
+    <div class="lamp" aria-hidden="true"></div>
+    <ol class="knots" aria-label="Every board you have touched, outermost first. Arrow keys move from knot to knot, Enter goes there."></ol>
+    <p class="words" aria-hidden="true"></p>
+    <div class="ways"><button class="whole" hidden>The whole thread</button><button class="home" hidden>Where you are</button></div>
+  </section>
+  <section id="games" role="tabpanel" aria-labelledby="leaf-games" hidden>
+    <p id="book-intro"></p>
+    <ul id="cards"></ul>
+  </section>
 </dialog>
 
 <section id="late" role="alert" hidden>

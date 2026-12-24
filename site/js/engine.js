@@ -45,7 +45,7 @@ export class Engine {
 
   goTo(addr) {
     this.trip = (this.trip || 0) + 1; this.lock = this.brisk = false; this.soon = []; this.flight?.done();      // whatever was under way ends here, and must not go on in the new place
-    this.cam = { place: { core: this.world.core(addr), up: null }, slot: null, t: 0, goal: 0 };
+    this.cam = { place: this.world.place?.(addr) || { core: this.world.core(addr), up: null }, slot: null, t: 0, goal: 0 };
     this.flight = null; this.arrive();
   }
 
@@ -54,9 +54,9 @@ export class Engine {
     const v = core.v, now = this.now, game = core.game;
     const live = game.live && game.live(core.s, v, now);
     if (live) this.touch(60);
-    if (!v.map || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
+    if (!v.map || v.map.pass !== v.pass || v.ver !== core.ver || v.tint !== tint || live || v.wasLive) {
       const list = game.slots(core.s, palette(tint), v, now), old = v.map, fresh = v.ver !== core.ver;
-      const map = new Map(), D = game.tween ?? 190;
+      const map = new Map(), D = game.tween ?? 190; map.pass = v.pass;
       for (const k of list) {
         const m = slotMatrix(k), o = old && old.get(k.id);
         let e = { k, m, from: null, t0: 0, a: 1 };
@@ -184,16 +184,18 @@ export class Engine {
   travel(addr) {
     const legs = this.leave();
     let p = this.cam.place;
-    const chain = a => { const out = [a]; for (let i = 0; i < 60; i++) { const j = a.lastIndexOf('-'); a = j < 0 ? String(+a + 1) : a.slice(0, j); out.push(a); } return out; };
+    const far = 60 + Math.abs(parseInt(addr) - parseInt(p.core.addr)) + addr.split('-').length + p.core.addr.split('-').length;
+    const chain = a => { const out = [a]; for (let i = 0; i < far; i++) { const j = a.lastIndexOf('-'); a = j < 0 ? String(+a + 1) : a.slice(0, j); out.push(a); } return out; };
     const want = chain(addr);
     let guard = 0;
-    while (!want.includes(p.core.addr) && guard++ < 60) { const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); p = u; }
+    while (!want.includes(p.core.addr) && guard++ < far) { const u = this.up(p); legs.push({ place: u, slot: p.slot, a: 1, b: 0 }); p = u; }
     const down = want.slice(0, want.indexOf(p.core.addr)).reverse();
     for (const a of down) {
       const c = this.world.core(a), { slot } = this.world.parent(c);
       legs.push({ place: p, slot, a: 0, b: 1 });
       p = { core: c, up: p, slot };
     }
+    if (legs.length > 24) legs.splice(12, legs.length - 24);      // a very long way: the middle, at full speed, would only flicker, so it is left out
     return this.fly(legs);
   }
 
@@ -225,7 +227,7 @@ export class Engine {
   /* ---------- play ---------- */
   ctx(core, quiet) {
     return {
-      rng: new Rng(hash(`${this.world.seed}/${core.addr}/${core.deal}/${core.n}`)),
+      rng: this.world.rng(core),
       v: core.v, now: this.now, level: core.level,
       sound: quiet ? () => {} : (name, o) => this.hooks.sound?.(name, core.level, o),
       say: quiet ? () => {} : t => this.hooks.say?.(t),
@@ -236,24 +238,32 @@ export class Engine {
     if (this.lock || !this.settled) return false;
     if (core.over) {
       if (core.over === 'won' || this.now - (core.overAt || 0) < 600) return false;
+      const w = action.type === 'tap' && this.wound(core); if (w && (action.slot === w || this.beside(core, w, action.x, action.y))) { this.dive(w); return true; }      // the piece that beat you is the way back in
       if (core.game.undo?.(action) && core.game.act(core.s, action, this.ctx(core))) {   // some puzzles let you take back the losing move
         core.over = core.game.status(core.s); this.changed(core); return true;
       }
       if ((action.type === 'tap' || action.key === 'space' || action.key === 'enter')) { this.redeal(); return true; }
       return false;
     }
-    if (this.busy(core)) return false;
-    this.hint = null;
+    if (this.busy(core)) return false; if (this.world.falls) { const slot = this.world.meant(core, action); if (slot) this.dive(slot); return !!slot; }      // in there nothing is played but the falling (mirror.js)
+    this.hint = null; const out = core.game.leave?.(core.s, action, core.v); if (out) return this.outward(out, action);
     if (!core.game.act(core.s, action, this.ctx(core))) return false;
     core.v.run = true; core.v.hand = action.slot;
     this.changed(core);
     return true;
   }
+  /** Some boards go on outside: a step out through a gate takes the camera along, and the board around makes the same step if whoever walks there is in this cell. */
+  outward(dir, { type }) {
+    const p = this.cam.place, u = this.up(p).core;
+    this.climb().then(() => { if (this.settled && this.cam.place.core === u) this.play({ type: type === 'key' ? type : 'swipe', key: dir, dir, slot: p.slot, through: p.slot, held: type === 'drag' }); }); return true;
+  }
+  /** And inside: the cell that a hand which does not let go of its step is pressing into, if a board of the same game lies in it. */
+  inward(action) { const core = this.cam.place.core, to = this.settled && !this.lock && !core.over && core.game.into?.(core.s, action, core.v, this.now); return to && this.world.child(core, to).game === core.game ? to : null; }
   changed(core, quiet) {
     core.ver++; core.n++; core.touched = true; this.world.stamp(core);
     const st = core.game.status(core.s);
     if (st && !core.over) {
-      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core);
+      core.over = st; core.overAt = this.now; core.v.run = false; core.owed = st === 'won'; if (core.owed) this.hooks.won?.(core, quiet);
       if (!quiet) st === 'won' ? this.cascade() : (this.hooks.sound?.('lose', core.level), this.hooks.lost?.(core, st));
     }
     this.wake(core); this.touch(500); this.hooks.change?.(core);
@@ -266,13 +276,35 @@ export class Engine {
   redeal() {
     const core = this.cam.place.core;
     if (this.lock || !this.settled) return;
-    this.crumble(); this.world.redeal(core); this.hooks.sound?.('sand', core.level);
+    this.crumble(); this.world.redeal(core); if (this.world.falls) this.cam.place = this.world.place(core.addr); this.hooks.sound?.('sand', core.level);
     this.hint = null; this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
+  }
+  /** The cell a lost board can be brought back through. */
+  wound(core) { return core.over && core.over !== 'won' && core.game.wound ? this.door(core, 'wound') : null; }
+  /** Did a finger mean this cell and just miss it? (Board units.) A tap anywhere else deals again, and then there is no way back. */
+  beside(core, slot, x, y) { const m = this.cellM(core, slot); if (!m || x == null) return false; const [cx, cy] = apply(m, 500, 500); return Math.max(Math.abs(x - cx), Math.abs(y - cy)) < Math.max(45, scaleOf(m) * 700); }
+  /** Can this board only be helped from inside now? Then the cell to go into. */
+  shut(core) { return core.over || !core.game.shut ? null : this.door(core, 'shut'); }
+  /** The cell a game names as the way in, unless nothing can be won there: it holds this very board, or one already won. Then the nearest other cell that does as well. */
+  door(core, why) {
+    const k = core.door; if (k?.ver === core.ver && k.why === why && k.over === core.over) return k.at; const w = this.world, g = core.game; let at = g[why](core.s) || null; const open = id => !w.loopAt(core, id) && w.child(core, id).over !== 'won';
+    if (at && !open(at)) {
+      const mid = id => { const m = this.cellM(core, id); return m ? apply(m, 500, 500) : [500, 500]; }, [x, y] = mid(at), far = id => { const [a, b] = mid(id); return Math.hypot(a - x, b - y); }, all = [...this.layout(core, core.v.tint).values()].filter(e => !e.k.hide && e.k.id !== at).map(e => [far(e.k.id), e.k.id]);
+      const helps = id => { if (why === 'wound') return true; const s = JSON.parse(JSON.stringify(core.s)); return w.give(core, id, { rng: w.rng(core), v: {}, now: 0, level: core.level, sound() {}, say() {} }, s) !== null && (g.status(s) === 'won' || !g.shut(s)); };
+      at = all.sort((a, b) => a[0] - b[0]).map(c => c[1]).find(id => open(id) && helps(id)) || at;
+    }
+    return (core.door = { ver: core.ver, why, over: core.over, at }).at;
+  }
+  /** Which of the boards around a place would fall with it, if it were won now? The next one out first. */
+  fuse(p = this.cam.place) {
+    const out = [];
+    for (let q = p, i = 0; i < 60; i++) { const u = this.up(q); if (u.core !== q.core) { if (u.core === p.core || out.includes(u.core) || !this.world.loaded(u.core, q.slot)) break; out.push(u.core); } q = u; }
+    return out;
   }
   askHint() {
     const core = this.cam.place.core;
-    if (!this.settled || core.over || this.busy(core)) return null;
-    const a = core.game.auto(core.s, this.ctx(core, true).rng);
+    if (!this.settled || core.over === 'won' || this.busy(core)) return null; const into = this.wound(core) || this.shut(core); if (into) { this.hint = null; return { slot: into, enter: true }; }
+    if (core.over) return null; const a = core.game.auto(core.s, this.ctx(core, true).rng);
     this.hint = a ? { a, t0: this.now } : null; this.touch(2600);
     return a;
   }
@@ -281,8 +313,11 @@ export class Engine {
 
   // moments of a win, for whoever paints them
   crown(core, k) { core.v.wonAt = this.now; core.v.wonK = k; }
+  /** Three boards or more have fallen, and here it ends. */
+  feast() {}
   carry(core, slot, k) {}
   locked(core, slot, k) {}
+  risen(core, slot) {}       // a lost board comes back to life
 
   /** A win climbs out and becomes a move on the board around it, for as long as that keeps winning. after: a promise to wait for first. */
   async cascade(after) {
@@ -299,22 +334,21 @@ export class Engine {
         k++;
         if (u.core === p.core) { p = u; continue; }       // a board inside itself: keep going out
         p.core.owed = false;                              // paid in the same breath as the move is made: no save can fall between the two
-        if (u.core.over) break;
-        const m = this.cellM(u.core, slot), msg = u.core.game.boon(u.core.s, slot, this.ctx(u.core));
+        const m = this.cellM(u.core, slot), was = u.core.over, shut = this.shut(u.core), cell = this.cellOf(u.core, slot).label; let msg = this.world.give(u.core, slot, this.ctx(u.core)); if (msg === null) break; if (was) { u.core.over = null; this.risen(u.core, slot); this.hooks.back?.(u.core, cell, p.core); }
         u.core.v.flash = { slot, m, t0: this.now }; this.locked(u.core, slot, k);
-        this.hooks.sound?.('boon', u.core.level, { k }); this.hooks.say?.(msg);
-        this.changed(u.core, true);
+        this.changed(u.core, true); if (shut && !u.core.over && !this.shut(u.core)) { msg += ' Now it can be finished.'; this.hooks.key?.(u.core, cell, p.core); this.hooks.sound?.('open', u.core.level); }      // the board that could only be helped from inside has been
+        this.hooks.sound?.(was ? 'risen' : 'boon', u.core.level, { k }); this.hooks.say?.(msg);
         if (u.core.over !== 'won') { if (u.core.over) this.hooks.lost?.(u.core, u.core.over); break; }
         await this.wait(Math.max(230, 470 - 55 * k)); if (away()) return;
         p = u;
       }
-    } finally { if (!away()) { this.lock = this.brisk = false; this.hooks.settled?.(this.cam.place, k); } }
+    } finally { if (!away()) { this.lock = this.brisk = false; if (k > 2) this.feast(this.cam.place.core, k); this.hooks.settled?.(this.cam.place, k); } }
   }
   /** The same without the show, for a win that was cut short in a place you have left since. */
   settle(core) {
     for (let won = true; won;) {
-      const { core: u, slot } = this.world.parent(core); core.owed = false; if (u.over) return;
-      u.game.boon(u.s, slot, this.ctx(u, true)); this.changed(u, true); won = u.over === 'won'; core = u;
+      const { core: u, slot } = this.world.parent(core); core.owed = false; const was = u.over; if (this.world.give(u, slot, this.ctx(u, true)) === null) return; if (was) u.over = null;
+      this.changed(u, true); won = u.over === 'won'; core = u;
     }
   }
 
@@ -427,6 +461,7 @@ export class Engine {
       }
       this.touch(60);
     }
+    this.world.follow?.(this);
     for (const c of this.awake) {
       if (c !== this.cam.place.core) { this.awake.delete(c); continue; }   // the others wait until you come back
       if (c.due > t || !this.settled) continue;
@@ -473,13 +508,13 @@ export class Engine {
     this.tick++; this.budget = 9; this.visible = [];
     this.world.frame = this.tick;
     let p = c.place, m = this.railM(p, c.slot, c.t);
-    const way = this.way = [{ slot: c.slot, t: c.slot ? c.t : 0, size: this.frame.size }];      // the way in, from the board you are leaving (0) outwards; a game reads its own step in v.way
-    for (let i = 0; i < 7 && !this.covers(m); i++) { const u = this.up(p); m = mul(m, inv(this.cellM(u.core, p.slot))); way.push({ slot: p.slot, t: 1, size: this.frame.size }); p = u; }
+    const way = this.way = [{ slot: c.slot, core: c.slot && this.target().core, t: c.slot ? c.t : 0, size: this.frame.size }];      // the way in, from the board you are leaving (0) outwards; a game reads its own step in v.way
+    for (let i = 0; i < 7 && !this.covers(m); i++) { const u = this.up(p); m = mul(m, inv(this.cellM(u.core, p.slot))); way.push({ slot: p.slot, core: p.core, t: 1, size: this.frame.size }); p = u; }
     // the colour a board takes comes from the cell it sits in
     const up = this.up(p);
     const tint = this.cellOf(up.core, p.slot).tint || M.lapis;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = M.bitumen; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    this.paint(g, p.core, m, tint, 1, undefined, way.length - 1);
+    this.paint(g, p.core, m, tint, 1, this.cellOf(up.core, p.slot).pass, way.length - 1);
     this.shade(g);
     this.drawGrains(g);
     if (this.tick % 120 === 0) { this.tidy(); this.sweep(); }
@@ -507,11 +542,13 @@ export class Engine {
     return true;
   }
 
+  /** A board that lies in more than one cell (a loop) is drawn as each of them holds it. Afterwards it is again as it is held where we are: this one by the board around it, and the one in the cell on the way. */
+  held(core, pass, map, slot) { core.v.pass = pass; const kid = slot && core.kids.get(slot), k = kid && map.get(slot)?.k; if (k?.pass !== undefined) kid.v.pass = k.pass; }
   vector(g, core, m, tint, depth, kids, hop = -1) {
     const { game, s, v } = core, pal = palette(tint), W = this.canvas.width, H = this.canvas.height;
     const view = this.frame.size * 1.04, unit = scaleOf(m);
     const way = v.way = !kids ? null : hop >= 0 ? this.way[hop] : { slot: null, t: 0, size: this.frame.size };
-    const map = this.layout(core, tint);
+    const map = this.layout(core, tint), pass = v.pass;
     g.save();
     g.setTransform(...m); g.px = unit;
     if (kids) { g.beginPath(); g.rect(0, 0, B, B); g.clip(); }
@@ -530,7 +567,7 @@ export class Engine {
       game.cell?.(g, s, e.k, pal, v, this.now);
       const a = kids && !e.ghost && !e.k.solid ? childAlpha(r) : 0;
       if (a > .01) {
-        const child = this.spend(() => this.world.child(core, e.k.id, r > .3 || this.budget > 0));
+        const child = way.slot === e.k.id && way.core || this.spend(() => this.world.child(core, e.k.id, r > .3 || this.budget > 0));
         if (child) {
           fade(g, a, () => this.paint(g, child, mm, e.k.tint, depth + 1, e.k.pass, way.slot === e.k.id ? hop - 1 : -1) || this.touch(60));
           if (r > .05 && r < .6 && !e.ghost) this.visible.push(child);
@@ -543,14 +580,28 @@ export class Engine {
       if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => game.face?.(g, s, e.k, pal, v, this.now)); }
       g.globalAlpha = o;
     }
-    g.setTransform(...m); g.px = unit; v.way = way;
+    g.setTransform(...m); g.px = unit; v.way = way; if (kids) this.held(core, pass, map, way?.slot);
     if (unit * B < view * 3) game.over?.(g, s, pal, v, this.now);
-    if (core.over === 'won') this.gild(g, 16);
+    if (core.over === 'won') this.gild(g, 16); else if (core.over && game.wound) this.crack(g, core, map);
     if (kids && g === this.g) this.effects(g, core, m, pal);
     g.restore();
   }
   gild(g, w, a = 1) {
     fade(g, a, () => { g.strokeStyle = M.gold; g.lineWidth = w; g.strokeRect(w / 2, w / 2, B - w, B - w); });
+  }
+  /** A lost board, small or flat: the colour has gone out of it, and it is cracked from the piece that beat you, which alone still glows. */
+  crack(g, core, map) {
+    const at = this.wound(core), k = at && map.get(at)?.m, [x0, y0] = k ? apply(k, 500, 500) : [500, 420], half = k ? scaleOf(k) * 500 : 0, r = new Rng(hash(`${core.addr}/${core.deal}/crack`)), lines = [], n = 5, a0 = r.f() * 7;
+    for (let i = 0; i < n; i++) {
+      let a = a0 + (i + (r.f() - .5) * .5) / n * Math.PI * 2, x = x0 + Math.cos(a) * half, y = y0 + Math.sin(a) * half; const l = [[x, y]];
+      while (x > 0 && y > 0 && x < B && y < B && l.length < 20) { const b = a + (r.f() - .5) * 1.3; x += Math.cos(b) * 95; y += Math.sin(b) * 95; l.push([x, y]); if (l.length === 3 && i & 1) { const c = a + (r.f() < .5 ? .9 : -.9); lines.push([14, [[x, y], [x + Math.cos(c) * 130, y + Math.sin(c) * 130], [x + Math.cos(c + .4) * 260, y + Math.sin(c + .4) * 260]]]); } }
+      lines.push([22, l]);
+    }
+    const edge = i => { g.beginPath(); if (i < 0) g.rect(0, 0, B, B); if (k) { const w = Math.max(0, i); [[w, w], [w, B - w], [B - w, B - w], [B - w, w]].forEach(([u, v], n) => { const p = apply(k, u, v); n ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); } }, thin = clamp(.36 / g.px, .4, 1.2);
+    fade(g, .4, () => { g.fillStyle = M.bitumen; edge(-1); g.fill('evenodd'); });
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const [dx, col, wide] of [[5 * thin, M.shell, .5], [0, M.bitumen, 1]]) for (const [w, l] of lines) { g.strokeStyle = col; g.lineWidth = w * wide * thin; fade(g, wide < 1 ? .35 : 1, () => { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x + dx, y + dx) : g.moveTo(x + dx, y + dx))); g.stroke(); }); }
+    if (k) { g.strokeStyle = '#ff8a3a'; g.lineWidth = 16 * thin; edge(8 / scaleOf(k)); g.stroke(); }
   }
   loopMark(g) {
     g.strokeStyle = M.gold; g.lineWidth = 34; g.beginPath(); g.arc(500, 500, 430, 0, 7); g.stroke();
@@ -575,9 +626,10 @@ export class Engine {
       } else v.flash = null;
     }
     if (core !== this.cam.place.core || !this.settled) return;
-    if (this.choosing) for (const e of this.layout(core, core.v.tint).values()) {
-      if (e.k.hide) continue;
-      g.setTransform(...mul(m, this.cur(e, v.D))); g.setLineDash([70, 50]); g.strokeStyle = pal.accent; g.lineWidth = 34; g.strokeRect(30, 30, 940, 940); g.setLineDash([]);
+    const door = this.wound(core) || this.choosing && this.shut(core);
+    for (const e of this.choosing || door ? this.layout(core, core.v.tint).values() : []) {
+      const way = e.k.id === door || this.choosing && !core.over && this.world.loaded(core, e.k.id); if (e.k.hide || !this.choosing && !way) continue;
+      g.setTransform(...mul(m, this.cur(e, v.D))); if (!way) g.setLineDash([70, 50]); g.strokeStyle = way ? M.gold : pal.accent; g.lineWidth = way ? 60 : 34; g.strokeRect(30, 30, 940, 940); g.setLineDash([]);
     }
     const h = this.cursor || this.hover;
     if (h && !v.grip && this.layout(core, core.v.tint).has(h) && (!core.over || this.choosing)) {     // v.grip: the hand is holding part of the board

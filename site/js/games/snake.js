@@ -117,6 +117,13 @@ function think(s) {
   return best;
 }
 
+/** Find it a way on: a free side to turn to, with room behind it, and if there is none a shorter tail. Says whether the tail had to give. */
+function steer(s) {
+  s.d = toward(s.b[1], s.b[0]); const len = s.b.length, roomy = () => { const d = think(s), to = go(s.b[0], d); if (blocked(s, to)) return false; s.d = d; const o = follow(s.b, s.grow, [to]); return seek(o.b, o.grow, d, []).area > Math.min(24, s.b.length + 3); };
+  while (!roomy() && s.b.length > 3) { s.b.pop(); s.k.pop(); s.grow = 0; s.end = s.b[s.b.length - 1]; }
+  return s.b.length < len;
+}
+
 function fresh(rng, hard, len) {
   for (;;) {                    // a loose curl with room in front of the head
     const b = [rng.range(3, 5) * N + rng.range(3, 5)]; let d = rng.int(4);
@@ -373,6 +380,15 @@ export default {
     s.f.splice(k, 1); s.ate += 2;
     if (!over(s)) sow(s, ctx.rng);
     return 'The fruit is eaten and counts twice.';
+  },
+  /** What it ran into: its own body, or against the wall its own nose. */
+  wound: s => 's' + s.k[Math.max(0, s.b.indexOf(go(s.b[0], s.d)))],
+  revive(s, id, ctx) {
+    const at = this.wound(s), wall = at === 's' + s.k[0], ran = s.d; let say = id !== at ? this.boon(s, id, ctx) : wall ? '' : (this.boon(s, id, ctx), 'The snake was never that long. Its tail leaves a fruit.');
+    s.dead = s.warn = s.go = 0; s.q = []; s.t = s.iv; if (over(s)) return say;
+    const cut = steer(s), away = s.d !== ran;
+    if (!say) return cut ? 'The snake turned away in time, and left the end of its tail behind.' : 'The snake turned away in time.';
+    return id === at || !away && !cut ? say : say.slice(0, -1) + (cut ? ', and the snake gets away with a shorter tail.' : ', and the snake turned away in time.');
   },
   stake(s, id) {
     if (id[0] === 's') return s.k.indexOf(+id.slice(1)) >= s.b.length - 1 ? 'the tail drops a fruit' : 'the tail is cut off here and leaves a fruit';

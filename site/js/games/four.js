@@ -98,6 +98,19 @@ function reply(b, hard, rng) {
   return best(b, 2, 1 + Math.round(hard * 6), 9000).i;
 }
 
+/* ---------- the way back ---------- */
+/** Is this lost again within a few moves, even if you play well? */
+const doomed = s => wins(s.b, 2) || best(s.b, 1, 4, 3000, s.more).score <= -WIN;
+/** One more of their discs turns over: the one that leaves the most even game. Returns its hole. */
+function turnOne(s) {
+  let pick = -1, least = 1e9;
+  for (let i = 0; i < N; i++) if (s.b[i] === 2) {
+    s.b[i] = 1; const v = wins(s.b, 2) ? -2 * WIN : wins(s.b, 1) ? 2 * WIN : best(s.b, 1, 3, 900, s.more).score, bad = v <= -WIN ? 1e6 - v : Math.abs(v); s.b[i] = 2;
+    if (bad < least) { least = bad; pick = i; }
+  }
+  if (pick >= 0) s.b[pick] = 1; return pick;
+}
+
 /* ---------- dealing ---------- */
 /** n plies of natural play. Nobody finishes a four; everybody blocks one. `slip` makes them play worse than you. */
 function opening(rng, n, slip = 0) {
@@ -360,6 +373,27 @@ export default {
     if (was === 1) { s.more++; return s.more > 1 ? 'You get another extra move.' : 'You get an extra move: drop two in a row.'; }
     s.b[i] = 1; (ctx.v.f = ctx.v.f || {})[i] = { turn: was === 2, t0: ctx.now };
     return was ? 'The enemy disc becomes yours.' : 'Your disc sits in the hole.';
+  },
+  /** The disc that made four, or the one that filled the board. */
+  wound(s) {
+    const four = i => s.b[i] === 2 && inFour(s.b, i), lost = wins(s.b, 2);
+    if (s.last >= 0 && (!lost || four(s.last))) return 'h' + s.last;
+    return 'h' + s.b.findIndex((p, i) => (lost ? four(i) : p === 2));
+  },
+  revive(s, id, ctx) {
+    const at = this.wound(s), w = +at.slice(1), theirs = s.b[w] === 2, lost = wins(s.b, 2), f = (ctx.v.f ||= {}), turn = i => { s.b[i] = 1; f[i] = { turn: true, t0: ctx.now }; }; let say;
+    if (id !== at || !theirs) say = this.boon(s, id, ctx); else { s.b[w] = 0; say = 'Their disc was never there.'; }
+    s.turn = 1; s.last = -1; if (wins(s.b, 1)) return say;
+    const and = t => { say = say.slice(0, -1) + ', and ' + t + '.'; };
+    if (lost && s.b[w] === 2) { s.b[w] = 0; and('the disc that made four was never there'); }
+    if (!open(s.b)) {                                       // full: what does the real one do? You pull out the bar below, and the discs come down
+      for (let i = N - 1; i >= 0; i--) { const p = s.b[i] = i >= W ? s.b[i - W] : 0, e = f[i]; if (e) delete f[i]; if (p) f[i] = { fall: true, d: 1, t0: ctx.now + 160 + (i % W) * 34 + (H - 1 - ((i / W) | 0)) * 26, T: fallTime(1) }; }
+      and('the bottom row drops out');
+    }
+    if (lost && !s.b[w] && doomed(s)) { turn(w); say = id === at ? 'The disc that made four is yours now.' : say.replace('was never there', 'is yours now'); }
+    let k = 0; while (!wins(s.b, 1) && doomed(s) && k < 6) { const i = turnOne(s); if (i < 0) break; turn(i); k++; }
+    if (k) and(k === 1 ? 'one more turns to your side' : k + ' more turn to your side');
+    return say;
   },
   stake(s, id) {
     const p = s.b[+id.slice(1)];

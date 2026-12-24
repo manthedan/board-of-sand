@@ -130,6 +130,17 @@ function settle(s, p, ctx) {
   else s.turn = 0;
 }
 
+/* ---------- the way back ---------- */
+/** The enemy discs, those nearest to cell i first. */
+const around = (s, i) => s.b.map((p, j) => j).filter(j => s.b[j] === 2).map(j => [j, Math.max(Math.abs(j % s.n - i % s.n), Math.abs(((j / s.n) | 0) - ((i / s.n) | 0)))]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+/** A finished board opens again: enemy discs come off from cell i outwards, until you have a move, room for it and a chance. Returns how many. */
+function reopen(s, i, ring) {
+  const G = geo(s.n), off = around(s, i); let k = 0;
+  const even = () => { const [me, foe] = count(s.b); return k >= s.n && me >= foe && canMove(G, s.b, 1) && Math.abs(best(G, s.b, 1, 3, 500)?.score ?? 1e9) < 1000; };
+  for (const [j, far] of off) { if (far > ring && (even() || off.length - k < 4)) break; s.b[j] = 0; k++; }
+  return k;
+}
+
 /* ---------- motion, kept in v only ---------- */
 const TURN = 340, GAP = 46;                    // one disc's turn, and the wait per cell of distance
 function ripple(s, ctx, at, cells, was, own) {
@@ -327,6 +338,25 @@ export default {
         : by.length > 1 ? `${by.length} enemy discs turn to your side.` : 'The enemy disc turns to your side.';
     }
     settle(s, s.turn || 1, null);
+    return say;
+  },
+  /** Their disc in the thick of their discs: nothing else would open the board as far. */
+  wound(s) {
+    const { n } = s, e = (n - 1) / 2; let at = 0, top = -1;
+    s.b.forEach((p, i) => { if (p !== 2) return; const v = around(s, i).filter(q => q[1] < 2).length * 10 - Math.max(Math.abs(i % n - e), Math.abs(((i / n) | 0) - e)); if (v > top || top < 0) { top = v; at = i; } });
+    return 'c' + at;
+  },
+  revive(s, id, ctx) {
+    const at = this.wound(s), i = +id.slice(1), G = geo(s.n), hit = id === at; let say = hit ? 'Their disc was never there.' : this.boon(s, id, ctx), few = 0;
+    if (this.status(s) === null || this.status(s) === 'won') return say;
+    const near = around(s, i).filter(q => q[0] !== i).map(q => q[0]), by = [];       // hardly a disc of yours left: some of theirs come over first
+    for (let [me] = count(s.b); me + few < 5 && few < near.length - 4; few++) { const j = near[hit ? near.length - 1 - few : few]; s.b[j] = 1; by.push(j); }
+    const k = reopen(s, i, hit ? 1 : 0); s.last = -1;
+    for (const [j] of around(s, i)) { if (canMove(G, s.b, 1)) break; s.b[j] = 1; if (canMove(G, s.b, 1)) { few++; by.push(j); } else s.b[j] = 2; }      // and one of them so placed that you have a move
+    if (few) ripple(s, ctx, i, by, 2, false);
+    settle(s, 1, null); const and = t => { say = say.slice(0, -1) + ', and ' + t + '.'; };
+    if (hit) { if (k > 1) say = k === 2 ? 'Their disc was never there, nor the one beside it.' : `Their disc was never there, nor the ${k - 1} around it.`; } else and(`${k} enemy discs lift off around it`);
+    if (few) and(few === 1 ? 'one turns to your side' : few + ' turn to your side');
     return say;
   },
   stake(s, id) {

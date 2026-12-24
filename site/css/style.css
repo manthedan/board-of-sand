@@ -33,6 +33,16 @@ button:focus-visible, .keys #world:focus-visible { outline: 2px solid var(--gold
 #thread li::before { content: ""; position: absolute; left: 5px; top: -40px; bottom: 0; width: 2px; background: var(--carnelian); }
 #thread li::after { content: ""; position: absolute; left: 1px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--carnelian); box-shadow: 0 0 0 3px var(--bitumen); }
 #thread li.won::after { background: var(--gold); }
+/* a board that would fall with this one: the thread burns up to it */
+#thread li.loaded::after { background: #e88a3c; }
+#thread li.ember { color: #e3bd84; }
+#thread li.ember::before, #thread li.ember + li:not(.ember)::before, #thread:has(li.ember:last-child) + .here::before { background: linear-gradient(#ffb347, #ff7a2e); box-shadow: 0 0 7px 1px rgb(255 138 46 / .55); }
+#thread li.ember::after { background: #ffdca0; box-shadow: 0 0 0 3px var(--bitumen), 0 0 11px 6px rgb(255 146 52 / .62); animation: ember 2.6s ease-in-out infinite alternate; }
+#thread li.more { font-style: italic; font-size: 14px; } #thread li.more::after { display: none; }
+#thread li.lost::after { background: var(--bitumen); outline: 2px solid var(--carnelian); outline-offset: -2px; }
+@keyframes ember { from { box-shadow: 0 0 0 3px var(--bitumen), 0 0 7px 4px rgb(255 146 52 / .38); } }
+#thread li.self::after { left: 0; top: 3px; width: 12px; height: 12px; background: radial-gradient(circle at 36% 30%, #fff, #f1e6d4 34%, #b9a593 70%, #7a6a61); }
+#thread li.self.won::after { box-shadow: 0 0 0 1.5px var(--gold), 0 0 0 3.5px var(--bitumen); }
 #thread button { color: var(--shell); font-weight: 600; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
 #thread button:hover { text-decoration-color: var(--carnelian); }
 #thread small { display: block; font-size: 13.5px; color: var(--quiet); }
@@ -44,9 +54,13 @@ button:focus-visible, .keys #world:focus-visible { outline: 2px solid var(--gold
 h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012em; text-wrap: balance; }
 #rule { margin-top: 9px; }
 #stake { margin-top: 10px; color: var(--gold); }
+#way { margin-top: 8px; } #way.key { color: #f3b46a; } #way:empty { display: none; }
 #law { margin-top: 12px; color: var(--quiet); font-size: 14.5px; }
 #law button { color: var(--shell); text-decoration: underline; text-decoration-color: var(--carnelian); text-underline-offset: 3px; }
 #law:empty, #stake:empty { display: none; }
+/* no room for all of it: what goes first (see squeeze) */
+[data-spare~="far"] #thread li:nth-last-child(n+3), [data-spare~="near"] #thread li:nth-last-child(n+2), [data-spare~="small"] #law span, [data-spare~="rule"] #rule,
+[data-spare~="second"] .here[data-first="way"] #stake, [data-spare~="second"] .here[data-first="stake"] #way { display: none; }
 
 .controls { position: fixed; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); width: 232px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; transition: opacity .8s; }
 .controls button { min-height: 40px; padding: 0 12px; border-radius: 4px; background: rgb(23 18 15 / .8); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .2); font-weight: 600; font-size: 15px; text-align: center; transition: background .12s, box-shadow .12s; }
@@ -61,6 +75,8 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #inside, #say { position: fixed; left: var(--cx, 50%); bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(560px, calc(2 * var(--half, 50vw) - 32px)); padding: 9px 16px 10px; border-radius: 4px; background: var(--bitumen); text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .2s; }
 #inside { color: var(--quiet); font-size: 15px; }
 #inside b { color: var(--shell); font-weight: 650; }
+#inside i { display: block; color: var(--gold); }
+.choosing #inside { font-size: 16.5px; }
 #inside.on, #say.on { opacity: 1; }
 #say { font-weight: 650; font-size: 18px; box-shadow: inset 0 -3px 0 var(--gold); z-index: 2; }
 
@@ -97,11 +113,36 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 @media (pointer: coarse) { .finger { display: inline; } .mouse { display: none; } }
 @keyframes rise { from { opacity: 0; } }
 
-#book { width: min(1120px, calc(100vw - 32px)); max-width: none; height: min(860px, calc(100dvh - 32px)); max-height: none; margin: auto; padding: 0 28px 32px; border: 0; border-radius: 6px; background: #221a16; color: var(--shell); overflow-y: auto; }
+#book { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #1b1411; color: var(--shell); overflow: hidden; }
+#book[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 #book::backdrop { background: rgb(23 18 15 / .72); }
-.book-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 22px 0 12px; background: #221a16; }
-.book-head h2 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
-#book-close { min-height: 40px; padding: 0 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; }
+#book:focus { outline: none; }
+.book-head { grid-area: 1 / 1; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 28px 12px; pointer-events: none; }
+.book-head button { pointer-events: auto; }
+.leaves { display: flex; align-items: baseline; gap: clamp(14px, 2.4vw, 26px); }
+.leaves button { padding: 4px 0; font-size: clamp(18.5px, 5.8vw, 32px); line-height: 1.05; font-weight: 750; letter-spacing: -.015em; white-space: nowrap; color: rgb(236 228 211 / .46); transition: color .15s; text-shadow: 0 0 14px #1b1411, 0 1px 3px #1b1411; }
+.leaves button:hover { color: rgb(236 228 211 / .8); }
+.leaves button[aria-selected="true"] { color: var(--shell); }
+#book-close { min-height: 40px; padding: 0 16px; border-radius: 4px; background: rgb(27 20 17 / .72); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; }
+#book-close:hover { box-shadow: inset 0 0 0 1px rgb(236 228 211 / .7); }
+#games { grid-area: 2 / 1; overflow-y: auto; scrollbar-color: rgb(236 228 211 / .28) transparent; padding: 0 28px 32px; }
+#games[hidden], .map[hidden] { display: none; }
+
+/* the thread (map.js): the cloth fills the whole leaf, and the words lie on it */
+.map { grid-area: 1 / 1 / 3 / 2; position: relative; overflow: hidden; overflow: clip; }
+.map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.map .lamp { --edge: 104px; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgb(17 11 8 / .94), rgb(17 11 8 / .78) calc(var(--edge) * .48), transparent var(--edge)), linear-gradient(0deg, rgb(17 11 8 / .9), rgb(17 11 8 / .62) calc(var(--edge) * .44), transparent calc(var(--edge) * .96)), radial-gradient(ellipse 62% 66% at 46% 42%, rgb(255 196 120 / .1), rgb(255 180 100 / .03) 55%, transparent 75%), radial-gradient(ellipse 78% 82% at 48% 46%, transparent 48%, rgb(12 7 5 / .5) 82%, rgb(10 6 4 / .82)); }
+.map .knots { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; list-style: none; transform-origin: 0 0; opacity: 0; pointer-events: none; }
+.map .knots ol { list-style: none; padding: 0; }
+.map .knots button { position: absolute; font-size: 9px; line-height: 1.1; outline: none; }
+.map .words { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(620px, 100%); padding: 10px 44px 12px; background: radial-gradient(closest-side, rgb(17 11 8 / .94) 30%, rgb(17 11 8 / .74) 66%, transparent); color: var(--quiet); text-shadow: 0 0 10px #17100c, 0 0 4px #17100c, 0 1px 2px #17100c; font-size: 17px; line-height: 1.3; text-align: center; text-wrap: balance; pointer-events: none; transition: opacity .2s; }
+.map .words.off { opacity: 0; }
+.map .words b { color: var(--shell); font-weight: 650; }
+.map .ways { position: absolute; right: 28px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 6px; }
+.map .ways button { min-height: 40px; padding: 0 14px; border-radius: 4px; background: rgb(23 18 15 / .95); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .2); font-weight: 600; font-size: 15px; }
+.map .ways button:hover { box-shadow: inset 0 0 0 1px rgb(236 228 211 / .6); }
+.map .ways button[hidden] { display: none; }
+
 #book-intro { max-width: 42em; margin-bottom: 24px; }
 #cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 30px 26px; }
 #cards li { display: grid; grid-template-columns: 108px 1fr; gap: 4px 16px; align-content: start; }
@@ -129,13 +170,14 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .tall.opening .where::before { opacity: 0; }
 .tall .where { right: 16px; left: 16px; width: auto; top: max(12px, env(safe-area-inset-top)); }
 .tall h1 { font-size: 27px; }
-.tall #rule, .tall #stake { margin-top: 3px; font-size: 15px; line-height: 1.3; }
+.tall #rule, .tall #stake, .tall #way { margin-top: 3px; font-size: 15px; line-height: 1.3; }
 .tall #law { margin-top: 3px; font-size: 13.5px; }
 .tall .controls { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; grid-template-columns: repeat(4, 1fr); }
 .tall .controls .main { grid-column: span 2; }
 .tall .controls button { padding: 0 4px; }
-.tall #inside { display: none; }
-.tall #say { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 112px); }
+.tall:not(.choosing) #inside { display: none; }
+.tall #say, .tall #inside { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 112px); }
+.tall .here[data-first="way"] #stake, .low .here[data-first="way"] #stake, .tall .here[data-first="stake"] #way, .low .here[data-first="stake"] #way { display: none; }      /* room for one of them */
 
 /* low: a phone on its side. Everything in one column, or, with wings, words to the left of the board and buttons to the right */
 .low { --edge: max(12px, env(safe-area-inset-left)); }
@@ -143,7 +185,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .low .where, .low .controls { width: min(256px, calc(var(--col) - var(--edge) - 10px)); }
 .low .where { top: 10px; }
 .low h1 { font-size: 22px; letter-spacing: -.008em; }
-.low #rule, .low #stake { margin-top: 3px; font-size: 14px; line-height: 1.22; }
+.low #rule, .low #stake, .low #way { margin-top: 3px; font-size: 14px; line-height: 1.22; }
 .low #law { margin-top: 4px; font-size: 13px; line-height: 1.22; }
 .low .controls { bottom: max(10px, env(safe-area-inset-bottom)); gap: 5px; }
 .low .controls button { min-height: 36px; padding: 0 4px; font-size: 14.5px; }
@@ -158,13 +200,17 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 }
 @media (max-width: 860px), (max-height: 560px) {
   #title p { font-size: 18px; }
-  #book { width: 100vw; height: 100dvh; border-radius: 0; padding: 0 max(18px, env(safe-area-inset-right)) 32px max(18px, env(safe-area-inset-left)); }
+  .book-head { padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); }
+  #games { padding: 6px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
+  .map .ways { right: max(16px, env(safe-area-inset-right)); }
 }
+@media (max-height: 560px) { .map .lamp { --edge: 64px; } }
+@media (max-width: 700px) { .map .ways { left: 0; right: 0; justify-content: center; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 60px); } }
 @media (max-height: 760px) { body:not(.tall) #thread li:nth-last-child(n+3) { display: none; } body:not(.tall, .low) h1 { font-size: 29px; } }
-@media (max-height: 359px) { .low .mark, .low #law span { display: none; } .low #rule, .low #stake { font-size: 13px; line-height: 1.2; } .low .controls .main { min-height: 40px; } }
+@media (max-height: 359px) { .low .mark, .low #law span { display: none; } .low #rule, .low #stake, .low #way { font-size: 13px; line-height: 1.2; } .low .controls .main { min-height: 40px; } }
 @media (max-width: 380px) { .tall .controls button { padding: 0; font-size: 14px; } }
-@media (max-width: 350px) { .tall .controls button { font-size: 13.5px; } .tall #rule, .tall #stake { font-size: 13.5px; line-height: 1.2; } }
-@media (max-height: 700px) { .tall .mark, .tall #law span { display: none; } .tall h1 { font-size: 23px; } .tall #thread li:last-child { font-size: 13px; } .tall #rule, .tall #stake { margin-top: 2px; line-height: 1.22; } .tall #law { font-size: 12.5px; line-height: 1.2; margin-top: 2px; } .tall .controls .main { min-height: 46px; } .tall .controls button { min-height: 38px; } }
+@media (max-width: 350px) { .tall .controls button { font-size: 13.5px; } .tall #rule, .tall #stake, .tall #way { font-size: 13.5px; line-height: 1.2; } }
+@media (max-height: 700px) { .tall .mark, .tall #law span { display: none; } .tall h1 { font-size: 23px; } .tall #thread li:last-child { font-size: 13px; } .tall #rule, .tall #stake, .tall #way { margin-top: 2px; line-height: 1.22; } .tall #law { font-size: 12.5px; line-height: 1.2; margin-top: 2px; } .tall .controls .main { min-height: 46px; } .tall .controls button { min-height: 38px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #curtain i:nth-child(3) { opacity: .6; transform: rotateX(28deg) scale(.5); } }
 
 /* ---------- the Aleph: inside it there is nothing but the light and the words ---------- */

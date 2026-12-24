@@ -45,6 +45,18 @@ function chosen(s, id) {
   return lost.includes(t) ? [t] : lost.slice(0, 1);
 }
 
+/* ---------- the 15 and the 14 ----------
+   A thousand dollars, said Sam Loyd, for whoever puts these two right. Every slide exchanges two things and moves the gap one step, so half of all
+   arrangements can never be reached from the other half, and these two are not in the same one. */
+/** The tile to go into when the picture can never be finished by sliding: the 14 (or the 7), if it is one of those that are wrong. */
+function barred({ p, n }) {
+  if (solvable(p, n)) return 0;
+  const w = wrong(p).map(i => p[i]).filter(Boolean).sort((a, b) => a - b), t = n * n - 2;
+  return w.includes(t) ? t : w.length < 3 ? w[0] : w.includes(t + 1) ? t + 1 : w.at(-1);
+}
+/** All else is in order. */
+const nearly = s => wrong(s.p).length === 2;
+
 /* ---------- a solver, for hints ----------
    Near positions: IDA* with Manhattan distance and linear conflicts, always the shortest way.
    Far positions on 4 x 4: two tiles at a time, each pair by breadth first search. Both only ever get closer. */
@@ -305,6 +317,15 @@ export default {
     return { s: { n, d: rng.int(PICTURES.length), p }, home: 't' + p[rng.pick([a, b, c])] };
   },
 
+  /** The most famous puzzle that cannot be solved: the last two tiles have changed places. Then a few slides, so that there is something to put in order first. */
+  sealed(rng, { hard }) {
+    const n = hard < .55 ? 3 : 4, N = n * n, p = [...Array(N).keys()].map(i => (i + 1) % N), moves = n === 3 ? 6 + Math.round(hard * 14) : 14 + Math.round((hard - .55) * 40);
+    [p[N - 3], p[N - 2]] = [p[N - 2], p[N - 3]]; let was = -1;
+    for (let k = 0; k < moves || wrong(p).length < 5; k++) { const z = p.indexOf(0), c = rng.pick(NEXT[n][z].filter(i => i !== was)); slide(p, n, c); was = z; }
+    const s = { n, d: rng.int(PICTURES.length), p }; return { s, key: 't' + barred(s) };
+  },
+  shut(s) { const t = barred(s); return t ? 't' + t : null; },
+
   slots(s, pal, v) {
     const G = grid(s.n), { tints } = look(s, pal), last = s.n * s.n - 1, done = s.p[last] === 0 && !wrong(s.p).length;
     const list = s.p.map((t, i) => {
@@ -326,8 +347,15 @@ export default {
     return place(THREE, m, z);
   },
   base(g, s, pal) {
-    if (g.carve) { g.fillStyle = mix(pal.bg, K, .55); g.at(-60, 60 + FLOOR); g.fillRect(0, 0, B, B); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint }); return; }
-    tray(g, pal); g.fillStyle = mix(pal.bg, K, .35); g.fillRect(40, 40, 920, 920); },
+    if (g.carve) { g.fillStyle = mix(pal.bg, K, .55); g.at(-60, 60 + FLOOR); g.fillRect(0, 0, B, B); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint }); return this.seam(g, s); }
+    tray(g, pal); g.fillStyle = mix(pal.bg, K, .35); g.fillRect(40, 40, 920, 920); this.seam(g, s); },
+  /** The picture is whole but for two tiles that no hand can exchange: there is light in the seam around the one to go into. */
+  seam(g, s) {
+    const t = nearly(s) && fine(g, 1000 / s.n, 60) && barred(s); if (!t) return;
+    const G = grid(s.n), i = s.p.indexOf(t), [x, y] = G.at(i % s.n, i / s.n | 0);
+    if (g.carve) { g.at(FLOOR, 50); g.glow = 1.2; }
+    g.strokeStyle = M.gold; g.lineWidth = 6; g.beginPath(); g.roundRect(x, y, G.s, G.s, 12); g.stroke(); if (g.carve) { g.at(); g.glow = 0; }
+  },
   cell(g, s, slot, pal) {
     if (g.carve) {
       if (!slot.t && !slot.done) { g.solid('b slab', { s: 1010, z: -76, color: mix(pal.sunk, K, .3) }); g.top = 5; return; }
@@ -378,24 +406,25 @@ export default {
   status(s) { return wrong(s.p).length ? null : 'won'; },
 
   boon(s, id, ctx) {
-    const want = chosen(s, id);
+    const want = chosen(s, id), was = barred(s);
     if (!want.length) return 'Every tile was already home.';
     ctx.v.top = want;
     const all = fly(s.p, s.n, want), who = want.length > 1 ? `The ${want[0]} and the ${want[1]} fly home` : `The ${want[0]} flies home`;
-    return who + (all ? ', and the rest fall into place.' : '.');
+    return who + (all ? ', and the rest fall into place.' : was ? ', and now the rest can follow.' : '.');
   },
   stake(s, id) {
     const want = chosen(s, id);
     if (!want.length) return 'nothing changes, because every tile is home';
+    if (want[0] === +id.slice(1) && barred(s)) return 'the tile around you flies home, and ' + (nearly(s) ? 'the picture is whole' : 'the rest can follow');
     if (id === 'gap') return want.length > 1 ? `the ${want[0]} and the ${want[1]} fly home` : `the ${want[0]} flies home`;
     return want[0] === +id.slice(1) ? 'the tile around you flies home' : `the ${want[0]} flies home, because this tile is there already`;
   },
   auto(s) {
-    const { p, n } = s;
+    const { n } = s, N = n * n, p = barred(s) ? s.p.map(t => (t === N - 1 ? N - 2 : t === N - 2 ? N - 1 : t)) : s.p;      // what cannot be finished is brought as far as it goes
     let c = ida(p, n, n === 3 ? 31 : 26);
     if (c < 0 && n === 4) c = pairwise(p);
     if (c < 0) return null;
     const z = p.indexOf(0);
-    return { type: 'tap', slot: 't' + p[c], dir: c === z - 1 ? 'right' : c === z + 1 ? 'left' : c < z ? 'down' : 'up' };
+    return { type: 'tap', slot: 't' + s.p[c], dir: c === z - 1 ? 'right' : c === z + 1 ? 'left' : c < z ? 'down' : 'up' };
   },
 };

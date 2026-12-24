@@ -23,6 +23,21 @@ function search(b, p) {
   return top;
 }
 
+/* ---------- the way back ---------- */
+const COUNT = ['', 'one', 'two', 'three', 'four', 'five'], rank = v => (v > 0 && v < 9.4 ? 0 : v === 0 ? 1 : 2);      // yours if you see it, then an even game, and last a line that only wants finishing (9.5)
+const level = b => !won(b, 2) && empties(b).length > 2 && best(b, 1)[0] >= 0;   // your move, room to move in, and nothing lost yet
+/** Lifts as few stones as will leave a game worth playing: circles before crosses, and never the cell `keep`. */
+function loosen(b, keep, first) {
+  const on = [first, ...[2, 1].flatMap(p => b.map((v, i) => (v === p && i !== first ? i : -1)))].filter(i => i >= 0 && i !== keep && b[i]); let pick = [], least = 9;
+  const go = (k, from, off) => {
+    if (!k) { const v = level(b) ? rank(best(b, 1)[0]) : 9; if (v < least) { least = v; pick = off.slice(); } return; }
+    for (let j = from; j < on.length; j++) { const i = on[j], was = b[i]; b[i] = 0; off.push(i); go(k - 1, j + 1, off); off.pop(); b[i] = was; }
+  };
+  for (let k = 1; k < 5 && least; k++) go(k, 0, []);
+  const circles = pick.every(i => b[i] === 2); for (const i of pick) b[i] = 0;
+  return { off: pick, what: circles ? 'circle' : 'stone' };
+}
+
 /** In the round: two bundles of reeds lashed across each other for you, a rope laid in a ring for them. A new one drops into place. */
 function monument(g, s, i, p, pal, v, now) {
   const was = v.laid ||= s.b.slice(), at = v.laidAt ||= {}; if (was[i] !== p) { was[i] = p; at[i] = now; }
@@ -93,7 +108,7 @@ export default {
   step(s, ctx) {
     const e = empties(s.b);
     const i = ctx.rng.chance(s.wit) ? best(s.b.slice(), 2)[1] : ctx.rng.pick(e);
-    s.b[i] = 2; s.turn = 1; ctx.sound('reply');
+    s.b[i] = 2; s.turn = 1; s.last = i; ctx.sound('reply');
   },
   status(s) { return won(s.b, 1) ? 'won' : won(s.b, 2) ? 'lost' : empties(s.b).length ? null : 'draw'; },
 
@@ -101,6 +116,20 @@ export default {
     const i = +id.slice(1), was = s.b[i];
     s.b[i] = 1;
     return was === 2 ? 'The circle turns into your cross.' : was === 1 ? 'Your cross was already there.' : 'Your cross takes the cell.';
+  },
+  /** The circle that finished the line. If nobody did: the one that stands in most of your lines. */
+  wound(s) {
+    const l = won(s.b, 2); if (l) return 'c' + (l.includes(s.last) ? s.last : l[1]);
+    const stands = i => LINES.filter(q => q.includes(i) && q.filter(j => s.b[j] === 1).length === 2).length;
+    return 'c' + s.b.reduce((a, p, i) => (p === 2 && (a < 0 || stands(i) > stands(a)) ? i : a), -1);
+  },
+  revive(s, id, ctx) {
+    const at = this.wound(s), w = +at.slice(1), lost = !!won(s.b, 2); let say;
+    if (id === at) { s.b[w] = 0; say = 'Their circle was never there.'; } else say = this.boon(s, id, ctx);
+    s.turn = 1; if (won(s.b, 1) || level(s.b)) return say;
+    const { off, what } = loosen(s.b, +id.slice(1), lost ? w : -1), k = off.length;
+    const more = id === at ? (k === 1 ? `one more ${what} lifts off` : `${COUNT[k]} more ${what}s lift off`) : lost && k === 1 && off[0] === w ? 'the circle that beat you was never there' : k === 1 ? `one ${what} lifts off` : `${COUNT[k]} ${what}s lift off`;
+    return say.slice(0, -1) + ', and ' + more + '.';
   },
   stake(s, id) {
     const p = s.b[+id.slice(1)];

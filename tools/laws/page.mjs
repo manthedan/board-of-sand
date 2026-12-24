@@ -12,7 +12,7 @@ class Node_ {
   constructor(tag, id) {
     this.tagName = tag.toUpperCase(); this.id = id || ''; this.on = {}; this.kids = []; this.attr = {}; this.text = ''; this.hidden = false; this.open = false; const c = new Set();
     this.classList = { add: (...a) => a.forEach(x => c.add(x)), remove: (...a) => a.forEach(x => c.delete(x)), contains: x => c.has(x), toggle: (x, f = !c.has(x)) => (f ? c.add(x) : c.delete(x), f), all: c };
-    this.style = { setProperty() {}, removeProperty() {} };
+    this.style = { setProperty() {}, removeProperty() {} }; this.dataset = {};
   }
   get textContent() { return this.text + this.kids.map(k => (typeof k === 'string' ? k : k.textContent)).join(''); } set textContent(t) { this.text = String(t); this.kids = []; }
   addEventListener(t, f) { (this.on[t] ||= []).push(f); } removeEventListener() {}
@@ -35,7 +35,7 @@ export class Page {
     const g = { document: doc, location: loc, localStorage: storage, performance: { now: () => self.t }, Date: D, Math: math, console: { ...console, error: (...a) => self.errors.push(a.map(x => x?.stack || String(x)).join(' ')) }, URL, TextDecoder, structuredClone,
       requestAnimationFrame: f => (self.frames.push(f), ++self.ids), cancelAnimationFrame() {}, setTimeout: (f, ms = 0) => (self.timers.set(++self.ids, { at: self.t + ms, f }), self.ids), clearTimeout: id => self.timers.delete(id),
       matchMedia: q => ({ matches: /reduce/.test(q) && reduced, addEventListener() {} }), innerWidth: w, innerHeight: h, devicePixelRatio: 1, screen: { width: w, height: h }, addEventListener: (t, f) => win.addEventListener(t, f), removeEventListener() {},
-      OffscreenCanvas: class { constructor(a, b) { this.width = a; this.height = b; } getContext() { return brush(); } }, navigator: {}, Path2D: class { constructor() { return brush(); } } };
+      OffscreenCanvas: class { constructor(a, b) { this.width = a; this.height = b; } getContext() { return brush(); } }, navigator: {}, ResizeObserver: class { observe() {} disconnect() {} }, DOMMatrix: class { constructor() { return brush(); } }, Path2D: class { constructor() { return brush(); } } };
     this.global = g; g.window = g.globalThis = g; this.ctx = vm.createContext(g);
   }
   el(id) { if (!this.els.has(id)) { const e = new Node_(id === 'book' ? 'dialog' : ['begin', 'climb', 'fall', 'hint', 'deal', 'atlas', 'sound', 'book-close'].includes(id) ? 'button' : 'div', id); if (id === 'title') e.hidden = true; this.els.set(id, e); } return this.els.get(id); }
