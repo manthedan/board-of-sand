@@ -13,3 +13,31 @@ The council (`council/`) said: gorgeous, but the floors do not need each other, 
 | A board that holds itself in every cell. Falling through is the move, climbing out takes it back | `mirror.js`, `#mirror-0` |
 | The Atlas opens on a thread: every board you have been to, in the order you went | `map.js` |
 
+## Checked on the merged version
+| Check | Result |
+|---|---|
+| Rules of all 18 games (`test.mjs`) | ok; a hinted player wins at least 11 of 24 boards at full difficulty, 7 of 24 in tic-tac-toe |
+| Boards that need their cells (`sealed-proof.mjs`) | proven, five games |
+| Promises between floors (`floors.mjs long`) | 828 wins, longest chain 11, 646 stakes, 53 boards with no way from their own floor, 85 losses and 85 wins inside them: every promise kept |
+| The board inside itself (`mirror.mjs 60`) | 60 runs, up to 16 deep, 111 reloads and crashes: the law holds |
+| Ten laws, deep (`laws.mjs deep`) | all hold; about 192 000 checks |
+| A hand in the Aleph (`aleph-test.mjs`) | all fine |
+| Feel, with and without motion (`feel.mjs`) | all as it should be |
+| Layout, 16 screens (`fit.mjs`) | 1024 looked at, 0 faults |
+| Keyboard, grip, sandboxed frame, second thread, slices | all fine; 3000 boards cut in slices, 0 wrong |
+| Lost boards as doors, desktop and phone (`door.mjs`) | all well |
+| Walking through mazes (`maze-walk.mjs`), four ways | 8 of 8 each |
+| Broken on purpose (`chaos.mjs`), seeds 21 to 24 | nothing wrong |
+| Flights on a phone, processor four times slower, against the version before | the same within noise: frame p50 15.5 and 15.7 ms, p95 26.9 and 25.5 ms |
+
+Run `feel`, `laws`, `mirror` and `floors` with `node --no-warnings --experimental-vm-modules`.
+
+- On a machine loaded by other work, `maze-walk` with a drag, and once `aleph-test`, failed because the test's own hand was slower than 0.9 s; on a quieter one they pass.
+- Two faults were in the tests: `fit` did not wait for the picture after a resize, and `aleph-test` looked at the Atlas's heading instead of the log.
+
+## Known, and left
+- Some lost boards that are brought back end again within three moves (reversi 10 in 120, mancala 8, four in a row 7, tic-tac-toe 5) or are won at once (Tetris 21 in 120, chess 4 in 100).
+- On a cube the light of the cell falls only as dapples. On a bright gold board the coals are hard to see.
+- A great spool at the near gate of a maze is cut off flat on a phone.
+- The thread of a board with a dozen falls is a tangle. With 900 boards it may drop a few frames just after opening.
+- Not tried: a real phone or tablet, Safari, a screen reader, the sound by ear.
