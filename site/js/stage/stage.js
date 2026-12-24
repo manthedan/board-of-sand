@@ -271,14 +271,14 @@ export class Stage extends Engine {
     const e = W4.elements, F = this.rows[depth] ||= [new Float64Array(12), new Float64Array(12)], W = F[0], w = F[1]; for (let i = 0; i < 3; i++) { W[i * 4] = e[i]; W[i * 4 + 1] = e[4 + i]; W[i * 4 + 2] = e[8 + i]; W[i * 4 + 3] = e[12 + i]; }
     core.seen = Math.max(core.seen, this.tick);
     const c = this.carving(core, tint), v = core.v, px = this.pxAt(W4), here = hops === 0, path = hops >= 0 ? this.way[hops] : null;
-    if (path) own = path.own;
+    if (path) own = path.own; const culls = this.culls && !this.whole(W4);
     this.sand.board(core, W4, hops);
     const rise = hops >= 0 ? 1 : Math.max(.05, ss(120, 300, px)), tone = fade < .98 ? mineral(tint) : null, ta = 1 - fade, sd = (core.level * 3.1 + core.addr.length) % 50;
     const mine = hops === -1, few = this.relief(core.game).few, far = px < (few || mine && !this.low ? 380 : 900) && (hops < 0 || this.low);      // beside the board in view, so blurred, or small: the simpler cut will do. the board you are on your way into or out of (-1) stays fine
     this.put(c.base, W, 0, own, sd, rise, tone, ta, far);
     const D = v.D, map = this.layout(core, tint), held = v.pass, near = hops > 0, R = this.relief(core.game), q = R.inset, { x: ex, y: ey, z: ez } = this.eye.position, round = core.game.slot3, up = this.lifts(core), tall = core.type === 'lights' ? 1.15 : .55;      // a flame stands higher than its lamp; and what stands on the small boards has shadows too
     const lay = (en, p, ghost) => {
-      const id = en.k.id, m0 = this.cur(en, D), g = here && !ghost && this.glass.size ? this.pane(core, id, m0, c) : null, m = g ? g.m : m0, k = scaleOf(m), X = round ? core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
+      const id = en.k.id, m0 = this.cur(en, D), g = here && !ghost && this.glass.size ? this.pane(core, id, m0, c) : null, m = g ? g.m : m0, k = scaleOf(m), X = round ? !g && core.game.seat3 ? core.game.seat3(en.k, core.s, v) : core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;
       if (g) { z += g.z; if (X) X[14] += g.z; }
       if (X) for (let i = 0; i < 12; i += 4) { const A = W[i], C = W[i + 1], E = W[i + 2]; w[i] = A * X[0] + C * X[1] + E * X[2]; w[i + 1] = A * X[4] + C * X[5] + E * X[6]; w[i + 2] = A * X[8] + C * X[9] + E * X[10]; w[i + 3] = A * X[12] + C * X[13] + E * X[14] + W[i + 3]; }
       else {
@@ -289,7 +289,7 @@ export class Stage extends Engine {
       const x = w[3], y = w[7], S = Math.sqrt(Math.max(w[0] * w[0] + w[4] * w[4] + w[8] * w[8], w[1] * w[1] + w[5] * w[5] + w[9] * w[9], w[2] * w[2] + w[6] * w[6] + w[10] * w[10]));
       if (near && id !== path.slot && Math.hypot(x, y) > 5.5 + S * .7 + Math.max(0, -w[11]) * .6) return;      // out of sight: a slanted board reaches far back, where the view is wider. never the way in
       const a0 = ghost ? 1 - clamp((this.now - en.t0) / D) * (en.glide ? 0 : 1) : en.pop && en.from ? clamp((this.now - en.t0) / D) : 1, on = path !== null && path.slot === id;
-      const wide = S * (p.wide ?? this.girth(p)), T = S > 0 ? Math.max(p.tall, tall) : 0, off = this.culls && !on && !g ? this.off(x, y, w[11], w[2] * T, w[6] * T, w[10] * T) : -1, gone = off > 0 && this.away > wide, unseen = off > S * .9;      // beside the picture; and so far that not even its shadow falls into it
+      const wide = S * (p.wide ?? this.girth(p)), T = S > 0 ? Math.max(p.tall, tall) : 0, off = culls && !on && !g ? this.off(x, y, w[11], w[2] * T, w[6] * T, w[10] * T) : -1, gone = off > 0 && this.away > wide, unseen = off > S * .9;      // beside the picture; and so far that not even its shadow falls into it
       const dx = x - ex, dy = y - ey, dz = w[11] - ez, cpx = S * this.focal / Math.max(.3, Math.sqrt(dx * dx + dy * dy + dz * dz)), r = S, veil = Math.max(1 - a0, on ? faceVeil(r) : 0, g ? .985 * ss(0, .8, g.clear) : 0);
       if (gone) { if (!ghost && !en.k.solid && cpx > 22 && a0 === 1) this.yonder(core, en.k, off / S, cpx > (this.low ? 330 : 230) && depth < 3 && Math.hypot(x, y) < 1.7); return; }
       this.put(p.tile, w, 1 - a0, own, sd, rise, tone, ta, far || cpx < (this.low ? 130 : 90));
@@ -317,11 +317,14 @@ export class Stage extends Engine {
     };
     // the way in comes first: what you look at has first call on the frame's time
     const way = path && map.get(path.slot); if (way && c.cells.has(path.slot)) lay(way, c.cells.get(path.slot), false);
-    for (const [id, p] of c.cells) { const en = map.get(id); if (en && en !== way && !en.k.hide) lay(en, p, false); }
+    if (c.row !== map) { c.row = map; c.pairs = []; for (const [id, p] of c.cells) { const en = map.get(id); if (en && !en.k.hide) c.pairs.push(en, p); } }
+    for (let i = 0, l = c.pairs; i < l.length; i += 2) if (l[i] !== way) lay(l[i], l[i + 1], false);
     if (c.ghosts) for (const [en, p] of c.ghosts) if (this.now - en.t0 < D) lay(en, p, true);
     this.held(core, held, map, path?.slot);
     if (c.over.length) this.put(c.over, W, path ? 1 - own : 0, own, sd, rise);
   }
+  /** Are the middles of all cells of a board in the picture? */
+  whole(M4) { const m = M4.elements, s = this.side, r = -.71 * M4.getMaxScaleOnAxis(); for (let i = 0; i < 16; i += 4) if (-(s[i] * m[12] + s[i + 1] * m[13] + s[i + 2] * m[14] + s[i + 3]) > r) return false; return true; }
   /** How far beside the picture a point of the frame lies; below zero if it is in it. away: how far all of what stands there stays beside it, up to its top (tx, ty, tz) and out to the end of its shadow on the lowest ground. */
   off(x, y, z, tx, ty, tz) {
     const s = this.side, l = this.slant, high = Math.max(0, z + tz - this.ground); let o = this.away = -1e9;

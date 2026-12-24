@@ -77,13 +77,13 @@ function shape(pos, nor, ao, idx) {
 /* ---------- colours ---------- */
 const DARK = mineral(M.bitumen), GOLD = mineral(M.gold);
 const HUE = COL.map(c => mineral(c));
-const views = new Map();
+const views = new Map(); let seen = 0;
 /** What shows on a cube: colour of side d of the block at place a, seen with bearing hue. */
 function view(m, hue) {
-  const key = hue + m; let o = views.get(key); if (o) return o;
+  let all = views.get(m); if (!all) views.set(m, all = []); let o = all[hue]; if (o) return o;
   const { R, by } = state(m), ci = INV[hue]; o = new Uint8Array(27 * 6);
   for (let a = 0; a < 27; a++) for (let d = 0; d < 6; d++) o[a * 6 + d] = DIR[ci][DIR[INV[R[by[a]]]][d]];
-  if (views.size > 4000) views.clear(); views.set(key, o); return o;
+  if (++seen > 4000) { views.clear(); seen = 1; views.set(m, all = []); } return all[hue] = o;
 }
 
 /* ---------- the walk ---------- */
@@ -97,28 +97,33 @@ function look(st) {
 const inSight = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return frustum.intersectsSphere(ball); };
 const shapes = (px, all) => all[px > fine ? 0 : px > fine * .24 ? 1 : 2];
 
-/** Set one stone down. s: its width, c: colour and mineral. */
-function put(b, U, R, s, x, y, z, c, dim, veil, glow, seed, unit, own) {
-  const o = b.next(), a = b.a;
-  for (let i = 0; i < 3; i++) {
-    const j = i * 4, A = U[j], B = U[j + 1], C = U[j + 2];
-    a[o + j] = (A * R[0] + B * R[3] + C * R[6]) * s; a[o + j + 1] = (A * R[1] + B * R[4] + C * R[7]) * s; a[o + j + 2] = (A * R[2] + B * R[5] + C * R[8]) * s; a[o + j + 3] = A * x + B * y + C * z + U[j + 3];
+/** What the stones of one cube share, for as long as it hangs still in this frame: how a stone lies that is turned like the cube itself (6) or like one of its sides (0 to 5), and which way that side looks and how much light it must hold itself. Worked out when the first stone asks for it. */
+class Lie {
+  constructor() { this.way = Array.from({ length: 7 }, () => new Float64Array(12)); this.side = new Float64Array(24); this.done = 0; }
+  of(U) { this.U = U; this.done = 0; return this; }
+  turn(d) { const o = this.way[d]; if (!(this.done >> d & 1)) { this.done |= 1 << d; at(this.U, d === 6 ? STILL : FACE[d], 1, 0, 0, 0, o); } return o; }
+  /** Is side d turned to the eye where it goes through this point? Then its light, or else -1. Where the lamp does not reach, the stone must hold some itself. */
+  facing(d, x, y, z) {
+    const U = this.U, S = this.side, o = d * 4; if (!(this.done >> d + 8 & 1)) { this.done |= 1 << d + 8; const n = DIRS[d], nx = U[0] * n[0] + U[1] * n[1] + U[2] * n[2], ny = U[4] * n[0] + U[5] * n[1] + U[6] * n[2], nz = U[8] * n[0] + U[9] * n[1] + U[10] * n[2]; S[o] = nx; S[o + 1] = ny; S[o + 2] = nz; S[o + 3] = .035 + .2 * ss(.55, -.35, (nx * sun[0] + ny * sun[1] + nz * sun[2]) / Math.hypot(nx, ny, nz)); }
+    const fx = U[0] * x + U[1] * y + U[2] * z + U[3], fy = U[4] * x + U[5] * y + U[6] * z + U[7], fz = U[8] * x + U[9] * y + U[10] * z + U[11]; return (ex - fx) * S[o] + (ey - fy) * S[o + 1] + (ez - fz) * S[o + 2] <= 0 ? -1 : S[o + 3];
   }
+}
+/** Every cube on the way down has two of its own: one for itself, one for its layer that turns. */
+const lies = []; let storey = 0;
+const lie = (n, U) => (lies[n] ||= new Lie()).of(U);
+/** Set one stone down. L, d: how it lies. s: its width, c: colour and mineral. */
+function put(b, L, d, s, x, y, z, c, dim, veil, glow, seed, unit, own) {
+  const o = b.next(), a = b.a, U = L.U, R = L.turn(d);
+  a[o] = R[0] * s; a[o + 1] = R[1] * s; a[o + 2] = R[2] * s; a[o + 3] = U[0] * x + U[1] * y + U[2] * z + U[3]; a[o + 4] = R[4] * s; a[o + 5] = R[5] * s; a[o + 6] = R[6] * s; a[o + 7] = U[4] * x + U[5] * y + U[6] * z + U[7]; a[o + 8] = R[8] * s; a[o + 9] = R[9] * s; a[o + 10] = R[10] * s; a[o + 11] = U[8] * x + U[9] * y + U[10] * z + U[11];
   if (tone) { a[o + 12] = lerp(c[0], tone[0], ta) * dim; a[o + 13] = lerp(c[1], tone[1], ta) * dim; a[o + 14] = lerp(c[2], tone[2], ta) * dim; } else { a[o + 12] = c[0] * dim; a[o + 13] = c[1] * dim; a[o + 14] = c[2] * dim; }
   a[o + 15] = c[3]; a[o + 16] = veil; a[o + 17] = glow; a[o + 18] = (seed & 511) + unit; a[o + 19] = own;
 }
-/** Is side d of this cube turned to the eye? And how much light must the stone hold itself, where the lamp does not reach? */
-function facing(U, R, d, x, y, z) {
-  const n = DIRS[d], a = R[0] * n[0] + R[1] * n[1] + R[2] * n[2], b = R[3] * n[0] + R[4] * n[1] + R[5] * n[2], c = R[6] * n[0] + R[7] * n[1] + R[8] * n[2];
-  const nx = U[0] * a + U[1] * b + U[2] * c, ny = U[4] * a + U[5] * b + U[6] * c, nz = U[8] * a + U[9] * b + U[10] * c;
-  const fx = U[0] * x + U[1] * y + U[2] * z + U[3], fy = U[4] * x + U[5] * y + U[6] * z + U[7], fz = U[8] * x + U[9] * y + U[10] * z + U[11];
-  if ((ex - fx) * nx + (ey - fy) * ny + (ez - fz) * nz <= 0) return -1;
-  const lit = (nx * sun[0] + ny * sun[1] + nz * sun[2]) / Math.hypot(nx, ny, nz); return .035 + .2 * ss(.55, -.35, lit);
-}
-
+const BLOCK = Array.from({ length: 27 }, (_, i) => 'k' + i);
+/** Where the cube in the block at hand hangs: one place for each storey, written over by the next block. */
+const room = [];
 /** The board inside block i, without waking it: a cube nobody has touched is just its deal. */
 function inside(core, i) {
-  const W = stage.world, id = 'k' + i, real = core.kids && core.kids.get(id); if (real) return real;
+  const W = stage.world, id = BLOCK[i], real = core.kids && core.kids.get(id); if (real) return real;
   const kin = core.kin ||= new Map(); let k = kin.get(id);
   if (!k) { const addr = W.childAddr(core, id); k = { addr, light: 1, game: cube, type: 'cube', s: null, v: {}, over: null, loop: !addr.startsWith(core.addr + '-') }; kin.set(id, k); }
   if (!k.addr.includes('-') || W.saved[k.addr]) return core.light ? W.core(k.addr) : W.child(core, id);
@@ -144,10 +149,10 @@ const core3 = (core, seam) => (core.over === 'won' ? GOLD : seam || DARK);
 
 /** One facelet. Its own colour starts as a small gem set in the colour of the block it helps to build, and grows until
     it is the whole sticker. So no two colours are ever mixed, and from afar a block is of one colour. */
-function facelet(b, U, F, w, x, y, z, n, own, over, gem, dim, veil, g, seed, k) {
-  if (own === over || gem >= 1) { put(b, U, F, w, x, y, z, HUE[own], dim, veil, g, seed, .22, k); return; }
-  const low = -.035 * ss(.5, 1, gem), up = .028 * (1 - ss(.6, 1, gem)); put(b, U, F, w, x + n[0] * low, y + n[1] * low, z + n[2] * low, HUE[over], dim, veil, g, seed, .22, k);
-  if (gem > .03) put(b, U, F, w * gem, x + n[0] * up, y + n[1] * up, z + n[2] * up, HUE[own], dim, veil, g, seed + 3, .21, k);
+function facelet(b, L, s, w, x, y, z, n, own, over, gem, dim, veil, g, seed, k) {
+  if (own === over || gem >= 1) { put(b, L, s, w, x, y, z, HUE[own], dim, veil, g, seed, .22, k); return; }
+  const low = -.035 * ss(.5, 1, gem), up = .028 * (1 - ss(.6, 1, gem)); put(b, L, s, w, x + n[0] * low, y + n[1] * low, z + n[2] * low, HUE[over], dim, veil, g, seed, .22, k);
+  if (gem > .03) put(b, L, s, w * gem, x + n[0] * up, y + n[1] * up, z + n[2] * up, HUE[own], dim, veil, g, seed + 3, .21, k);
 }
 const gemOf = rb => .42 * ss(.018, .04, rb) + .58 * ss(.072, LO, rb);
 /** A cube too small for its blocks to be cubes themselves: a body, and the stickers of its sides.
@@ -155,23 +160,23 @@ const gemOf = rb => .42 * ss(.018, .04, rb) + .58 * ss(.072, LO, rb);
     mask: the sides that show; and in the next six bits, those of them that only show because the cube is opening. */
 function small(core, U, hue, q, mask, rb, dim, veil, own, seed, P, leaf) {
   const F = view(core.s.m, hue), ci = INV[hue], px = rb * size * WIDE, b = shapes(px, tile), seam = core3(core, leaf), gem = gemOf(rb) * q;
-  const f = lerp(WIDE / 3 / SELF, 1, q), w = lerp(WIDE / 3 / SELF * .99, WIDE, q), top = lerp(TOP / SELF - 1, TOP, q), bh = lerp(HALF / SELF, 1 + HALF, q);
+  const f = lerp(WIDE / 3 / SELF, 1, q), w = lerp(WIDE / 3 / SELF * .99, WIDE, q), top = lerp(TOP / SELF - 1, TOP, q), bh = lerp(HALF / SELF, 1 + HALF, q), L = lie(0, U);
   if (P && P.a) {                                            // it is being twisted, small as it is
-    const T = spin(P.ax, P.a), Ut = at(U, T, 1, 0, 0, 0);
+    const T = spin(P.ax, P.a), Lt = lie(1, at(U, T, 1, 0, 0, 0));
     for (let a = 0; a < 27; a++) {
-      const p = HOME[a], go = p[P.ax] === P.lay, X = go ? Ut : U; if (a === 13) continue; put(shapes(px, box), X, STILL, HALF * 2, p[0], p[1], p[2], seam, dim, veil, 0, seed + a * 7, .24, own);
-      for (let d = 0; d < 6; d++) { const n = DIRS[d]; if (p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const g = facing(X, STILL, d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5); if (g >= 0) facelet(b, X, FACE[d], w, p[0] + n[0] * top, p[1] + n[1] * top, p[2] + n[2] * top, n, F[a * 6 + d], DIR[ci][d], gem, dim, veil, g, seed + a * 31 + d * 5, own); }
+      const p = HOME[a], go = p[P.ax] === P.lay, X = go ? Lt : L; if (a === 13) continue; put(shapes(px, box), X, 6, HALF * 2, p[0], p[1], p[2], seam, dim, veil, 0, seed + a * 7, .24, own);
+      for (let d = 0; d < 6; d++) { const n = DIRS[d]; if (p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const g = X.facing(d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5); if (g >= 0) facelet(b, X, d, w, p[0] + n[0] * top, p[1] + n[1] * top, p[2] + n[2] * top, n, F[a * 6 + d], DIR[ci][d], gem, dim, veil, g, seed + a * 31 + d * 5, own); }
     }
     return;
   }
-  const deep = d => (mask >> (d + 6) & 1 ? hush : 1); let shown = 0; const light = [0, 0, 0, 0, 0, 0]; for (let d = 0; d < 6; d++) { if (!(mask >> d & 1)) continue; const n = DIRS[d]; if ((light[d] = facing(U, STILL, d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5)) >= 0) shown |= 1 << d; }
-  const apart = ss(.045, .06, rb) * q; put(shapes(px * 3, box), U, STILL, bh * 2 * lerp(1, .93, apart), 0, 0, 0, seam, dim, veil, 0, seed, .24, own);
-  if (apart > 0) for (let a = 0; a < 27; a++) { const p = HOME[a]; let any = false; for (let j = 0; j < 3; j++) if (p[j] && shown >> (j * 2 + (p[j] < 0 ? 1 : 0)) & 1) any = true; if (any) put(shapes(px, box), U, STILL, HALF * 2 * f, p[0] * f, p[1] * f, p[2] * f, seam, dim, veil, 0, seed + a * 7, .24, own); }
+  const dull = d => (mask >> (d + 6) & 1 ? hush : 1); let shown = 0; const light = [0, 0, 0, 0, 0, 0]; for (let d = 0; d < 6; d++) { if (!(mask >> d & 1)) continue; const n = DIRS[d]; if ((light[d] = L.facing(d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5)) >= 0) shown |= 1 << d; }
+  const apart = ss(.045, .06, rb) * q; put(shapes(px * 3, box), L, 6, bh * 2 * lerp(1, .93, apart), 0, 0, 0, seam, dim, veil, 0, seed, .24, own);
+  if (apart > 0) for (let a = 0; a < 27; a++) { const p = HOME[a]; let any = false; for (let j = 0; j < 3; j++) if (p[j] && shown >> (j * 2 + (p[j] < 0 ? 1 : 0)) & 1) any = true; if (any) put(shapes(px, box), L, 6, HALF * 2 * f, p[0] * f, p[1] * f, p[2] * f, seam, dim, veil, 0, seed + a * 7, .24, own); }
   for (let d = 0; d < 6; d++) {
     if (!(shown >> d & 1)) continue; const n = DIRS[d], ax = d >> 1, to = d & 1 ? -1 : 1, over = DIR[ci][d];
     for (let a = 0; a < 27; a++) {
       const p = HOME[a]; if (p[ax] !== to) continue;
-      facelet(b, U, FACE[d], w, n[0] * top + p[0] * (ax === 0 ? 1 : f), n[1] * top + p[1] * (ax === 1 ? 1 : f), n[2] * top + p[2] * (ax === 2 ? 1 : f), n, F[a * 6 + d], over, gem, dim * deep(d) * (.94 + (a * 7 + d * 5) % 9 * .015), veil, light[d], seed + a * 31 + d * 5, own);
+      facelet(b, L, d, w, n[0] * top + p[0] * (ax === 0 ? 1 : f), n[1] * top + p[1] * (ax === 1 ? 1 : f), n[2] * top + p[2] * (ax === 2 ? 1 : f), n, F[a * 6 + d], over, gem, dim * dull(d) * (.94 + (a * 7 + d * 5) % 9 * .015), veil, light[d], seed + a * 31 + d * 5, own);
     }
   }
 }
@@ -183,12 +188,12 @@ function large(core, U, hue, mask, dim, veil, own, seed, hop, leaf) {
   const s = Math.hypot(U[0], U[4], U[8]), rb = s * focal / Math.max(.3, Math.hypot(U[3] - ex, U[7] - ey, U[11] - ez)) / size, way = hop >= 0 ? stage.way[hop] : null, into = way && way.slot ? +way.slot.slice(1) : -1;
   if (into < 0 && rb < LO) { small(core, U, hue, 1, mask, rb, dim, veil, own, seed, P, leaf); return; }
   const { R, by } = state(core.s.m), R0 = state(core.s.d).R, F = view(core.s.m, hue), ci = INV[hue], seam = core3(core, leaf), pass = core.over === 'won' ? GOLD : null, t = into < 0 ? 0 : hop ? 1 : stage.cam.t;
-  const gone = ss(.03, .36, t), spun = P && P.a ? spin(P.ax, P.a) : null, Ut = spun ? at(U, spun, 1, 0, 0, 0) : U, from = into < 0 ? null : HOME[by.indexOf(into)], open = t > .03;
+  storey += 3; const LU = lie(storey, U), gone = ss(.03, .36, t), spun = P && P.a ? spin(P.ax, P.a) : null, Ut = spun ? at(U, spun, 1, 0, 0, 0) : U, LT = spun ? lie(storey + 1, Ut) : LU, from = into < 0 ? null : HOME[by.indexOf(into)], open = t > .03;
   if (open || spun) mask &= 63;
   for (let a = 0; a < 27; a++) {
     if (a === 13 && !open && !spun) continue;
     const i = by[a], p = HOME[a], turning = spun && p[P.ax] === P.lay, X = turning ? Ut : U, me = i === into; let x = p[0], y = p[1], z = p[2], dm = dim, vl = veil, Q = STILL;
-    const up = lifted(v, 'k' + i); if (up > 0) { const k = outward(p, up); x *= k; y *= k; z *= k; } else if (up < 0) vl = Math.max(vl, clamp(-up * 2.2));
+    const up = lifted(v, BLOCK[i]); if (up > 0) { const k = outward(p, up); x *= k; y *= k; z *= k; } else if (up < 0) vl = Math.max(vl, clamp(-up * 2.2));
     if (open && !me) {                                       // the others let go one after the other, tumble a little, and hang still again
       const q = [p[0] - from[0], p[1] - from[1], p[2] - from[2]], n = Math.hypot(...q), late = .05 * n + .012 * (i * 5 % 7), L = ss(.03 + late * .6, .74 + late, t), k = APART * L; x += q[0] * k; y += q[1] * k; z += q[2] * k; dm *= lerp(1, .5, L);
       if (L > 0 && L < 1 && !stage.reduced) Q = about(q[1] / n + .3, -q[0] / n, q[2] / n + .2 * (i % 3 - 1), (i & 1 ? .3 : -.3) * Math.sin(Math.PI * L));
@@ -205,18 +210,19 @@ function large(core, U, hue, mask, dim, veil, own, seed, hop, leaf) {
     const Y = Q === STILL ? X : at(X, Q, 1, x, y, z); if (Y !== X) { x = y = z = 0; }
     const q = ss(LO, HI, r), T = MUL[R[i]][INV[R0[i]]], sd = seed * 5 + i * 37 + 11;
     if (me || q > 0) {
-      const kid = me ? stage.world.child(core, 'k' + i) : inside(core, i), K = at(Y, ROT[T], SELF, x, y, z), h = MUL[R0[i]][hue]; let m = 0; for (let d = 0; d < 6; d++) m |= (sides >> d & 65) << DIR[INV[T]][d];
+      const kid = me ? stage.world.child(core, 'k' + i) : inside(core, i), K = at(Y, ROT[T], SELF, x, y, z, room[storey] ||= new Float64Array(12)), h = MUL[R0[i]][hue]; let m = 0; for (let d = 0; d < 6; d++) m |= (sides >> d & 65) << DIR[INV[T]][d];
       if (open || spun) hush = open ? ss(.03, .3, t) : ss(0, .3, Math.abs(P.a)); else if (up > .02) hush = 1;
       if (hop === 0 && !me && r < .6 && !kid.light) stage.visible.push(kid);
       if (hop === 0 && kid.light && stage.budget > 4 && stage.tick > 20) stage.spend(() => stage.world.child(core, 'k' + i));
       if (r * SELF < LO && !me) small(kid, K, h, q, m, r * SELF, dm, vl, own, sd, kid.light ? null : poseOf(kid.v), pass); else large(kid, K, h, m, dm, vl, own, sd, me ? hop - 1 : -1, pass);
       if (!kid.light && (kid.v.tw || kid.v.drag)) { cube.live(kid.s, kid.v, now); stage.touch(60); }
-      if (hop >= 0 && stage.world.loopAt(core, 'k' + i) && [0, 1, 2].some(j => p[j] && facing(X, STILL, j * 2 + (p[j] < 0 ? 1 : 0), p[0] * 1.5, p[1] * 1.5, p[2] * 1.5) >= 0)) stage.aleph.orb(core, 'k' + i, matrix(at(at(X, STILL, SELF, x + V[6] * .62, y + V[7] * .62, z + V[8] * .62), turnT(HANG), 1 / KP, 0, 0, 0)), .5, me ? 1 - ss(.3, .8, r * 3) : 1 - vl, own);
+      if (hop >= 0 && stage.world.loopAt(core, 'k' + i) && [0, 1, 2].some(j => p[j] && (turning ? LT : LU).facing(j * 2 + (p[j] < 0 ? 1 : 0), p[0] * 1.5, p[1] * 1.5, p[2] * 1.5) >= 0)) stage.aleph.orb(core, 'k' + i, matrix(at(at(X, STILL, SELF, x + V[6] * .62, y + V[7] * .62, z + V[8] * .62), turnT(HANG), 1 / KP, 0, 0, 0)), .5, me ? 1 - ss(.3, .8, r * 3) : 1 - vl, own);
       continue;
     }
-    put(shapes(r * size, box), Y, STILL, HALF * 2, x, y, z, seam, dm, vl, 0, sd, .24, own);
-    for (let d = 0; d < 6; d++) { if (!(sides >> d & 1) || p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const n = DIRS[d], g = facing(Y, STILL, d, x + n[0] * TOP, y + n[1] * TOP, z + n[2] * TOP); if (g >= 0) put(shapes(r * size, tile), Y, FACE[d], WIDE, x + n[0] * TOP, y + n[1] * TOP, z + n[2] * TOP, HUE[F[a * 6 + d]], sides >> (d + 6) & 1 ? dm * hush : dm, vl, g, sd + d * 5, .22, own); }
+    const L = Y !== X ? lie(storey + 2, Y) : turning ? LT : LU; put(shapes(r * size, box), L, 6, HALF * 2, x, y, z, seam, dm, vl, 0, sd, .24, own);
+    for (let d = 0; d < 6; d++) { if (!(sides >> d & 1) || p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const n = DIRS[d], g = L.facing(d, x + n[0] * TOP, y + n[1] * TOP, z + n[2] * TOP); if (g >= 0) put(shapes(r * size, tile), L, d, WIDE, x + n[0] * TOP, y + n[1] * TOP, z + n[2] * TOP, HUE[F[a * 6 + d]], sides >> (d + 6) & 1 ? dm * hush : dm, vl, g, sd + d * 5, .22, own); }
   }
+  storey -= 3;
 }
 
 /* ---------- colours that hold still while you travel ----------
@@ -234,15 +240,15 @@ function onTray(core, W4, { tint, own, fade, hops, px }) {
   const r = px / size, v = core.v, g = hops >= 0 ? 1 : pressed(r, v.under), grown = ss(.012, .07, r); if (grown <= 0) return true;
   let W = W4; if (g < .999) W = new THREE.Matrix4().multiplyMatrices(W4, new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, Math.tan(TILT) * (1 - g), 0, 0, 0, g, 0, 0, 0, 0, 1));
   tone = fade < .98 ? mineral(tint) : null; ta = 1 - fade;
-  const U = hang(rows(W), false, grown), P = poseOf(v), X = P && P.orb ? at(U, P.orb, 1, 0, 0, 0) : U, spun = P && P.a ? spin(P.ax, P.a) : null, Y = spun ? at(X, spun, 1, 0, 0, 0) : X;
+  const U = hang(rows(W), false, grown), P = poseOf(v), X = P && P.orb ? at(U, P.orb, 1, 0, 0, 0) : U, spun = P && P.a ? spin(P.ax, P.a) : null, L = lie(0, X), LT = spun ? lie(1, at(X, spun, 1, 0, 0, 0)) : L;
   const { R, by } = state(core.s.m), one = KM * px * grown, body = shapes(one, box), face = shapes(one, tile), seam = core3(core), seed = core.level * 3 + core.addr.length * 17, up = lifts(v);
-  if (one < 9 && !spun) put(body, X, STILL, 2 + HALF * 2, 0, 0, 0, seam, 1, 0, 0, seed, .24, own);
+  if (one < 9 && !spun) put(body, L, 6, 2 + HALF * 2, 0, 0, 0, seam, 1, 0, 0, seed, .24, own);
   for (let a = 0; a < 27; a++) {
-    if (a === 13) continue; const i = by[a], p = HOME[a], go = spun && p[P.ax] === P.lay, Z = go ? Y : X;
-    if (one >= 9 || spun) put(body, Z, STILL, HALF * 2, p[0], p[1], p[2], seam, 1, 0, 0, seed + i * 37, .24, own);
+    if (a === 13) continue; const i = by[a], p = HOME[a], go = spun && p[P.ax] === P.lay, Z = go ? LT : L;
+    if (one >= 9 || spun) put(body, Z, 6, HALF * 2, p[0], p[1], p[2], seam, 1, 0, 0, seed + i * 37, .24, own);
     for (let d = 0; d < 6; d++) {
-      if (p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const n = DIRS[d], h = DIR[INV[R[i]]][d], out = up ? MTOP + lifted(v, 's' + (i * 6 + h)) * MWIDE : MTOP, l = facing(Z, STILL, d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5);
-      if (l >= 0) put(face, Z, FACE[d], MWIDE, p[0] + n[0] * out, p[1] + n[1] * out, p[2] + n[2] * out, HUE[h], 1, 0, l, seed + i * 31 + h * 5, .22, own);
+      if (p[d >> 1] !== (d & 1 ? -1 : 1)) continue; const n = DIRS[d], h = DIR[INV[R[i]]][d], out = up ? MTOP + lifted(v, 's' + (i * 6 + h)) * MWIDE : MTOP, l = Z.facing(d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5);
+      if (l >= 0) put(face, Z, d, MWIDE, p[0] + n[0] * out, p[1] + n[1] * out, p[2] + n[2] * out, HUE[h], 1, 0, l, seed + i * 31 + h * 5, .22, own);
     }
   }
   if (px > 240) return W;                                    // the Stage lays the tray and the boards on the stickers
@@ -253,10 +259,17 @@ function onTray(core, W4, { tint, own, fade, hops, px }) {
 /* ---------- what the Stage asks ---------- */
 const NEAR = new THREE.Matrix4().makeTranslation(0, 0, .3), FAR = new THREE.Matrix4().makeTranslation(0, 0, -.5);     // a cube without a tray: sand flies before it, and light runs over all of it
 cube.board3 = (st, core, W4, o) => {
-  if (st !== stage) return false; look(st);
+  if (st !== stage) return false; look(st); storey = 0;
   core.v.me = core; if (!core.s.pure) return onTray(core, W4, o);
   st.sand.board(core, new THREE.Matrix4().multiplyMatrices(W4, FAR), o.hops); const N = new THREE.Matrix4().multiplyMatrices(W4, NEAR); if (!o.hops) st.sand.boardM.copy(N); st.sand.motes?.place(core, N);
   tone = null; large(core, hang(rows(W4), true), outermost(st.cam.place, o.hops), 63, 1, 0, 1, 3, o.hops); return true;
+};
+/** The same for a cube that hangs still: there it depends on nothing but which piece it is and how it is turned, so each of these places is worked out once and serves every cube there is. Only to be read. */
+const seats = new Map(), number = new Map(); let nowM = null, nowR = null;
+cube.seat3 = (k, s, v) => {
+  if (!stage || v.still) return null; if (lifts(v) || v.tw || v.drag || v.orb || stage.hint) return cube.slot3(null, k, null, s, v).elements;
+  let n = number.get(k.id); if (n === undefined) number.set(k.id, n = +k.id.slice(1)); if (s.m !== nowM) nowR = state(nowM = s.m).R; const i = s.pure ? n : n / 6 | 0, R = nowR[i], key = s.pure ? -1 - (n * 576 + R * 24 + state(s.d).R[i]) : n * 24 + R;
+  let e = seats.get(key); if (!e) seats.set(key, e = cube.slot3(null, k, null, s, v).elements); return e;
 };
 /** Where the board in this cell lies, in the space of the board. */
 cube.slot3 = (_, k, m, s, v) => {
@@ -315,8 +328,8 @@ const low = (m, k) => { m[2] *= k; m[6] *= k; m[10] *= k; return m; };          
 cube.mark3 = (st, core, id, col, w, z, glow) => {
   look(st); const k = { id }, l = ringOf(st, col, w, glow), s = core.s, v = core.v; if (!/^[sk]\d+$/.test(id)) return true;
   if (!s.pure) { const X = rows(cube.slot3(0, k, null, s, v)); st.put(l, low(at(X, STILL, 1, 0, 0, z / 1000), .55), 0, 1, 3); return true; }
-  const { R } = state(s.m), i = +id.slice(1), p = HOME[AT[R[i]][i]], P = poseOf(v), up = outward(p, lifted(v, id)); let U = hang(LEVEL, true); if (P && P.orb) U = at(U, P.orb, 1, 0, 0, 0); if (P && P.a && p[P.ax] === P.lay) U = at(U, spin(P.ax, P.a), 1, 0, 0, 0);
-  for (let d = 0; d < 6; d++) { const n = DIRS[d], o = TOP + z / 1000; if (p[d >> 1] !== (d & 1 ? -1 : 1) || facing(U, STILL, d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5) < 0) continue; st.put(l, low(at(U, FACE[d], .965, p[0] * up + n[0] * o, p[1] * up + n[1] * o, p[2] * up + n[2] * o), .22), 0, 1, 3); }
+  const { R } = state(s.m), i = +id.slice(1), p = HOME[AT[R[i]][i]], P = poseOf(v), up = outward(p, lifted(v, id)); let U = hang(LEVEL, true); if (P && P.orb) U = at(U, P.orb, 1, 0, 0, 0); if (P && P.a && p[P.ax] === P.lay) U = at(U, spin(P.ax, P.a), 1, 0, 0, 0); const L = lie(0, U);
+  for (let d = 0; d < 6; d++) { const n = DIRS[d], o = TOP + z / 1000; if (p[d >> 1] !== (d & 1 ? -1 : 1) || L.facing(d, n[0] * 1.5, n[1] * 1.5, n[2] * 1.5) < 0) continue; st.put(l, low(at(U, FACE[d], .965, p[0] * up + n[0] * o, p[1] * up + n[1] * o, p[2] * up + n[2] * o), .22), 0, 1, 3); }
   return true;
 };
 let arrows = null;
