@@ -191,7 +191,7 @@ const parse = id => { const m = /^s(\d)x(\d+)(x0)?$/.exec(id); return m ? [+m[1]
 const words = n => ['no', 'one', 'two', 'three', 'four'][n];
 
 export default {
-  id: 'ziggurat', name: 'The ziggurat', age: 'Tokyo, 1981',
+  id: 'ziggurat', name: 'The ziggurat', age: 'Japan, 1981',
   rule: 'Run and jump up the terraces to the door with the rosette. Mind the gaps, and jump on the scorpions from above.',
   boonRule: 'Win inside a block and you stand on it at once, if it is further up, and the scorpions of its terrace turn to sand.',
   keys: ['left', 'right', 'up', 'space', 'a', 'd', 'w'], press: true, noTween: true, cap: .8,
