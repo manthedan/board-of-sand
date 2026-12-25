@@ -123,9 +123,17 @@ function pulled(a) { const x = a.x0 - a.x, y = a.y - a.y0, l = hypot(x, y); retu
 /* ---------- castles ----------
    Letter and column, from the left and from the ground up: each piece lies on whatever is there already. b brick, s heavy stone, w wood; l a beam of wood and r one of stone, three columns wide; i an idol. */
 const CASTLES = [
-  [0, 'b0 b2 b2 b4 b4 b4 i0 i2 i4'], [0, 'b1 b1 b3 b3 i2 l2 i2 b0 i0'], [0, 'w0 w0 w2 w2 l1 i.4 i1.6 b4 b4 i4'], [0, 'b0 b0 i1 b2 b2 i2 b3 b3 b3 i3'],
-  [1, 's0 b0 b0 s2 s2 b2 i1 l1 b0 i1 b2 b3 b3 b4 b4 i3.5'], [1, 'b1 b1 s3 s3 i2 l2 b1 b3 i2 l2 w1 w3 i2 b4'], [1, 's0 s0 b0 s2 s2 b2 l1 i0 i2 b1 i1 b4 b4 b4 w4 b3'], [1, 'b0 s1 b1 s2 s2 b2 s3 s3 b3 b3 i3 i1 i4'],
-  [2, 's0 b0 s2 s2 b4 b4 i1 i3 r1 w3 w4 b0 b2 b1 l1 i1 b0 b2'], [2, 's0 s0 b0 b0 i1 b2 s2 b2 b2 l1 w0 i1 w2 b4 b4 b4 b3 i3 b4 i4'], [2, 'b0 s1 b1 s2 b2 b2 s3 i4 b3 b3 b3 l3 w2 i3 w4 b0 i0'],
+  [0, 'b0 b2 b2 b4 b4 b4 i0 i2 i4'], [0, 'b1 b1 b3 b3 i2 l2 i2 b0 i0'],
+  [0, 'w0 w0 w2 w2 l1 i.4 i1.6 b4 b4 i4'], [0, 'b0 b0 i1 b2 b2 i2 b3 b3 b3 i3'],
+  [0, 'b0 s2 s2 s2 i2 b4 b4 b4 b4 i4 b1 i0'], [0, 'b0 i1 b2 b2 b2 b2 i2 b3 b3 i4 w4'],
+  [1, 'b0 b0 b0 i1 s2 s2 s2 i2 b3 s4 s4 i4'], [1, 's0 b0 b0 b0 i1 b2 b2 s3 s3 s3 i3 i4'],
+  [1, 's0 b0 i1 s2 b2 l1 i1 b3 b3 b3 s4 s4 i4'], [1, 's0 s0 i1 s2 s2 l1 b0 b2 b3 s3 i3 s4 b4 i4'],
+  [1, 'b0 s1 b1 s2 s2 b2 s3 s3 b3 b3 i3 i1 i4'], [1, 's1 s1 s3 s3 r2 b1 b3 i2 l2 i2 i0'],
+  [1, 's0 s1 s2 s3 s4 b0 i1 s2 i3 b4 b0 b2 b4 l1 b3.5 i2 b0'],
+  [2, 's0 s0 s0 b0 i1 s2 s2 b2 i2 s3 s3 s3 i4 w4'], [2, 's0 s0 i1 s2 s2 l1 b1 s0 i2 b4 b4 b4 s3 i3'],
+  [2, 's0 s0 s0 i1 s2 s2 s2 l1 w1 i0 s3 s3 b3 b4 b4 b4 b4 i4'], [2, 's1 s1 s3 s3 i2 r2 b1 b3 b1 b3 i2 l2 i2 w1 w3 b0 b4 b4'],
+  [2, 's0 b0 s2 s2 b4 b4 i1 i3 r1 w3 w4 b0 b2 b1 l1 i1 b0 b2'], [2, 's0 s0 b0 b0 i1 b2 s2 b2 b2 l1 w0 i1 w2 b4 b4 b4 b3 i3 b4 i4'],
+  [2, 's0 s0 i1 s2 s2 r1 w0 i1 w2 s3 b3 b4 i4 b4'],
 ];
 const COLUMN = 548;
 function build(t) { const b = []; for (const p of t.split(' ')) { const k = p[0], x = COLUMN + C * +p.slice(1), K = KIND[k]; let top = GROUND; for (const o of b) if (abs(o[2] - x) < KIND[o[1]].w + K.w - 3) top = min(top, o[3] - KIND[o[1]].h); b.push([b.length, k, r2(x), r2(top - K.h), 0]); } return b; }
