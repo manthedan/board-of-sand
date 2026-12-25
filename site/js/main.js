@@ -401,13 +401,13 @@ engine.hooks.away = () => $('book').open; addEventListener('blur', letGo);
 /** Offer the finger to the board. If it does not want it, it is a finger like any other. Beside the board too: there it means "out" only if it is refused. */
 function press(e, p) {
   const core = engine.cam.place?.core; if (!core?.game.press || !mem.begun || flying() || engine.choosing || core.over || e.button > 0) return false;
-  own(core); const [x, y] = spot(p), h = { id: e.pointerId, x, y, x0: x, y0: y, t: engine.now, p, p0: p }; hands.fingers.push(h); if (engine.play({ type: 'press', x, y, slot: engine.slotAt(...p), id: h.id })) { engine.hover = null; return true; }
+  own(core); const [x, y] = spot(p), h = { id: e.pointerId, x, y, x0: x, y0: y, t: engine.now, p, p0: p, q: p, m: engine.now }; hands.fingers.push(h); if (engine.play({ type: 'press', x, y, slot: engine.slotAt(...p), id: h.id })) { engine.hover = null; return true; }
   const i = hands.fingers.indexOf(h); if (i >= 0) hands.fingers.splice(i, 1); return false;
 }
-/** Two thumbs that play, or two fingers that want out? They have to go a good way, both of them, towards each other or apart. */
+/** Two thumbs that play, or two fingers that want out? They have to go a good way, both of them, towards each other or apart, and at the same time: thumbs that play wander too, one after the other. */
 function torn() {
   if (hands.fingers.length < 2) return true; const [a, b] = hands.fingers, far = h => Math.hypot(h.p[0] - h.p0[0], h.p[1] - h.p0[1]), d0 = Math.hypot(a.p0[0] - b.p0[0], a.p0[1] - b.p0[1]), d = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
-  if (Math.min(far(a), far(b)) < 36 * engine.dpr || Math.abs(d - d0) < 90 * engine.dpr) return false; pinch = d0; pinching = false; return true;
+  if (engine.now - Math.min(a.m, b.m) > 150 || Math.min(far(a), far(b)) < 36 * engine.dpr || Math.abs(d - d0) < 90 * engine.dpr) return false; pinch = d0; pinching = false; return true;
 }
 canvas.addEventListener('pointerdown', e => {
   sound.unlock(); if (document.body.classList.contains('dark')) return; canvas.setPointerCapture(e.pointerId); const p = at(e); if (e.isPrimary) { fingers.clear(); hands.fingers.length = 0; pair = null; pinch = 0; } fingers.set(e.pointerId, p);      // the first finger on the glass: no other can still be down, whatever we were not told
@@ -439,7 +439,7 @@ function rest(g, p) {
 function drop() { if (!grab) return; clearTimeout(grab.hold); const g = grab; grab = null; if (g.touch) { engine.hover = null; engine.touch(60); } if (g.held) { engine.cam.pinch = false; engine.release(); } return g; }
 canvas.addEventListener('pointermove', e => {
   const p = at(e); engine.lean?.(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (e.pointerType === 'mouse') mouse = p;
-  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, p); const h = holds(e.pointerId); if (h) { [h.x, h.y] = spot(p); h.p = p; engine.touch(60); if (fingers.size !== 2 || !torn()) return; }
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, p); const h = holds(e.pointerId); if (h) { [h.x, h.y] = spot(p); h.p = p; if (!near(p, h.q, 4)) { if (engine.now - h.m > 150) h.p0 = h.q; h.q = p; h.m = engine.now; } engine.touch(60); if (fingers.size !== 2 || !torn()) return; }
   if (fingers.size === 2) {
     const [d, x, y] = span(); if (!pinching) { if (Math.abs(d - pinch) < 10 * engine.dpr) return; pinching = true; pair = null; pinch = d; letGo(); engine.grasp(0); return; }      // two fingers that only tremble are two taps
     if (pinch) engine.scrub(Math.log(d / pinch) * 1.5, x, y);
