@@ -58,7 +58,7 @@ const LIST = [[ur, 1.3], [chess, 1.4], [cube, 1.4], [tetris, 1.4], [g2048, 1.2],
 /** Those that came later, round by round. Each round stands in for some of the boards there were and leaves the rest where they lay (World.pickType). A round that people have played in is closed: to add games, begin another. */
 const NEW = [[[word, 1.1], [kin, .7], [sudoku, 1.1], [towers, 1], [canals, 1.1], [bridges, 1], [mahjong, 1.1], [patience, 1], [morris, 1], [hex, 1], [bricks, .9], [gems, 1]],
   [[ziggurat, 1], [babel, 1], [pinball, 1], [billiards, 1], [siege, 1], [rally, 1], [crossing, 1], [palace, 1], [locusts, 1], [stars, 1],
-    [draughts, 1], [tafl, 1], [go, 1], [boxes, 1], [backgammon, 1], [fleet, 1], [beams, 1], [lyre, 1], [vessels, 1], [caravan, 1]]].map(l => l.filter(([g]) => g)).filter(l => l.length);      // what is not made yet is left out
+    [draughts, 1], [tafl, 1], [go, 1], [boxes, 1], [backgammon, 1], [fleet, 1], [beams, 1], [lyre, 1], [vessels, 1], [caravan, 1]]];
 
 const ALL = [...LIST, ...NEW.flat()];
 export const GAMES = Object.fromEntries(ALL.map(([g]) => [g.id, g]));
