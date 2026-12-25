@@ -151,7 +151,7 @@ function send(s, v, now, a, b, n, before) {
 const looks = new Map();
 function look(pal) {
   let o = looks.get(pal.tint); if (o) return o; const d = pal.dark;
-  o = { niche: mix(pal.bg, pal.tint, .20), niche2: mix(pal.bg, pal.tint, .42), stone: mix(M.shell, pal.tint, .10), stone2: mix(M.shell, M.bitumen, .34), glass: mix(mix(pal.bg, pal.tint, .3), M.shell, .42), edge: mix(M.shell, M.bitumen, .12), clay: mix(M.jasper, M.bitumen, .32), clay2: mix(M.jasper, M.bitumen, .62), ink: d ? M.shell : M.bitumen,
+  o = { niche: mix(pal.bg, pal.tint, .20), niche2: mix(pal.bg, pal.tint, .42), stone: mix(M.shell, pal.tint, .10), stone2: mix(M.shell, M.bitumen, .34), glass: mix(mix(pal.bg, pal.tint, .3), M.shell, .42), edge: mix(M.shell, M.bitumen, .12), clay: mix(mix(M.jasper, M.shell, .42), M.bitumen, .10), clay2: mix(M.carnelian, M.bitumen, .2), ink: d ? M.shell : M.bitumen,
     wall: mix(mix(pal.tint, M.shell, d ? .16 : .30), M.bitumen, d ? .30 : .16), back: mix(pal.bg, pal.tint, .30), back2: mix(pal.bg, pal.tint, .72), band: mix(M.gold, M.bitumen, .45), bronze: mix(M.jasper, M.bitumen, .22) };
   looks.set(pal.tint, o); return o;
 }
@@ -250,7 +250,7 @@ export default {
     if (Math.abs(p.f) < .5) g.solid(made('vessels shade'), { x: p.x + 14 + p.z * 26, y: p.y - H * .5 + 10 + p.z * 20, s: H * (1.12 + p.z * .2), z: DEEP + 2, color: M.bitumen });
     g.solid(made('vessels jar' + n), { ...o, color: L.stone, rim: s.sel === i ? M.gold : L.band }); g.solid(made('vessels glass' + n), { ...o, color: L.glass, rim: L.glass }); let sum = 0, lo = -9; const q = h => Math.round(clamp((h - .6 * up + .8) / 1.6) * 1023);
     l.forEach(([c, m], k) => { sum += m; const h = level(R, p.f, sum), top = k === l.length - 1 ? 1 : 0; g.solid(made('vessels brew' + n), { ...o, color: LIQUIDS[c][0], glow: ((q(lo) * 1024 + q(h)) * 8 + w) * 2 + top }); if (up > .5) g.solid(made('vessels halo'), { x: p.x + 6, y: p.y - (sum - m / 2) / CAP * H, s: H * (.24 + .12 * m), z: DEEP + 3 + k * .2, color: LIQUIDS[c][0], glow: 1 - p.z * .6 }); lo = h; });
-    const full4 = full(s.j[i]), last = (v?.go || []).filter(r => r.b === i).pop(), t = last && !v.calm ? now - last.t0 - COME - last.flow - 40 : 1e4; if (full4 && t > 0 || s.f === i) { const e = full4 ? settle(clamp(t / 260)) : 1, [x, y] = at(0, LIP + (1 - e) * .22); g.solid(made(full4 ? 'vessels lid' : 'vessels clay'), { x, y, z: z + (1 - e) * 40, s: R * H, kz: THIN, turn: -p.f, color: full4 ? M.gold : L.clay, rim: full4 ? M.lapis : L.clay2 }); }
+    const full4 = full(s.j[i]), last = (v?.go || []).filter(r => r.b === i).pop(), t = last && !v.calm ? now - last.t0 - COME - last.flow - 40 : 1e4; if (full4 && t > 0 || s.f === i) { const e = full4 ? settle(clamp(t / 260)) : 1, [x, y] = at(0, LIP + (1 - e) * .22); g.solid(made(full4 ? 'vessels lid' : 'vessels clay'), { x, y, z: z + (1 - e) * 40, s: R * H, kz: THIN, turn: -p.f, color: full4 ? M.gold : L.clay, rim: full4 ? M.lapis : L.clay2, glow: full4 ? .09 : .02 }); }
   },
   /** The bronze disc that takes a pour back. */
   disc3(g, s, pal, L) { const [x, y, r] = DISC, on = !!s.u; g.fillStyle = L.wall; g.at(FRONT, 10); disc(g, x, y, r + 8, mix(pal.tint, M.bitumen, .35)); g.at(FRONT + 10, 12); disc(g, x, y, r, on ? L.bronze : mix(L.bronze, M.bitumen, .55)); g.at(FRONT + 22, 7); this.arrow(g, x, y, r, on ? mix(M.gold, M.shell, .2) : mix(L.bronze, M.bitumen, .25)); g.at(); },
