@@ -451,7 +451,7 @@ function key(e, k) {
   const core = engine.cam.place.core, dir = ['left', 'right', 'up', 'down'].includes(k);
   if (dir || k === 'space') e.preventDefault();
   if (flying() && !['m', 'Escape', 'Shift', 'Tab'].includes(k)) { if (mem.begun && !e.repeat) { const to = engine.bound.core; engine.hurry(); if (!engine.lock) engine.later(to, () => key(e, k)); } return; }
-  if (!engine.choosing && !core.over && (core.game.keys?.includes(k) || core.game.types && !e.shiftKey && /^[a-z]$/.test(k))) { const a = { type: 'key', key: k, again: e.repeat }, into = e.repeat && engine.inward(a); into ? engine.dive(into) : act(a, e.repeat); return; }
+  if (!engine.choosing && !core.over && (core.game.keys?.includes(k) || core.game.types && !e.shiftKey && /^[a-z]$/.test(k))) { const a = { type: 'key', key: k, again: e.repeat, cursor: engine.cursor, hover: engine.hover }, into = e.repeat && engine.inward(a); into ? engine.dive(into) : act(a, e.repeat); return; }
   if (!engine.choosing && core.over && core.over !== 'won' && (k === 'enter' || k === 'space' || core.game.undo?.({ type: 'key', key: k }))) { engine.play({ type: 'key', key: k }); return; }
   if (e.repeat && !dir) return;
   if (dir && engine.settled) { engine.cursor = engine.slotToward(engine.cursor, k); engine.touch(60); peek(engine.cursor); return; }
