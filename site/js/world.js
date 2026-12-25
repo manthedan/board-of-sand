@@ -117,7 +117,7 @@ export class World {
     this.deal(c);
     const old = this.saved[addr];
     if (old && old.type === type && (!this.well?.has(addr) || this.well.mine(addr, old)) && whole(game, c.s, game.heal ? (old.s = game.heal(old.s)) : old.s)) {
-      Object.assign(c, { s: old.s, deal: old.deal, n: old.n, over: old.over, touched: true, t: old.t || 0, owed: !!old.owed }); if (type === 'well') this.well.mend(c);
+      Object.assign(c, { s: old.s, deal: old.deal, n: old.n, over: old.over, touched: true, t: old.t || 0, owed: !!old.owed }); if (this.well?.of(c)?.hub) this.well.mend(c);
       if (old.home) this.homes.set(+addr, old.home);
     }
     return c;
@@ -232,7 +232,7 @@ export class World {
   }
 
   serialize(limit = 900) {
-    if (this.well?.at && this.saved[this.well.at]) this.well.meet(this.saved[this.well.at]);
+    for (const a in this.saved) if (this.well && (a === this.well.at || this.law === 'day' && !a.includes('-') && this.cores.has(a))) this.well.meet(this.saved[a], a);
     const out = { ...this.saved };
     for (const c of this.cores.values()) if (c.touched && !(out[c.addr]?.t > c.t))      // unless another page has played it since
       out[c.addr] = { type: c.type, s: c.s, deal: c.deal, n: c.n, over: c.over, t: c.t, ...(c.owed && { owed: true }), ...(this.well?.has(c.addr) && { keep: true, try: c.try || 0 }), ...(!c.addr.includes('-') && { home: this.homes.get(+c.addr) }) };

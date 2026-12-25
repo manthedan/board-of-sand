@@ -162,6 +162,16 @@ the place you are in and the state of the board are one fact: `s.path` is both. 
   is a visitor in a real browser. `tools/chaos.mjs 240 <seed> well` is one with bad manners. `tools/odds.mjs [descents=40] [home=0] [hand=.06]` plays whole descents and says how many tablets come home, how long it takes and where the lamps go
   out. Run it after touching `lamps`, `floors`, `hard` or a gift.
 
+## The days
+`day.js` (`class Day extends World`, `class Shafts extends Well`) and `games/month.js`: a labyrinth of its own beside the great one, under the law `day`. Its outermost boards are months, each with the month
+before it in its last cell, and under every day lies a shaft that is **the same for everybody**: `#day` opens today. Nothing is asked of a server; a day is worked out from its date.
+- **One try.** Whatever ends a descent ends the day: `s.days[id]` keeps how it went, and there is no way back in. A day that was missed can still be gone down into, and is marked `late`. The lamps, the hints and
+  the hardness depend on the weekday only (`WEEK`), never on what somebody has won in the labyrinth. Nothing that is dealt in there may depend on the player, the screen or the clock.
+- **Told.** `told(id, d)` is the row of lamps that people send each other: a lamp for a floor that was won, smoke for a floor where one went out. It says nothing about what lay there.
+- **The clock** is `clock.now` in `games/month.js`; checks set it. At midnight `Day.follow` notices.
+- **A new game** changes every day that is still to come. Add a line to `SINCE` in `games/month.js` for a month that has not begun, or the days people have told each other about change under them.
+- `tools/days.mjs [part ...]` holds all this under two strangers, two windows, midnight, reloads and random hands. `tools/day.mjs [desk|phone|land|flat|sent]` is a visitor in a real browser.
+
 ## Words
 Plain, short, specific. Sentence case. No exclamation marks, no em dashes, no jargon.
 Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bishop".

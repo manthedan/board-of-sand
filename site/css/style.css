@@ -285,3 +285,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #aleph.still p.last { color: #fff4de; text-shadow: 0 0 .1em rgb(10 6 4 / .6), 0 .02em .5em rgb(10 6 4 / .9), 0 0 1.4em rgb(10 6 4 / .8); }
 #aleph p.last { font-size: clamp(25px, 2.8vw, 45px); font-weight: 550; color: #2a1408; text-shadow: 0 0 .6em rgb(255 232 190 / .8), 0 0 1.6em rgb(255 232 190 / .7); }
 .told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* ---------- the days ---------- */
+#run.told { justify-content: flex-start; gap: 16px; }
+#offers .tell { justify-self: start; padding: 8px 18px 10px; }
+.tall #offers:has(.tell), .low #offers:has(.tell) { display: block; } .tall #offers .tell, .low #offers .tell { padding: 5px 14px 6px; }

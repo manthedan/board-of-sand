@@ -1,6 +1,7 @@
 // Words, hands and memory. The world lives in world.js, the camera in engine.js.
 import { World, parentAddr } from './world.js';
 import { Mirror } from './mirror.js';
+import { Day, told as tellDay, called } from './day.js';
 import { Engine } from './engine.js';
 import { Stage } from './stage/stage.js';
 import { GAMES, IDS } from './games/index.js';
@@ -21,7 +22,7 @@ const LANDING = 'lights';
 
 /* ---------- memory ---------- */
 let mem = { law: 'mixed', worlds: {}, wins: {}, sound: true, begun: false };
-const isLaw = l => l === 'mixed' || l === 'mirror' || Object.hasOwn(GAMES, l);      // which worlds there are: the labyrinth, the board inside itself, and one for each game
+const isLaw = l => l === 'mixed' || l === 'mirror' || l === 'day' || Object.hasOwn(GAMES, l);      // which worlds there are: the labyrinth, the board inside itself, the days, and one for each game
 const isMap = x => x && typeof x === 'object' && !Array.isArray(x);
 /** What storage holds, made safe to lean on. */
 const read = raw => { let m; try { m = JSON.parse(raw); } catch {} m = isMap(m) ? m : {}; m.worlds = isMap(m.worlds) ? m.worlds : {}; m.wins = isMap(m.wins) ? m.wins : {}; for (const l in m.worlds) if (!isMap(m.worlds[l]) || !isMap(m.worlds[l].boards)) delete m.worlds[l]; if (!isLaw(m.law)) delete m.law; return m; };
@@ -66,47 +67,51 @@ let world, engine, rising = false;      // rising: the well is full, and its win
 const deed = d => { mem.deeds = { ...mem.deeds, ...d }; saveSoon(); };
 const sound = new Sound();
 function makeWorld(law) {
-  const old = mem.worlds[law] || {}; if (law === 'mirror') return new Mirror({ seed: SEED, saved: old.boards || {} });
+  const old = mem.worlds[law] || {}; if (law === 'mirror') return new Mirror({ seed: SEED, saved: old.boards || {} }); if (law === 'day') return new Day({ seed: SEED, saved: old.boards || {} });
   return new World({ seed: SEED, law, intro: law === 'mixed' ? INTRO : ['', ''], landing: law === 'mixed' ? LANDING : null, saved: old.boards || {}, stay: old.stay || [] });
 }
 /** The newcomers have moved in since this was saved: what was played, and the way to it, stays as it was. */
 function welcome() { const w = mem.worlds.mixed; if (!w || w.wave) return; w.wave = 1; w.stay = makeWorld('mixed').old([...Object.keys(w.boards), ...(w.at ? [w.at] : [])]); }
 const fromHash = () => {
+  if (location.hash === '#day') return { law: 'day', addr: null };      // whichever day it is
   const m = /^#([a-z0-9]+)-(\d{1,6}(?:-[a-z][a-z0-9]*)*)$/.exec(location.hash);
   return m && isLaw(m[1]) ? { law: m[1], addr: m[2] } : null;
 };
 function enter(law, addr) {
   if (engine.cam.place && world) save(); if (rising) begin();
   world = engine.world = makeWorld(law); engine.thumbs.clear(); engine.awake.clear();
-  const at = addr || (mem.worlds[law] || {}).at;
+  let at = addr || (mem.worlds[law] || {}).at; if (law === 'day' && !addr && at && !at.includes('-')) at = null;
   const go = at && world.exists(at) ? at : String(law === 'mixed' && !mem.begun ? 0 : world.land), debt = world.debt();
   if (debt && (go === debt.addr || go === world.parent(debt).core.addr || !addr && world.well?.full(debt))) { engine.goTo(debt.addr); engine.cascade(lit); }      // the page went away in the middle of a win: here it goes on
   else { engine.goTo(go); if (debt) engine.settle(debt); }
 }
 
 /* ---------- words ---------- */
+/** What a board is called. */
+const nameOf = core => world.name?.(core) || core.game.name;
 function describe() {
   const p = engine.cam.place, core = p.core;
-  $('name').textContent = core.game.name;
+  $('name').textContent = nameOf(core);
   $('rule').textContent = core.game.rule;
   document.querySelector('.here').classList.toggle('won', core.over === 'won'); tally();
   const list = $('thread'), held = document.activeElement?.closest?.('#thread, #law'); list.textContent = '';
   let q = p; const rows = [], deep = world.falls ? world.deep : 60;      // a board that holds itself is named once, however often you have gone through it, and its button leads all the way out of it. In the board inside itself every floor is that board, and each is named
-  for (let i = 1; i <= deep; i++) { const u = engine.up(q), r = world.falls ? null : rows.find(r => r.u.core === u.core); if (r) { r.i = i; r.self = true; } else if (rows.length < 4) rows.unshift({ u, slot: q.slot, i, self: !world.falls && u.core === core }); else break; q = u; }
+  for (let i = 1; i <= deep; i++) { const u = engine.up(q); if (world.outer?.(u.core)) break; const r = world.falls ? null : rows.find(r => r.u.core === u.core); if (r) { r.i = i; r.self = true; } else if (rows.length < 4) rows.unshift({ u, slot: q.slot, i, self: !world.falls && u.core === core }); else break; q = u; }
   const fuse = core.over ? [] : engine.fuse(p), more = world.falls ? deep - rows.length : fuse.filter(c => !rows.some(r => r.u.core === c)).length;
   if (more > 0) { const li = document.createElement('li'); li.className = world.falls ? 'more' : 'ember more'; li.textContent = `and ${num(more)} more above`; list.append(li); }
   for (const { u, slot, i, self } of rows) {
     const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
-    li.classList.toggle('won', u.core.over === 'won'); li.classList.toggle('lost', !!engine.wound(u.core)); li.classList.toggle('self', self); if (self) b.setAttribute('aria-label', u.core.game.name + ', which holds itself');
+    li.classList.toggle('won', u.core.over === 'won'); li.classList.toggle('lost', !!engine.wound(u.core)); li.classList.toggle('self', self); if (self) b.setAttribute('aria-label', nameOf(u.core) + ', which holds itself');
     li.classList.toggle('ember', fuse.includes(u.core)); li.classList.toggle('loaded', !fuse.includes(u.core) && !u.core.over && world.loaded(u.core, slot));      // a bead that glows falls with this board; one that only glimmers waits for the board below it
-    b.textContent = world.falls ? (u.core.type === 'lights' ? 'The same board' : 'The same picture') : u.core.game.name; b.onclick = () => { if (!engine.lock) engine.climb(i); };
+    b.textContent = world.falls ? (u.core.type === 'lights' ? 'The same board' : 'The same picture') : nameOf(u.core); b.onclick = () => { if (!engine.lock) engine.climb(i); };
     s.textContent = ' in ' + (world.falls && u.core.type === 'lights' ? spotOf(u.core, slot) : engine.cellOf(u.core, slot).label);
     li.append(b, s); list.append(li);
   }
   $('law').textContent = ''; $('law').className = '';
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
-    const s = document.createElement('span'); s.textContent = world.falls ? '' : `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
+    const s = document.createElement('span'); s.textContent = world.falls || world.law === 'day' ? '' : `Nothing but ${core.game.name}, for ever. `;
+    if (world.law === 'day' && !world.well.of(core).hub) { const up = make('button', 'door', 'Up to the days'); up.onclick = () => { if (!engine.lock && engine.settled) engine.travel(world.well.addr); }; $('law').className = 'doorway'; $('law').append(up); } else $('law').append(s, b);
   } else if (world.well && mem.begun) road(core);
   if (held) canvas.focus({ preventScroll: true }); stake(); document.title = 'The Board of Sand';
 }
@@ -140,7 +145,14 @@ function tally() {
   const core = engine.cam.place.core, t = world.well?.tally(core) || null, box = $('run'), offers = t && !t.hub ? world.well.offers(core) : [], key = JSON.stringify([t, core.addr, core.over, offers]); if (key === tallied) return; tallied = key;
   document.body.classList.toggle('well', !!t); document.body.classList.toggle('hub', !!t?.hub); document.body.classList.toggle('laid', offers.length > 0); box.hidden = !t || t.hub; $('hint').textContent = t && !t.hub ? `Hint (${t.hints})` : 'Hint'; for (const id of ['hint', 'deal']) $(id).disabled = !!t && (t.hub || core.over === 'won');
   const was = document.activeElement?.closest?.('#offers, #bag')?.id, keep = () => { if (was) (was === 'bag' && $('bag').querySelector('.use:enabled') || canvas).focus({ preventScroll: true }); };      // the button you pressed is gone: the keyboard goes back to the board
-  if (!t || t.hub) { $('offers').replaceChildren(); $('bag').replaceChildren(); keep(); return; }
+  if (!t || t.hub) {
+    $('bag').replaceChildren(); $('offers').replaceChildren(); box.classList.toggle('told', !!t?.done); box.hidden = !t?.done; if (t?.done) {      // a day you have been down in: its row of lamps, and a way to tell somebody
+      const d = t.done, row = make('p', 'lamps' + (d.floors > 5 ? ' many' : '')), b = make('button', 'offer tell'); row.setAttribute('role', 'img'); row.setAttribute('aria-label', tellDay(d.id, d).split('\n')[2]);
+      for (let i = 1; i <= d.floors; i++) { const s = make('span', d.fell[i] ? 'ember' : d.rose[i] ? 'on' : 'off'); s.innerHTML = LAMP; row.append(s); }
+      box.replaceChildren(make('p', 'floor', called(d.id)), row); b.append(make('b', '', 'Tell somebody')); b.onclick = () => $('share').click(); $('offers').append(b);
+    }
+    keep(); return;
+  }
   const head = make('p', 'floor', t.floors ? t.d > t.floors ? `Under the bottom` : `Floor ${t.d} of ${t.floors}` : `Floor ${t.d}`), lamps = make('p', 'lamps'), bag = $('bag'); bag.replaceChildren();
   lamps.setAttribute('role', 'img'); lamps.setAttribute('aria-label', `${Num(t.lit)} ${t.lit === 1 ? 'lamp burns' : 'lamps burn'}.` + (t.ember ? ` ${Num(t.ember)} will burn again when the lost board is won back.` : '') + (t.out ? ` ${Num(t.out)} ${t.out === 1 ? 'is' : 'are'} out.` : ''));
   for (let i = 0; i < t.cap; i++) { const s = make('span', i < t.lit ? 'on' : i < t.lit + t.ember ? 'ember' : 'off'); s.innerHTML = LAMP; lamps.append(s); }
@@ -172,7 +184,7 @@ function road(core) {
   if (!t) { s.textContent = `${w.score || 'One place in here has a bottom.'} `; b.innerHTML = LAMP; b.append('Go to the well'); b.onclick = go(w.addr); }
   else if (t.hub) { const at = last && world.exists(last) && w.where(last), r = at && w.hub.s.runs[at.shaft]; if (!r) return; s.textContent = `You were on floor ${at.d}${r.floors ? ` of ${r.floors}` : ''} of a shaft. `; b.textContent = 'Go on there'; b.onclick = go(last); }
   else { b.textContent = 'Up to the well'; b.onclick = go(w.addr); }
-  $('law').className = 'doorway'; $('law').append(s, b);
+  $('law').className = 'doorway'; $('law').append(s, b); if (!t) { const d = make('button', 'door day', 'Today’s shaft'); d.title = 'The same for everybody, and one try.'; d.onclick = () => { if (!engine.lock && engine.settled) enter('day'); }; $('law').append(d); }
 }
 let armed = '', sayT = 0, told = null;      // told: the lost board that the words on the screen are about
 function say(t, hold, ms = 3400, about = null) {
@@ -219,7 +231,7 @@ engine = new (flat ? Engine : Stage)(canvas, world, {
   memory: () => mem,
   // what really happened, for whoever tells stories (stage/aleph-words.js)
   back(core, cell, by) { deed({ back: { game: core.type, cell, by: by.type } }); }, key(core, cell, by) { deed({ key: { game: core.type, cell, by: by.type } }); }, mirror(n) { deed({ mirror: Math.max(n, mem.deeds?.mirror || 0) }); },
-  rise() { rising = true; $('title').hidden = true; document.body.classList.add('opening'); reframe(1800); }, full() { finale(); }, home(n) { deed({ tablets: n }); },
+  rise() { rising = true; $('title').hidden = true; document.body.classList.add('opening'); reframe(1800); }, full() { finale(); }, home(n) { if (world.law === 'mixed') deed({ tablets: n }); },
   land(law, addr) { enter(law, law === 'mirror' ? null : addr); }, leave() { enter('mixed'); },
   say, sound: (n, l, o) => sound.play(n, l, o), travel: (d, ms, L) => sound.travel(d, ms, L), moving: v => sound.moving(v),
   choosing(on) { $('fall').setAttribute('aria-pressed', on); canvas.classList.toggle('in', on); document.body.classList.toggle('choosing', on); if (on) say(CHOOSE, true); else { if (/^(Choose|Not from here)/.test($('say').textContent)) say(''); peek(null); } },
@@ -278,7 +290,8 @@ async function opening() {
 }
 function landed() {
   mem.begun = true; saveSoon(); setHash();
-  if (sent && engine.cam.place.core.addr === sent.addr) { $('title-2').textContent = 'There is no outermost board and no innermost one. You have been sent to one in between.'; $('begin').textContent = 'Play'; }
+  if (sent?.law === 'day') { $('title-2').textContent = 'You have been sent to the days. Under each of them lies a shaft that is the same for everybody, and you go down once.'; $('begin').textContent = 'Play'; }
+  else if (sent && engine.cam.place.core.addr === sent.addr) { $('title-2').textContent = 'There is no outermost board and no innermost one. You have been sent to one in between.'; $('begin').textContent = 'Play'; }
   lit.then(() => engine.wait(950)).then(title);      // a breath of stillness, then the name of the thing
 }
 /** Blown together out of sand if there is a stage for it, plain words if not. */
@@ -488,13 +501,14 @@ const HOME = 'https://board-of-sand.pages.dev/';
 function toSend() {
   const p = engine.cam.place, home = top === self && location.protocol === 'https:' ? location.origin + location.pathname : HOME, title = 'The Board of Sand', name = (n, q = p, o = []) => { for (; n--; q = engine.up(q)) o.push(q.core.game.name); return o; };
   if (world.falls) return { url: home, title, text: 'Every cell of every board is another board.', what: 'the labyrinth' };
+  if (world.law === 'day') { const at = world.well.tally(p.core), d = at.hub && at.done; return d ? { url: home + '#day', title, text: tellDay(d.id, d), what: 'this day', whole: true } : { url: home + '#day', title, text: 'Everybody gets the same shaft today, and one try.', what: 'today’s shaft' }; }
   if (world.well?.of(p.core)) return { url: `${home}#mixed-${world.well.addr}`, title, text: 'There is a well in the labyrinth, and it goes down a long way.', what: 'the well' };
   return { url: `${home}#${world.law}-${p.core.addr}`, title, text: world.law === 'mixed' ? name(3).join(' inside ') + ', and so on for ever.' : `Nothing but ${name(1)}, for ever.`, what: 'this board' };
 }
 $('share').onclick = async () => {
-  sound.unlock(); const { what, ...it } = toSend();
+  sound.unlock(); const { what, whole, ...it } = toSend();
   if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share(it); } catch (e) { if (e.name === 'AbortError') return; }      // where that is not allowed, the link is copied
-  try { await navigator.clipboard.writeText(it.url); say(`The link to ${what} is copied.`); } catch { say('Copying is not allowed here. The link is in the address bar.'); }
+  try { await navigator.clipboard.writeText(whole ? `${it.text}\n${it.url}` : it.url); say(whole ? 'Copied. It gives nothing away.' : `The link to ${what} is copied.`); } catch { say('Copying is not allowed here. The link is in the address bar.'); }
 };
 
 /* ---------- atlas ---------- */
@@ -549,7 +563,7 @@ function fillBook() {
 }
 /** The one place with a bottom, and how much of it has been brought home. */
 function pit(el) {
-  const li = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), t = document.createElement('div'), go = el('div', '', 'go'), to = el('button', 'Go to the well'), w = (world.well ? world : makeWorld('mixed')).well, core = w.hub;
+  const li = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), t = document.createElement('div'), go = el('div', '', 'go'), to = el('button', 'Go to the well'), w = (world.law === 'mixed' ? world : makeWorld('mixed')).well, core = w.hub;
   c.width = c.height = 216; engine.vector(c.getContext('2d'), { ...core, v: {}, kids: new Map() }, [.216, 0, 0, .216, 0, 0], M.slate, 1, false);
   to.onclick = () => { $('book').close(); if (engine.lock || !engine.settled) return; if (world.law !== 'mixed') enter('mixed', w.addr); else if (engine.cam.place.core.addr !== w.addr) engine.travel(w.addr); };
   t.append(el('h3', core.game.name), el('small', w.score || 'The one place with a bottom.')); go.append(to); d.append(el('p', core.game.rule), el('p', 'You go down with a few lamps, and every lost board puts one out. Win inside the cell that beat you, and the board and the lamp come back.', 'boon'), go); li.append(c, t, d); return li;
@@ -586,7 +600,7 @@ const sent = fromHash();
 if (mem.begun) document.body.classList.remove('opening');
 resize();
 enter(sent ? sent.law : mem.begun ? mem.law : 'mixed', sent && sent.addr);
-if (sent && !mem.begun && engine.cam.place.core.addr === sent.addr) landed();      // a stranger with somebody's link: the name of the thing first, over the board they were sent to
+if (sent && !mem.begun && (sent.law === 'day' && world.law === 'day' || engine.cam.place.core.addr === sent.addr)) landed();      // a stranger with somebody's link: the name of the thing first, over the board they were sent to
 document.fonts.load('700 40px Piazzolla', '0123456789').then(() => { engine.thumbs.clear(); engine.touch(400); });
 document.fonts.ready.then(() => { engine.thumbs.clear(); engine.touch(400); });
 addEventListener('pagehide', save);

@@ -1,6 +1,7 @@
 // Signs: one small picture for each game, and one for each gift of the well. Drawn with the same shapes as the boards, so they can be cut in stone too.
 // Every sign fills a square of 1000. ink: the colour of its lines; gap: what shows through between them.
 import { disc, ring, line, poly, rosette, text } from './lib.js';
+import { GAMES } from './games/index.js';
 
 const TAU = Math.PI * 2, box = (g, x, y, w, h, c, r = 18) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 const loop = (g, pts, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); };
@@ -44,7 +45,8 @@ const GIFT = {
   honey(g, c, gap) { for (const [x, y] of [[500, 325], [345, 590], [655, 590]]) loop(g, Array.from({ length: 6 }, (_, i) => [x + 150 * Math.sin(i * TAU / 6), y - 150 * Math.cos(i * TAU / 6)]), 50, c); disc(g, 345, 590, 86, c); },
   thread(g, c, gap) { disc(g, 470, 500, 290, c); over(g); for (const k of [-120, 0, 120]) line(g, [[470 + k - 130, 500 + k * .4 - 190 + Math.abs(k) * .5], [470 + k + 130, 500 + k * .4 + 190 - Math.abs(k) * .5]], 26, gap); g.strokeStyle = c; g.lineWidth = 44; g.lineCap = 'round'; g.beginPath(); g.moveTo(640, 720); g.quadraticCurveTo(760, 850, 850, 760); g.stroke(); },
 };
-export const sign = (g, id, ink, gap) => GAME[id](g, ink, gap);
+/** Those that came later bring their own. */
+export const sign = (g, id, ink, gap) => (GAME[id] ? GAME[id](g, ink, gap) : GAMES[id]?.sign?.(g, ink, gap));
 export const token = (g, id, ink, gap) => GIFT[id](g, ink, gap);
 /** A gift as it lies in a cell: a disc of shell with its picture cut into it. z: in stone, the height it lies at. */
 export function medal(g, id, z = 0) {
