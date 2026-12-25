@@ -247,7 +247,7 @@ const game = {
       if (a.key !== 'space' && a.key !== 'enter') { const to = toward(s, v.key, a.key); if (to < 0) return false; v.key = to; v.litAt = ctx.now; ctx.sound('tick'); return true; } x = v.key;
     } else if (a.type === 'swipe') { if (!a.slot) return false; x = G.sides[at(a.slot)][['up', 'down', 'left', 'right'].indexOf(a.dir)] ?? -1; if (x < 0 || s.e[x]) return false; }
     else if (a.type === 'tap') {
-      x = a.slot ? aim(s, a.x ?? 500, a.y ?? 500, 1e4, at(a.slot)) : aim(s, a.x ?? -1, a.y ?? -1, G.P * .45); if (x === -1 && !a.slot) return false; delete v.key;
+      const c = at(a.slot || 'b0'), mid = i => EDGE + G.P * (i + .5); x = a.slot ? aim(s, a.x ?? mid(c % G.n), a.y ?? mid(c / G.n | 0), 1e4, c) : aim(s, a.x ?? -1, a.y ?? -1, G.P * .45); if (x === -1 && !a.slot) return false; delete v.key;
       if (x < 0) { ctx.sound('no'); ctx.say(x === -2 ? 'A cord lies there already.' : s.b[at(a.slot)] === 2 ? 'That box is theirs. Win inside it to make it yours.' : 'That box is yours already.'); return false; }
     } else return false;
     lay(s, x, 1, ctx); return true;
