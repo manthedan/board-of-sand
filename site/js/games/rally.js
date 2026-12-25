@@ -13,7 +13,7 @@ const POSTS = [[], [[500, 500]], [[290, 500], [710, 500]], [[230, 500], [500, 50
 
 /* ---------- the flight ---------- */
 function send(s, a) { a = clamp(a, -1.1, 1.1); s.dx = sin(a); s.dy = cos(a) * (s.dy < 0 ? -1 : 1); }
-/** It never runs level from side to side. */
+/** It never runs level. */
 function level(s) { const l = hypot(s.dx, s.dy) || 1; s.dx /= l; s.dy /= l; if (abs(s.dy) < FLAT) { s.dy = s.dy < 0 ? -FLAT : FLAT; s.dx = sign(s.dx || 1) * sqrt(1 - FLAT * FLAT); } }
 /** One step of the ball. only: 'air' without shields and gates, 'blind' without the pillars too. Gives what it met: 1 your shield, 2 theirs, 4 a gate, 8 a pillar. */
 function one(s, see, only) {
@@ -64,7 +64,7 @@ const rest = (s, v = {}) => { serve(s, 0, -1); s.v = s.r = 0; s.u = [0, 0]; s.to
 const closest = (s, x) => { let g = -1; for (let j = 0; j < 5; j++) if (s.g[1][j] > 0 && (g < 0 || abs(gateX(j) - x) < abs(gateX(g) - x))) g = j; return g; };
 
 /* ---------- looks ---------- */
-const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), HUE = [M.lapis, M.carnelian], STONE = mix(M.slate, M.shell, .42), DUST = mix(M.jasper, M.shell, .6), LAST = 1000;
+const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), HUE = [M.lapis, M.carnelian, M.slate], STONE = mix(M.slate, M.shell, .42), DUST = mix(M.jasper, M.shell, .6), LAST = 1000;
 const floor = pal => mix(mix(mix(M.slate, M.lapis, .22), pal.tint, .04), M.bitumen, .42), metal = k => (k ? mix(BRONZE, M.carnelian, .30) : mix(BRONZE, M.gold, .35));
 /** A gate bursts: its glazed bricks fly into the field, and the clay in them is still hot. */
 function burst(v, now, k, i, x, y) {
@@ -94,7 +94,7 @@ export default {
 
   live: (s, v, now) => now - (v.tk ?? -1e9) < 90 || now - (v.hit ?? -1e9) < LAST || now - (v.jolt?.t0 ?? -1e9) < 300,
   slots(s, pal, v, now) {
-    const out = []; for (const k of [0, 1]) s.g[k].forEach((h, i) => { if (h > 0 || !k) out.push({ id: 'mt'[k] + i, x: gateX(i) - GATE / 2, y: k ? FAR - GATE : NEAR, s: GATE, tint: HUE[k], enter: 'none', label: !h ? 'a fallen gate of yours' : (k ? 'a gate of theirs' : 'a gate of yours') + (h < s.full[k] ? ', cracked' : h > s.full[k] ? ', barred' : ''), k, i, h, dim: h ? .7 : .12 }); });
+    const out = []; for (const k of [0, 1]) s.g[k].forEach((h, i) => { if (h > 0 || !k) out.push({ id: 'mt'[k] + i, x: gateX(i) - GATE / 2, y: k ? FAR - GATE : NEAR, s: GATE, tint: HUE[h ? k : 2], enter: 'none', label: !h ? 'a fallen gate of yours' : (k ? 'a gate of theirs' : 'a gate of yours') + (h < s.full[k] ? ', cracked' : h > s.full[k] ? ', barred' : ''), k, i, h, dim: h ? .7 : .12 }); });
     posts(s).forEach(([X, Y], i) => { const c = cos(s.a[i]) * HALF * 2, n = sin(s.a[i]) * HALF * 2; out.push({ id: 'p' + i, m: [c / 1000, n / 1000, -n / 1000, c / 1000, X - (c - n) / 2, Y - (n + c) / 2], tint: STONE, enter: 'none', label: 'a turning pillar', k: 2, i, h: 1 }); }); return out;
   },
   relief: { inset: .78 },
