@@ -169,7 +169,7 @@ export class Carver {
     this.emit([...cap(p[0], a0 + Math.PI / 2), ...R.slice(), ...cap(p[n - 1], a1 - Math.PI / 2), ...L.reverse()], [], color);
   }
   fillText(str, x, y, max) {
-    const size = parseFloat(this.font.split(' ')[1]) || 10, w = this.measureText(str).width; let k = size / 1000; const sq = max && w > max ? max / w : 1;
+    const size = parseFloat(this.font.split(' ')[1]) || 10, w = this.measureText(str).width; let k = size / 1000; const sq = max && w > max ? Math.max(1, Math.floor(max / w * 16)) / 16 : 1;      // narrower in steps: then two long words are cut from the same letters
     let cx = x - (this.textAlign === 'center' ? w * sq / 2 : this.textAlign === 'right' ? w * sq : 0); const c = this.color(this.fillStyle);
     for (const ch of str) {
       const G = GLYPHS.g[ch]; if (!G) { cx += .56 * size * sq; continue; }

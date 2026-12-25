@@ -60,7 +60,7 @@ const FILES = {
   "js/stage/baked-b.js": 'e68432fc07994581',
   "js/stage/baked-c.js": '2aa98ed76c0a83cc',
   "js/stage/burden.js": '0755dbe1385c8774',
-  "js/stage/carve.js": '770ba17defd9a7bc',
+  "js/stage/carve.js": 'c755cd26456ee0d9',
   "js/stage/cube3.js": 'd94015cc83d7a892',
   "js/stage/dust.js": '6f9fe9123cfd552a',
   "js/stage/glyphs.js": '6e29c09c073dbe0f',
@@ -68,17 +68,17 @@ const FILES = {
   "js/stage/maze3.js": 'ab9b8703330c7deb',
   "js/stage/models-a.js": 'bb14c8eeac4cd567',
   "js/stage/models-b.js": '1d61a4ee4fb5564d',
-  "js/stage/models-c.js": 'd08848fd789a7516',
+  "js/stage/models-c.js": '99fbbc8a1defa585',
   "js/stage/models-d.js": '4e14d59e996bb0b1',
   "js/stage/models-e.js": '04bb357855e9ab1b',
   "js/stage/models-f.js": 'f77cfdbb99ae9baf',
   "js/stage/models-g.js": '97cf3939f7df6a50',
   "js/stage/models-h.js": '414578ce86fa7fdf',
-  "js/stage/models-i.js": '7452821f524ced20',
+  "js/stage/models-i.js": 'c61f16be7e26b898',
   "js/stage/models.js": '5eca13f262d9c504',
   "js/stage/painter.js": '56656a66dbfbab46',
   "js/stage/place.js": 'cfaaad461613aea7',
-  "js/stage/pool.js": '94c369c139442da1',
+  "js/stage/pool.js": 'bfde9f2ed1eda0b6',
   "js/stage/post.js": 'cdfec3b299e69ff6',
   "js/stage/sand-grains.js": '0bf6ac25245d96f8',
   "js/stage/sand-motes.js": 'f4cce3f5ae31a26e',
@@ -93,7 +93,7 @@ const FILES = {
   "js/world.js": '1549b959221e428e',
   "share/icon-48.png": 'cea2ae2408af39fd'
 };
-const SEAL = '74dbca0e4d';
+const SEAL = '37b4ee3f21';
 const CACHE = 'board-of-sand', at = f => new URL(f, registration.scope).href, key = f => at(f) + '?' + FILES[f];
 const digest = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
 /** A page that comes from here asks for its files under the name of its version, ~seal/js/main.js. Safari keeps the scripts it has seen in this window, whatever it is told, and under one name for two versions it would go on with the old ones among the new. */

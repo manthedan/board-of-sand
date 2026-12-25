@@ -134,6 +134,7 @@ function kindle(pool, name, blend, order) {
   // the alpha of the picture is not see-through, it is how sharp the pixel is (post.js): light must leave it alone
   const m = new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: { uTime, uEye, uClear }, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, ...blend });
   for (const p of pool.models.get(name)) for (const b of [p.hi, p.lo]) if (b) pool.alone(b, m, order);      // not among those whose depth is laid down first: fire hides nothing
+  pool.brew?.();
 }
 const quad = (x0, x1, y0, y1, z = 0, upright = false) => geo([x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z], [0, 1, 2, 0, 2, 3], null, [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
 

@@ -113,6 +113,11 @@ export class Pool {
   /** Have this shape ready before any stone has it. False: there has to be more room first; ask again in the next frame. */
   lay(b) { b.used = Math.max(b.used, this.tick + 1800); if (b.room || b.mesh || b.gone || !b.geo) return true; const I = b.geo.index, v = b.geo.attributes.position.count; if (!this.bed.gap(v, I ? I.count : v)) { this.bed.grow(); return false; } this.bed.take(b); return true; }
   number() { return this.ids.pop() ?? this.top++; }
+  /** The paint of the last model that got its own is handed to the driver now, not in the middle of the first flight that needs it. */
+  brew() {
+    const r = this.r3, was = r?.getRenderTarget?.(); if (!r?.compile || !this.apart.length) return;
+    r.setRenderTarget(this.ahead ||= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })); r.compile(this.apart.at(-1).mesh, this.eye0 ||= new THREE.PerspectiveCamera(), this.scene); r.setRenderTarget(was);
+  }
   /** These stones have a paint of their own: they are drawn by themselves, after the others. */
   alone(b, mat, order) {
     const g = new THREE.InstancedBufferGeometry(), m = b.mesh = new THREE.Mesh(g, mat); g.index = b.geo.index; for (const k in b.geo.attributes) g.setAttribute(k, b.geo.attributes[k]);
