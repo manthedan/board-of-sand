@@ -6,19 +6,19 @@ const FILES = {
   "fonts/piazzolla-italic.woff2": 'a649826fa43a25cf',
   "fonts/piazzolla.woff2": '68a923967d95c2be',
   "": 'efc8a2f1842d1b04',
-  "js/audio.js": 'a54340bf55b49cee',
+  "js/audio.js": 'dced1363d839c75a',
   "js/day.js": '738b22af86c9a827',
   "js/descent.js": 'ef32fc95fb5ecc63',
   "js/engine.js": 'babd57fc7958de2b',
   "js/games/2048.js": '77149ed0d0079507',
-  "js/games/bricks.js": 'e958f8ade44cf92e',
+  "js/games/bricks.js": 'f2ae04440952a30d',
   "js/games/bridges.js": '1d82a567aba846ac',
   "js/games/canals.js": 'c924dd81e392b640',
   "js/games/chess.js": 'a23ff87af0d6a693',
   "js/games/cube.js": '5a1d7a6b12daa54c',
   "js/games/fifteen.js": '709cfffbce66b168',
   "js/games/four.js": 'bcec6be107b83cda',
-  "js/games/gems.js": 'e958f8ade44cf92e',
+  "js/games/gems.js": 'b215b3a8c445ded4',
   "js/games/hanoi.js": '774aaedb1331496d',
   "js/games/hex.js": 'e295cfab8c47d219',
   "js/games/index.js": '89107699c68c7af5',
@@ -73,7 +73,7 @@ const FILES = {
   "js/stage/models-f.js": 'f77cfdbb99ae9baf',
   "js/stage/models-g.js": 'c26a334f55c816a9',
   "js/stage/models-h.js": '414578ce86fa7fdf',
-  "js/stage/models-i.js": 'c26a334f55c816a9',
+  "js/stage/models-i.js": '7452821f524ced20',
   "js/stage/models.js": '5eca13f262d9c504',
   "js/stage/painter.js": '56656a66dbfbab46',
   "js/stage/place.js": 'cfaaad461613aea7',
@@ -92,7 +92,7 @@ const FILES = {
   "js/world.js": '1549b959221e428e',
   "share/icon-48.png": 'cea2ae2408af39fd'
 };
-const SEAL = '0af68618ed';
+const SEAL = 'bf32dad143';
 const CACHE = 'board-of-sand', at = f => new URL(f, registration.scope).href, key = f => at(f) + '?' + FILES[f];
 const digest = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
 /** A page that comes from here asks for its files under the name of its version, ~seal/js/main.js. Safari keeps the scripts it has seen in this window, whatever it is told, and under one name for two versions it would go on with the old ones among the new. */

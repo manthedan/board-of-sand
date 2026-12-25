@@ -518,8 +518,8 @@ const SOUNDS = {
     }
   },
   sand(s) { s._voice('sand', { gain: .115, rate: rnd(.95, 1.05), far: .1 }); },
-  clear(s, level, big) {
-    const n = home(level), [a, b] = TRIAD[mod(n, 7)], notes = [0, a, b, 7];
+  clear(s, level, big, k) {      // k: one thing sets off the next (gems.js), and each is a step higher
+    const n = home(level) + 2 * k, [a, b] = TRIAD[mod(n, 7)], notes = [0, a, b, 7];
     notes.forEach((o, i) => s._string(n + o, big, { at: i * .066 + rnd(0, .008), gain: [.3, .3, .32, .24][i], rate: o === 7 ? 2 : 1, cut: 5400, fade: .7, pan: -.2 + i * .13, far: .15 }));
   },
   // Each win of a cascade is one step above the last, for ever, and each brings more strings.
