@@ -141,7 +141,7 @@ export default {
     if (now - (v.tk ?? -1e9) < 90) return true; if (v.hit) for (const i in v.hit) if (now - v.hit[i].t0 < 460) return true;
     return now - (v.gone?.t0 ?? -1e9) < 520 || now - (v.shot ?? -1e9) < 260 || now - (v.come ?? -1e9) < 420;
   },
-  slots(s, pal, v, now) { return IDS.map((id, i) => ({ id, x: AT[i][0], y: AT[i][1], s: WIDE[i], tint: TINT[i], enter: 'none', label: `the ${WHERE[i]}${WHAT[i]}, ${s.on[i] ? 'lit' : 'dark'}`, i, dim: s.m > 1 ? .8 : 1 })); },
+  slots(s, pal, v, now) { return IDS.map((id, i) => ({ id, x: AT[i][0], y: AT[i][1], s: WIDE[i], tint: TINT[i], enter: 'none', label: `the ${s.on[i] ? 'lit' : 'dark'} ${WHERE[i]}${WHAT[i]}`, i, dim: s.m > 1 ? .8 : 1 })); },
   relief: { inset: .60, few: true },
   /** A brick that was hit goes down until one can roll over it. */
   slot3(THREE, k, m, s, v, now) { const d = WHAT[k.i] === 'brick' ? sunk(s, v, now, k.i) * (TALL.brick - 2) : 0; return place(THREE, m, (raised(v, k.id) * k.s - d) / 1000); },
@@ -183,7 +183,7 @@ export default {
     }
     if (v.spark && !v.calm) for (const b of v.spark) { const t = (now - b.t0) / 260; if (t >= 0 && t < 1) { if (g.carve) g.solid('bloom', { x: b.x, y: b.y, s: 26 + 50 * t * b.h, z: 14, color: FIRE, glow: (1 - t) * .9 }); else fade(g, .6 * (1 - t), () => ring(g, b.x, b.y, 6 + 18 * t, 3, FIRE)); } }
     const e = v.gone, t = e ? (now - e.t0) / 500 : 9; if (t >= 0 && t < 1 && !v.calm) { if (g.carve) this.ball(g, e.x, min(990, 972 + t * 30), -70 * t, { turn: 0, tilt: t * 4, spin: 0 }, 1 - t); else fade(g, 1 - t, () => disc(g, e.x, 975, BR * (1 - t * .5), BRONZE)); if (s.m === 0) return; }
-    if (safe(s) && s.n > 0) { if (g.carve) g.solid('flame', { x: 909, y: 984, s: 50, z: 34, color: FIRE, glow: 0 }); else disc(g, 909, 976, 9, FIRE); }
+    const lamp = safe(s) && s.n > 0; if (g.carve) { g.solid('billiards lamp', { x: 893, y: 976, s: 30, z: 44, color: BRASS }); if (lamp) g.solid('flame', { x: 893, y: 976, s: 42, z: 52, color: FIRE, glow: 0 }); } else disc(g, 893, 976, 10, lamp ? FIRE : mix(BRONZE, M.bitumen, .5));
     if (s.n < 1 || full(s.on) && s.m === 0) return; const c = s.m === 0 ? clamp((now - (v.come ?? -1e9)) / 400) : 1, y = s.m === 1 ? s.y + s.p * 46 : s.y + (1 - c) * 60;
     if (g.carve) { this.ball(g, s.x, y, 0, turns(v.q || [.2, .1, 0, .97]), 1); g.solid('pool', { x: s.x, y, s: 150, z: 3, glow: 0 }); if (s.m > 1 && !v.calm && v.tail) v.tail.forEach(([X, Y], i) => { const q = (i + 1) / v.tail.length; g.solid('bricks spark', { x: X, y: Y, s: 24 * q, z: 8, color: FIRE, glow: .2 + .9 * q * q }); }); return; }
     if (s.m > 1 && v.tail && !v.calm && fine(g, BR, 4)) v.tail.forEach(([X, Y], i) => fade(g, .3 * (i + 1) / v.tail.length, () => disc(g, X, Y, BR * .8 * (i + 1) / v.tail.length, M.jasper))); if (fine(g, BR, 4)) fade(g, .14, () => disc(g, s.x, y, BR * 2.4, M.shell)); disc(g, s.x, y, BR, mix(M.jasper, M.shell, .3)); disc(g, s.x, y, BR * .72, mix(BRASS, M.shell, .4)); if (fine(g, BR, 5)) disc(g, s.x - 5, y - 6, 5, M.shell);
