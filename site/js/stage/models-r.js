@@ -160,9 +160,10 @@ function shop(pool) {
   return (now, name, f, then) => { const make = () => { pool.model(name, parts(f(1)), parts(f(0))); then?.(name); }; if (now) make(); else { workshop.cut.set(name, make); todo.push(name); } };
 }
 function temple(pool, put) {
-  const clear = n => dip(pool, n, 'color', CLEAR, 4, { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, forceSinglePass: false });
-  put(1, 'beams mirror', mirror); put(1, 'beams socket', socket); put(1, 'beams gate', gate); put(1, 'beams day', day); put(1, 'beams crystal', crystal, clear);
-  for (const h of [0, 1, 2]) { put(!h, 'beams eye ' + h, f => eye(f, h)); put(!h, 'beams pupil ' + h, f => pupil(f, h)); put(!h, 'beams lid ' + h, f => lid(f, h)); if (h) { put(0, 'beams glass ' + h, f => glass(f, h)[0], clear); put(0, 'beams claw ' + h, f => glass(f, h)[1]); } }
+  // what is clear is there twice: the far side of it (rim) is laid down before the near one. One material for both would be looked up anew in every frame
+  const clear = n => { for (const [paint, side, order] of [['rim', THREE.BackSide, 4], ['color', THREE.FrontSide, 4.5]]) dip(pool, n, paint, CLEAR, order, { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side }); }, twice = c => ({ rim: c, color: c });
+  put(1, 'beams mirror', mirror); put(1, 'beams socket', socket); put(1, 'beams gate', gate); put(1, 'beams day', day); put(1, 'beams crystal', f => twice(crystal(f)), clear);
+  for (const h of [0, 1, 2]) { put(!h, 'beams eye ' + h, f => eye(f, h)); put(!h, 'beams pupil ' + h, f => pupil(f, h)); put(!h, 'beams lid ' + h, f => lid(f, h)); if (h) { put(0, 'beams glass ' + h, f => twice(glass(f, h)[0]), clear); put(0, 'beams claw ' + h, f => glass(f, h)[1]); } }
   put(0, 'beams pillar', pillar); put(0, 'beams rust', f => mirror(f, 1)); put(0, 'beams wheel', wheel); put(0, 'beams shaft', shaft);
 }
 

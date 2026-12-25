@@ -127,9 +127,9 @@ function scatter(s, rng, hard, keep = -1) {
    its front set out, and one that is gone the moment its end did. */
 const SPIN = 170, PACE = 45, ease = t => 1 - (1 - t) ** 3;
 function flow(s, v = {}, now = 0) {
-  let f = v.flow; const key = s.m.join('') + s.c + s.at; if (f && f.key === key) return f;
+  let f = v.flow; const same = f && f.c === s.c && f.from === s.at; if (same && f.m.every((x, i) => x === s.m[i])) return f;
   const T = trace(s), N = s.c.length, calm = v.calm;
-  if (!f || f.c !== s.c + s.at) { f = v.flow = { key, c: s.c + s.at, m: s.m.slice(), runs: T.runs.map(r => ({ ...r, t: 0 })), gone: [], open: T.open, at: Array(N).fill(0), hit: Array(N).fill(-1), spin: Array(N).fill(-1e9), off: Array(N).fill(0), until: 0 }; for (const r of T.runs) if (r.b >= 0) f.hit[r.b] = 0; return f; }
+  if (!same) { f = v.flow = { c: s.c, from: s.at, m: s.m.slice(), runs: T.runs.map(r => ({ ...r, t: 0 })), gone: [], open: T.open, at: Array(N).fill(0), hit: Array(N).fill(-1), spin: Array(N).fill(-1e9), off: Array(N).fill(0), until: 0 }; for (const r of T.runs) if (r.b >= 0) f.hit[r.b] = 0; return f; }
   const old = new Map(f.runs.map(r => [r.key, r])), fresh = new Set(T.runs.map(r => r.key)), born = T.runs.filter(r => !old.has(r.key)), dead = f.runs.filter(r => !fresh.has(r.key)), b0 = Math.min(...born.map(r => r.far)), d0 = Math.min(...dead.map(r => r.far));
   const pace = PACE, t0 = now + (calm ? 0 : SPIN * .45); let end = now + SPIN;
   for (let i = 0; i < N; i++) if (s.m[i] !== f.m[i]) f.spin[i] = calm ? -1e9 : now;
@@ -140,7 +140,7 @@ function flow(s, v = {}, now = 0) {
     if (r.b >= 0) { const x = t && t + r.len * pace; hit[r.b] = hit[r.b] < 0 ? x : Math.min(hit[r.b], x); } return { ...r, t }; });
   for (let i = 0; i < N; i++) if (!T.open[i]) at[i] = was[i] ? now + 40 : f.at[i];
   for (let i = 0; i < N; i++) if (hit[i] < 0 && f.hit[i] >= 0) f.off[i] = calm ? 0 : now + 60;
-  f.shut = was; f.key = key; f.m = s.m.slice(); f.open = T.open; f.at = at; f.hit = hit; f.until = Math.max(f.until, end); return f;
+  f.shut = was; f.m = s.m.slice(); f.open = T.open; f.at = at; f.hit = hit; f.until = Math.max(f.until, end); return f;
 }
 /** 0 to 1: how far an eye is open. One that gets the wrong light only blinks at it. */
 const wide = (f, i, now) => { const o = f.open[i], t = f.at[i], to = o > 1 ? 1 : o ? .22 : 0, from = f.shut ? (f.shut[i] > 1 ? 1 : f.shut[i] ? .22 : 0) : to; if (!t) return to; const k = clamp((now - t) / (to > from ? 300 : 200)); return from + (to - from) * (to > from ? k * k * (3 - 2 * k) + .10 * Math.sin(Math.PI * k) : ease(k)); };
@@ -249,8 +249,8 @@ export default {
       const c = h ? mix(L.lid, hue, .38) : L.lid; g.solid(made('beams lid ' + h), { z, tilt: t(.55, -.60), color: c, rim: L.socket }); g.solid('beams lid 0', { z, turn: Math.PI, tilt: t(-.55, -1.32), color: c, rim: L.socket }); return;
     }
     if (k === 'p') { g.top = z + 570; g.solid(made('beams pillar'), { z, turn: i, color: L.post, rim: L.post2 }); return; }
-    if (k === 'x') { g.top = z + 560; g.solid('beams crystal', { z, turn: i * .7, color: mix(M.shell, M.amethyst, .24), glow: lamp }); return; }
-    g.top = z + 430; g.solid(made('beams claw ' + h), { z, color: L.bronze2 }); g.solid(made('beams glass ' + h), { z, color: LIGHTS[h], glow: lamp });
+    if (k === 'x') { g.top = z + 560; const color = mix(M.shell, M.amethyst, .24); g.solid('beams crystal', { z, turn: i * .7, color, rim: color, glow: lamp }); return; }
+    g.top = z + 430; g.solid(made('beams claw ' + h), { z, color: L.bronze2 }); g.solid(made('beams glass ' + h), { z, color: LIGHTS[h], rim: LIGHTS[h], glow: lamp });
   },
   /** The light itself, over everything. */
   shine(g, s, f, G, mid, now) {
