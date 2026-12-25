@@ -12,9 +12,9 @@ class Cut {
   v(x, y, z, nx, ny, nz, a = 1) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.a.push(a); return this.a.length - 1; }
   tri(a, b, c) { this.i.push(a, b, c); }
   facet(P, ao = 1) { const [a, b, c] = P, u = b.map((x, i) => x - a[i]), w = c.map((x, i) => x - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = hypot(...n) || 1, k = P.map((p, i) => this.v(...p, n[0] / l, n[1] / l, n[2] / l, ao[i] ?? ao)); for (let i = 2; i < k.length; i++) this.tri(k[0], k[i - 1], k[i]); }
-  add(o, m) {
-    const k = this.a.length, v = new THREE.Vector3(), N = m && new THREE.Matrix3().getNormalMatrix(m);
-    for (let i = 0; i < o.a.length; i++) { v.fromArray(o.p, i * 3); if (m) v.applyMatrix4(m); this.p.push(v.x, v.y, v.z); v.fromArray(o.n, i * 3); if (m) v.applyMatrix3(N).normalize(); this.n.push(v.x, v.y, v.z); this.a.push(o.a[i]); }
+  add(o, m = new THREE.Matrix4()) {
+    const k = this.a.length, { p, n } = o, e = m.elements, f = new THREE.Matrix3().getNormalMatrix(m).elements;
+    for (let i = 0; i < o.a.length; i++) { const j = i * 3, x = p[j], y = p[j + 1], z = p[j + 2], u = n[j], v = n[j + 1], w = n[j + 2], a = f[0] * u + f[3] * v + f[6] * w, b = f[1] * u + f[4] * v + f[7] * w, c = f[2] * u + f[5] * v + f[8] * w, l = sqrt(a * a + b * b + c * c) || 1; this.v(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14], a / l, b / l, c / l, o.a[i]); }
     for (const i of o.i) this.i.push(i + k); return this;
   }
   /** Push every point along its normal by a function of the place, and let the light follow. */
@@ -83,9 +83,9 @@ function block(low, out = box(OUT, OUT, .035, 0, 0, low ? .8 : .4), b = .03) {
 }
 function daisy(c, x, y, z, r, n = 8, h = .02) { const p = (a, q, u) => [x + sin(a) * q, y + cos(a) * q, z + u]; for (let i = 0; i < n; i++) { const a = i * TAU / n, d = PI / n * .86, tip = p(a, r, .1 * h), rib = p(a, r * .7, h), foot = p(a, r * .26, h * .7), l = p(a - d, r * .8, .1 * h), k = p(a + d, r * .8, .1 * h); c.facet([foot, rib, l], .8); c.facet([l, rib, tip], .95); c.facet([tip, rib, k], .95); c.facet([k, rib, foot], .8); } blob(c, x, y, z + h * .5, r * .24, r * .24, h, 0, 8); return c; }
 function blocks(pool) {
-  put(pool, 'ziggurat block', { color: block() }, { color: block(1) });
+  const whole = block(), plain = block(1); put(pool, 'ziggurat block', { color: whole }, { color: plain });
   const trim = low => { const c = bead(box(OUT, OUT, .035, 0, 0, low ? .8 : .4), .046, .016, TALL - .003, low ? 2 : 4); if (!low) for (const [x, y] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) daisy(c, x * .445, y * .445, TALL + .004, .062); return c; };
-  put(pool, 'ziggurat glazed', { color: block(), rim: trim() }, { color: block(1), rim: trim(1) });
+  put(pool, 'ziggurat glazed', { color: whole, rim: trim() }, { color: plain, rim: trim(1) });
   const torn = low => block(low, round([[-OUT, -OUT], [-.22, -OUT], [-.16, -.455], [-.05, -.462], [-.02, -OUT], [.30, -OUT], [.34, -.46], [.41, -.455], [OUT, -.40], [OUT, -.05], [.457, .03], [.462, .16], [OUT, .20], [OUT, .40], [.42, .455], [.36, OUT], [.12, OUT], [.06, .455], [-.05, .462], [-.09, OUT], [-.38, OUT], [-.455, .43], [-OUT, .34], [-OUT, .30], [-.457, .22], [-OUT, .10], [-OUT, -.30], [-.46, -.36], [-OUT, -.42]], .012, .9)), dark = new Cut();
   const crack = P => { for (let i = 0; i + 1 < P.length; i++) { const [x, y] = P[i], [u, v] = P[i + 1], l = hypot(u - x, v - y), w = .012, nx = -(v - y) / l * w, ny = (u - x) / l * w; dark.facet([[x + nx, y + ny, TALL + .003], [x - nx, y - ny, TALL + .003], [u - nx, v - ny, TALL + .003], [u + nx, v + ny, TALL + .003]], .1); } }; const split = P => { for (let i = 0; i + 1 < P.length; i++) { const [x, z] = P[i], [u, v] = P[i + 1], w = .016 * (1 - i / P.length) + .006; dark.facet([[x - w, -OUT - .004, z], [x + w, -OUT - .004, z], [u + w, -OUT - .004, v], [u - w, -OUT - .004, v]].reverse(), .1); } }; split([[-.10, .44], [-.14, .33], [-.05, .24], [-.10, .10]]); split([[-.14, .33], [-.26, .26], [-.29, .15]]); split([[.36, .44], [.30, .34], [.37, .22], [.33, .05]]); split([[.30, .34], [.19, .29], [.15, .18]]);
   crack([[-.12, -.455], [-.10, -.425], [-.13, -.405]]); crack([[.455, .1], [.43, .13], [.41, .09]]); crack([[-.455, .22], [-.43, .24], [-.41, .19]]); crack([[.02, .455], [.05, .43], [.03, .41]]); crack([[.37, -.46], [.40, -.435], [.41, -.41]]); crack([[-.45, -.36], [-.43, -.37], [-.41, -.35]]);

@@ -2,7 +2,7 @@
 // and the next one is only as wide as what is left. Every storey is a hand's breadth narrower than the last, and that hand's breadth is how exact you have to be.
 import { M, clamp, ss, tray, tile, disc, line, poly, mix, shade, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
-const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math;
+const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math, { bitumen: INK, shell: SHELL, jasper: CLAY, gold: GOLD } = M;
 
 /* ---------- the tower. Units, seconds ---------- */
 const N = 10, BASE = 1, SIDE = 185, H = 74, GROUND = 916, HANG = 46, GATE = 54, SLICE = 30, BEAM = 60;      // storeys; how many stand already; where the terrace has two more gates; how high a storey is; how far over its place the next one hangs; a gate; the least that can stand; the crane
@@ -30,8 +30,8 @@ function mend(s, i) {
 }
 
 /* ---------- looks ---------- */
-const DEEP = mix(M.bitumen, M.jasper, .18), DARK = mix(M.bitumen, M.slate, .5), FIRE = mix(M.jasper, M.shell, .45), DUST = mix(M.shell, M.jasper, .5), ROPE = mix(M.jasper, M.shell, .3), SKIN = mix(M.jasper, M.bitumen, .35), BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), WOOD = mix(M.jasper, M.bitumen, .45);
-const HUES = [mix(M.jasper, M.bitumen, .38), mix(M.jasper, M.bitumen, .24), mix(M.jasper, M.shell, .18), DARK, mix(M.jasper, M.gold, .22), mix(M.carnelian, M.bitumen, .16), mix(M.malachite, M.bitumen, .1), M.turquoise, M.lapis, M.shell];      // clay below, and then a colour for each of the seven wanderers of the sky
+const DEEP = mix(INK, CLAY, .18), DARK = mix(INK, M.slate, .5), FIRE = mix(CLAY, SHELL, .45), DUST = mix(SHELL, CLAY, .5), ROPE = mix(CLAY, SHELL, .3), SKIN = mix(CLAY, INK, .35), BRONZE = mix(mix(GOLD, CLAY, .45), INK, .32), WOOD = mix(CLAY, INK, .45);
+const HUES = [mix(CLAY, INK, .38), mix(CLAY, INK, .24), mix(CLAY, SHELL, .18), DARK, mix(CLAY, GOLD, .22), mix(M.carnelian, INK, .16), mix(M.malachite, INK, .1), M.turquoise, M.lapis, SHELL];      // clay below, and then a colour for each of the seven wanderers of the sky
 const deep = i => (i ? 58 : 84), sky = pal => mix(mix(pal.bg, M.carnelian, .16), M.slate, .34), LAMP = i => [76 + i * 54, i === 1 ? 136 : 118], LAST = 640;
 const FOLK = [[62, 0], [98, 1], [150, 2], [842, 1], [884, 0], [938, 2]];
 const S = (g, name, x, y, z, color, rim = color, o) => g.solid('babel ' + name, { x, y, z, s: 100, color, rim, ...o });
@@ -48,7 +48,7 @@ function storey(g, x, y, w, i, o, lit) {
   const c = HUES[i], D = deep(i), F = g.carve || fine(g, 34, 5), G = gate(w);
   if (g.carve) { g.at(0, D); g.fillStyle = c; g.fillRect(x - w / 2, y + 1, w, H - 1); g.at(D - 10, 17); g.fillStyle = shade(c, i === 9 ? -.06 : .07); g.fillRect(x - w / 2 - 4, y, w + 8, 11); g.at(D - 10, 13); g.fillStyle = shade(c, -.05); g.fillRect(x - w / 2 - 2, y + H - 8, w + 4, 8); g.at(); }
   else { g.fillStyle = c; g.fillRect(x - w / 2, y, w, H + .5); g.fillStyle = shade(c, .08); g.fillRect(x - w / 2 - 4, y, w + 8, 10); g.fillStyle = shade(c, -.07); g.fillRect(x - w / 2 - 2, y + H - 7, w + 4, 7); }
-  if (F) for (const d of [-1, 1]) for (let u = G / 2 + 22; ; u += 34) { const X = x + o + d * u; if (abs(X - x) > w / 2 - 13) break; if (!i && abs(u - SIDE) < 46) continue; if (g.carve) S(g, 'window', X, y + H - 14, D, lit ? FIRE : DEEP, shade(c, i === 9 ? -.08 : .05), { glow: lit ? 2.4 : 0 }); else { g.fillStyle = lit ? FIRE : mix(c, M.bitumen, .6); rr(g, X - 6, y + 24, 12, 32, 6); g.fill(); } }
+  if (F) for (const d of [-1, 1]) for (let u = G / 2 + 22; ; u += 34) { const X = x + o + d * u; if (abs(X - x) > w / 2 - 13) break; if (!i && abs(u - SIDE) < 46) continue; if (g.carve) S(g, 'window', X, y + H - 14, D, lit ? FIRE : DEEP, shade(c, i === 9 ? -.08 : .05), { glow: lit ? 2.4 : 0 }); else { g.fillStyle = lit ? FIRE : mix(c, INK, .6); rr(g, X - 6, y + 24, 12, 32, 6); g.fill(); } }
 }
 /** What broke off: it tips over the edge, turns, and falls until it meets a terrace or the ground. */
 function shard(s, v, now, a, b, y, i, dir, wait) {
@@ -78,9 +78,9 @@ export default {
   base(g, s, pal, v, now) {
     const night = sky(pal), F = g.carve || fine(g, 60, 6); if (g.carve) { g.fillStyle = night; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint }); g.at(-10, 5); } else { tray(g, pal); g.fillStyle = night; g.fillRect(38, 38, 924, 924); }
     for (const [r, k] of [[318, .07], [242, .12]]) { if (g.carve) g.at(-10 + k * 40, 5); disc(g, 500, 520, r, shade(night, k)); }      // the sky goes up in rings behind it
-    if (!s.won) { if (g.carve) g.at(-1, 6); g.strokeStyle = mix(night, M.shell, .5); g.lineWidth = 4; for (let i = s.t.length; i < N; i++) { const w = plan(s, i); g.strokeRect(500 - w / 2, top(i) + 2, w, H); } }      // the drawing it is built from
-    if (g.carve) g.at(0, 26); g.fillStyle = mix(M.jasper, M.bitumen, .5); g.fillRect(40, GROUND, 920, 44); if (g.carve) g.at();
-    const star = top(N - 1) - 36; if (g.carve) { S(g, 'star', 500, star, s.won ? 60 : 4, M.gold, M.gold, { glow: s.won ? 1 : .35 }); if (s.won) g.solid('pool', { x: 500, y: star, s: 220, z: 70, glow: 0 }); } else rays(g, 500, star, 34, s.won ? M.gold : mix(M.gold, night, .25));
+    if (!s.won) { if (g.carve) g.at(-1, 6); g.strokeStyle = mix(night, SHELL, .5); g.lineWidth = 4; for (let i = s.t.length; i < N; i++) { const w = plan(s, i); g.strokeRect(500 - w / 2, top(i) + 2, w, H); } }      // the drawing it is built from
+    if (g.carve) g.at(0, 26); g.fillStyle = mix(CLAY, INK, .5); g.fillRect(40, GROUND, 920, 44); if (g.carve) g.at();
+    const star = top(N - 1) - 36; if (g.carve) { S(g, 'star', 500, star, s.won ? 60 : 4, GOLD, GOLD, { glow: s.won ? 1 : .35 }); if (s.won) g.solid('pool', { x: 500, y: star, s: 220, z: 70, glow: 0 }); } else rays(g, 500, star, 34, s.won ? GOLD : mix(GOLD, night, .25));
     this.town(g, v, now, night);
     const down = !v.fall || now >= v.fall.t1; s.t.forEach(([, w, o, id, lit], i) => storey(g, ...seen(s, v, now, i), w, i, o, down ? lit || s.won : lit && id !== v.fall.id));
     const f = v.seam && now - v.seam.t0; if (f >= 0 && f < 420) { const { x, w, i } = v.seam; if (g.carve) { g.at(deep(i) - 4, 12); g.glow = 3 * (1 - f / 420); g.fillStyle = FIRE; g.fillRect(x - w / 2 - 6, top(i) + H - 4, w + 12, 6); g.glow = 0; g.at(); } else fade(g, 1 - f / 420, () => { g.fillStyle = FIRE; g.fillRect(x - w / 2 - 6, top(i) + H - 4, w + 12, 6); }); }
@@ -89,9 +89,9 @@ export default {
   },
   /** Houses, palms, and people who look up. */
   town(g, v, now, night) {
-    const joy = v.joy && !v.calm ? now - v.joy : 1e9; if (g.carve) { for (const [x, k, c] of [[70, 1, 0], [132, .8, 1], [930, 1.05, 1], [866, .78, 0]]) S(g, 'house', x, GROUND, 0, HUES[1 + c], M.bitumen, { s: 100 * k }); for (const [x, k] of [[172, 1], [826, 1.1], [46, .8]]) S(g, 'palm', x, GROUND, 8, M.malachite, WOOD, { s: 100 * k }); }
-    else if (fine(g, 60, 8)) for (const [x, w, h, c] of [[70, 74, 52, 1], [132, 52, 40, 2], [930, 60, 54, 2], [866, 58, 40, 1]]) { g.fillStyle = HUES[c]; g.fillRect(x - w / 2, GROUND - h, w, h); g.fillStyle = M.bitumen; g.fillRect(x - 6, GROUND - 24, 12, 24); }
-    for (const [x, k] of FOLK) { const t = joy - k * 70, up = t > 0 && t < 900, y = GROUND + 12 - (up ? 20 * abs(sin(t / 900 * PI * 3)) : 0), c = [M.shell, M.carnelian, M.turquoise][k]; if (g.carve) S(g, 'folk' + (up ? ' up' : ''), x, y + 8, 30, c, SKIN); else if (fine(g, 30, 5)) { poly(g, [[x - 8, y], [x + 8, y], [x + 4, y - 20], [x - 4, y - 20]], c); disc(g, x, y - 25, 5, SKIN); } }
+    const joy = v.joy && !v.calm ? now - v.joy : 1e9; if (g.carve) { for (const [x, k, c] of [[70, 1, 0], [132, .8, 1], [930, 1.05, 1], [866, .78, 0]]) S(g, 'house', x, GROUND, 0, HUES[1 + c], INK, { s: 100 * k }); for (const [x, k] of [[172, 1], [826, 1.1], [46, .8]]) S(g, 'palm', x, GROUND, 8, M.malachite, WOOD, { s: 100 * k }); }
+    else if (fine(g, 60, 8)) for (const [x, w, h, c] of [[70, 74, 52, 1], [132, 52, 40, 2], [930, 60, 54, 2], [866, 58, 40, 1]]) { g.fillStyle = HUES[c]; g.fillRect(x - w / 2, GROUND - h, w, h); g.fillStyle = INK; g.fillRect(x - 6, GROUND - 24, 12, 24); }
+    for (const [x, k] of FOLK) { const t = joy - k * 70, up = t > 0 && t < 900, y = GROUND + 12 - (up ? 20 * abs(sin(t / 900 * PI * 3)) : 0), c = [SHELL, M.carnelian, M.turquoise][k]; if (g.carve) S(g, 'folk' + (up ? ' up' : ''), x, y + 8, 30, c, SKIN); else if (fine(g, 30, 5)) { poly(g, [[x - 8, y], [x + 8, y], [x + 4, y - 20], [x - 4, y - 20]], c); disc(g, x, y - 25, 5, SKIN); } }
   },
   crane(g, s, v, now) {
     const [x, y, p] = swung(s, v, now), i = s.t.length, w = s.w, L = min(w * .32, 90), far = y - BEAM, X = 500 + (x - 500) * (1 - .72 * ss(60, 480, far)), z = deep(i); if (g.carve) { g.at(52, 16); g.fillStyle = WOOD; g.fillRect(44, BEAM - 9, 912, 18); g.at(64, 14); g.fillStyle = BRONZE; g.fillRect(X - 22, BEAM - 13, 44, 26); g.at(z - 14, 22); g.fillStyle = WOOD; g.fillRect(x - L - 8, y - 9, 2 * L + 16, 10); g.at(); }
@@ -99,12 +99,10 @@ export default {
     for (const d of [-1, 1]) { const a = [X + d * 12, BEAM + 10], b = [x + d * L, y - 6], dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy); if (g.carve) { const n = max(1, round(l / 30)); for (let k = 0; k < n; k++) S(g, 'rope', a[0] + dx * (k + .5) / n, a[1] + dy * (k + .5) / n, z + 2, ROPE, ROPE, { s: l / n * 1.12, turn: atan2(dx, dy) }); } else line(g, [a, b], 4, ROPE); }
     storey(g, x, y, w, i, 0, 0); const by = y + H + 17; if (g.carve) S(g, 'bob', x, by, z - 20, BRONZE); else if (fine(g, 20, 5)) poly(g, [[x - 5, by - 6], [x + 5, by - 6], [x, by + 8]], BRONZE);
   },
-  cell(g, s, k) { if (!g.carve) return tile(g, 0, 0, 1000, 1000, mix(k.tint, M.bitumen, .3), k.i, 60); g.solid('babel gate', { z: 0, color: shade(k.tint, k.i === 9 ? -.08 : .06), rim: k.i === 8 ? M.shell : k.i < BASE ? M.turquoise : M.lapis }); g.top = 60; g.brim = 190; },
-  face(g, s, k) { if (g.carve) return; g.fillStyle = k.i === 8 ? M.shell : M.lapis; g.beginPath(); g.roundRect(0, 0, 1000, 1000, [420, 420, 20, 20]); g.roundRect(110, 110, 780, 890, [330, 330, 0, 0]); g.fill('evenodd'); },
+  cell(g, s, k) { if (!g.carve) return tile(g, 0, 0, 1000, 1000, mix(k.tint, INK, .3), k.i, 60); g.solid('babel gate', { z: 0, color: shade(k.tint, k.i === 9 ? -.08 : .06), rim: k.i === 8 ? SHELL : k.i < BASE ? M.turquoise : M.lapis }); g.top = 60; g.brim = 190; },
+  face(g, s, k) { if (g.carve) return; g.fillStyle = k.i === 8 ? SHELL : M.lapis; g.beginPath(); g.roundRect(0, 0, 1000, 1000, [420, 420, 20, 20]); g.roundRect(110, 110, 780, 890, [330, 330, 0, 0]); g.fill('evenodd'); },
   over(g, s, pal, v, now) {
-    for (const f of v.falls || []) {
-      const t = (now - f.t0) / 1000; if (t < 0 || t > f.T) { if (t < 0) bricks(g, f, 0); continue; } bricks(g, f, t);
-    }
+    for (const f of v.falls || []) { const t = (now - f.t0) / 1000; if (t <= f.T) bricks(g, f, max(0, t)); }
     for (const b of v.bits || []) { const t = (now - b.t0) / 1000; if (t < 0 || t * 1000 > LAST) continue; const x = b.x + b.dx * t, y = min(GROUND + 20, b.y + b.dy * t + 520 * t * t), q = b.s * (1 - ss(.5, 1, t * 1000 / LAST)); if (q < .6) continue; if (g.carve) g.solid('ziggurat crumb', { x, y, z: b.z, s: q, color: b.c, turn: b.a + t * 7 }); else disc(g, x, y, q * .42, b.c); }
   },
 

@@ -2,7 +2,7 @@
 // and whatever is laid in the way has been crossed by the same legs before you see it.
 import { M, clamp, ss, tray, tile, rosette, disc, line, poly, mix, shade, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
-const { PI, abs, cos, exp, max, min, round, sign, sin, sqrt } = Math;
+const { PI, abs, cos, exp, max, min, round, sign, sin, sqrt } = Math, { bitumen: INK, shell: SHELL, jasper: CLAY, gold: GOLD } = M;
 
 /* ---------- the building: four terraces of twelve, ten, eight and six blocks ---------- */
 const C = 76, OX = 44, LOW = 880, RISE = 3 * C, N = 12, TOP = 3, DOOR = 500;      // a block, where the first begins, the lowest floor, from floor to floor; the terrace with the door, and where that is
@@ -15,7 +15,7 @@ const JUMP = 870, UP = 2290, CUT = 2.7, DOWN = 3550, FALL = 920, HOP = 560, HOPS
 const LATE = 90, EARLY = 120, FOOT = 13, LIP = 17, HEAD = 86, LIVES = 3, REST = 720;      // so late or early a leap may come, ms; half a foot; what corners forgive; up to the jar's rim
 const DEEP = 60, BACK = 2600, SAFE = 1100;      // a gap this deep has you; brittle floor heals; after a blow nothing hurts, ms
 
-const kind = (s, k, c) => (k < 0 || k > TOP || c < 0 || c >= N ? '.' : s.w[k][c]), idOf = (k, c) => 'abcd'[k] + c, put = (s, k, c, t) => { s.w[k] = s.w[k].slice(0, c) + t + s.w[k].slice(c + 1); };
+const kind = (s, k, c) => (k < 0 || k > TOP || c < 0 || c >= N ? '.' : s.w[k][c]), idOf = (k, c, step) => (step ? 's' + k + 'x' : 'abcd'[k]) + c, put = (s, k, c, t) => { s.w[k] = s.w[k].slice(0, c) + t + s.w[k].slice(c + 1); };
 /** How long ago a brittle block was stepped on, ms; 0 if it is whole. */
 const worn = (s, id) => { const n = s.r[id]; if (n === undefined) return 0; const t = (s.n - n) * MS; return t < s.u + BACK ? t + 1 : 0; };
 const gone = (s, k, c) => worn(s, idOf(k, c)) > s.u;
@@ -69,7 +69,7 @@ function one(s, d, j, see) {
 }
 /** Standing: brittle floor begins to go, and a safe place is remembered. */
 function stand(s, [Y, k, c, step], see) {
-  s.p = 0; s.at = step ? 's' + k + 'x' + c : idOf(k, c); if (!step && kind(s, k, c) === 'c') { if (s.r[s.at] === undefined) { s.r[s.at] = s.n; see?.crack(s, k, c); } return; }
+  s.p = 0; s.at = idOf(k, c, step); if (!step && kind(s, k, c) === 'c') { if (s.r[s.at] === undefined) { s.r[s.at] = s.n; see?.crack(s, k, c); } return; }
   if (!step && (kind(s, k, c) === 'p' || prowled(s, k, mid(c)))) return; const x = mid(c); if (s.s[0] !== x || s.s[1] !== Y) { s.s = [x, Y]; see?.safe(s); }
 }
 /** A glazed brick over the way is struck from below. */
@@ -87,14 +87,14 @@ function stops(s) {
   return out;
 }
 const far = (s, x, k) => k * 2000 + (way(s, k) > 0 ? x : 1000 - x);
-const level = s => { for (let k = TOP; k >= 0; k--) if (s.y <= floor(k) + 1) return k; return 0; };
+const level = s => clamp(Math.floor((LOW + 1 - s.y) / RISE), 0, TOP);
 /** Wait w steps, go to X, leap on passing xj and hold it so long. The steps it took, or 0 if it went wrong. */
-function go(s, [w, X, xj, hold], see, path) {
-  let t = 0, up = -1; const l = s.l, q = s.q, Y = arguments[4]; while (s.wt > 0) one(s, 0, false, see);
+function go(s, [w, X, xj, hold], see, path, Y) {
+  let t = 0, up = -1; const l = s.l, q = s.q; while (s.wt > 0) one(s, 0, false, see);
   for (; t < 620 && !over(s); t++) {
     let d = 0; if (t >= w) { const D = X - s.x, brake = s.dx * s.dx / (2 * (s.g ? STOP : AIR)); d = abs(D) < 5 ? 0 : sign(D); if (d && s.dx * d > 0 && brake > abs(D) - 3) d = 0; if (up < 0 && xj !== null && (xj - s.x) * sign(X - xj || D || 1) <= 0) { up = t; s.b = EARLY; } }
     one(s, d, up >= 0 && t - up < hold, see); if (path && !(t & 1)) path.push(round(s.x), round(s.y), s.d);
-    if (s.l !== l || s.q < q) return 0; if (s.g && t > w && abs(s.x - X) < 8 && abs(s.dx) < 60 && (xj === null || up >= 0)) return Y === undefined || abs(s.y - Y) < 1 ? t + 1 : 0;
+    if (s.l !== l || s.q < q || s.g && !s.dx && t > w + 9 && abs(s.x - X) >= 8 && (xj === null || up >= 0)) return 0; if (s.g && t > w && abs(s.x - X) < 8 && abs(s.dx) < 60 && (xj === null || up >= 0)) return abs(s.y - (Y ?? s.y)) < 1 ? t + 1 : 0;
   }
   return s.won ? t : 0;
 }
@@ -107,20 +107,19 @@ function find(s) {
     const D = sign(p[0] - s.x) || 1, xs = [null]; for (let x = s.x; (p[0] - x) * D > 0; x += D * 19) xs.push(x); if (xs.length === 1) xs.push(s.x);
     for (const w of waits) for (const h of holds) for (const xj of xs) { if (xj === null && h !== holds[0]) continue; const c = copy(s); if (go(c, [w, p[0], xj, h], null, null, p[1])) return { p: [w, p[0], xj, h], to: p }; } return null;
   };
-  const busy = s.z.some(z => z[5] && z[0] === k), brittle = Object.keys(s.r).length;
-  return tries(a, [0], [46, 16]) || (busy || brittle ? tries(a, [24, 54, 90, 130, 175, 230, 300, 380], [46]) : null) || (all[1] && tries(all[1], [0, 60, 150], [46])) || { p: [0, a[0], s.x, 46], to: a };
+  return tries(a, [0], [46, 16]) || (s.z.some(z => z[5] && z[0] === k) || Object.keys(s.r)[0]) && tries(a, [24, 54, 90, 130, 175, 230, 300, 380], [46]) || all[1] && tries(all[1], [0, 60, 150], [46]) || { p: [0, a[0], s.x, 46], to: a };
 }
 
 /* ---------- laying the way, written as it is walked; = is where a scorpion walks ---------- */
 const LAY = [      // for each terrace, from a stroll to a trial
-  [['fff_ffff', 'f_fff_ff', 'fff====f', 'ff_fffff'], ['f_f====f', '====f_ff', 'ff__ff_f', 'f__ff_ff', 'f_f_ff_f', 'ccfff__f'], ['fcccf__f', 'f__f====', 'f_f_f_ff', 'ffpff__f', '====f__f', 'fpfcccff'], ['fpf__fpf', '====fcccf'.slice(0, 8), 'fccff__f', 'f__fpf_f', 'ff___f_f', 'fpf====f']],
-  [['ff_fff', 'ffffff', 'f====f'], ['f====f', 'ff__ff', 'f_f_ff', 'f_====', 'fccfff'], ['fpf__f', '====_f', 'fcccff', 'f__fpf', 'f_f_f_'], ['fpf_pf', 'f_f__f', 'cccf_f', 'fp====', 'f___ff', '====fp']],
-  [['ffff', 'f_ff'], ['f__f', 'f===', 'f_ff', 'ccff'], ['fpff', '====', 'fccf', 'f_f_'], ['f__f', 'pf_f', 'fccf', '====']],
-  [['f'], ['f', '_'], ['_', 'f'], ['p', '_']],
-];
+  'fff_ffff f_fff_ff fff====f ff_fffff / f_f====f ====f_ff ff__ff_f f__ff_ff f_f_ff_f ccfff__f / fcccf__f f__f===f f_f_f_ff ffpff__f ====f__f fpfcccff / fpf__fpf ====fccc fccff__f f__fpf_f ff___f_f fpf====f',
+  'ff_fff ffffff f====f / f====f ff__ff f_f_ff f_===f fccfff / fpf__f ===f_f fcccff f__fpf f_f_f_ / fpf_pf f_f__f cccf_f fp===f f___ff ====fp',
+  'ffff f_ff / f__f f=== f_ff ccff / fpff ==== fccf f_f_ / f__f pf_f fccf ====',
+  'f / f _ / _ f / p _',
+].map(r => r.split(' / ').map(t => t.split(' ')));
 const CLIMB = [[[1, 2]], [[1, 2], [0, 1]], [[0, 1], [1, 2], ['_', 1]], [['_', 1], [0, 1]]];      // the way up at a terrace's end: how high its last two blocks stand
 const proofs = new Map();
-/** Can this stretch be crossed, and the way up from it climbed? Run once, and remembered. */
+/** Can this stretch be crossed, and the way up from it climbed? Run once, then known. */
 function proved(k, lay, climb) {
   const id = k + lay + climb; if (!proofs.has(id)) { const s = { ...blank(1), w: Array(4).fill('.'.repeat(N)) }; lay3(s, k, lay, climb, 40, () => .5); if (k < TOP) s.w[k + 1] = '.'.repeat(k + 1) + 'f'.repeat(N - 2 * k - 2) + '.'.repeat(k + 1); const d = way(s, k); s.s = [mid(d > 0 ? k : N - 1 - k), floor(k)]; rest(s); let n = 0; while (!s.won && level(s) === k && n++ < 14) { const f = find(s); if (!f || !go(s, f.p)) { n = 99; break; } } proofs.set(id, n < 14); }
   return proofs.get(id);
@@ -133,11 +132,11 @@ function lay3(s, k, lay, climb, pace, luck) {
 }
 
 /* ---------- looks ---------- */
-const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), SKIN = mix(M.jasper, M.bitumen, .30), WOOL = mix(M.shell, M.jasper, .06), JAR = M.turquoise, BITE = mix(M.carnelian, M.bitumen, .34), WATER = mix(M.turquoise, M.shell, .5), DUST = mix(M.shell, M.jasper, .5), LIME = mix(M.shell, M.jasper, .30);
-const EARTH = [mix(M.jasper, M.bitumen, .36), mix(M.shell, M.jasper, .36), mix(M.carnelian, M.bitumen, .22), mix(M.malachite, M.bitumen, .12)], HUE = { a: M.lapis, b: M.turquoise, c: mix(mix(M.shell, M.jasper, .22), M.slate, .18), o: mix(M.slate, M.lapis, .25), g: mix(M.jasper, M.gold, .4) };
+const BRONZE = mix(mix(GOLD, CLAY, .45), INK, .32), FIRE = mix(CLAY, SHELL, .45), SKIN = mix(CLAY, INK, .30), WOOL = mix(SHELL, CLAY, .06), JAR = M.turquoise, BITE = mix(M.carnelian, INK, .34), WATER = mix(M.turquoise, SHELL, .5), DUST = mix(SHELL, CLAY, .5), LIME = mix(SHELL, CLAY, .30);
+const EARTH = [mix(CLAY, INK, .36), mix(SHELL, CLAY, .36), mix(M.carnelian, INK, .22), mix(M.malachite, INK, .12)], HUE = { a: M.lapis, b: M.turquoise, c: mix(mix(SHELL, CLAY, .22), M.slate, .18), o: mix(M.slate, M.lapis, .25), g: mix(CLAY, GOLD, .4) };
 const deep = k => 66 - 22 * k, HOLD = 760, LAST = 620;      // how far a terrace stands out of the stone; how long a fall is to be seen, and a crumb
-const hue = (s, k, c) => HUE[kind(s, k, c)] || shade(EARTH[k], ((c * 5 + k * 3) % 4 - 1.5) * .014), wall = k => mix(EARTH[k], M.bitumen, .36);
-const sky = pal => mix(mix(pal.bg, M.lapis, .30), M.bitumen, .42), LAMP = i => [98 + i * 58, i === 1 ? 132 : 112], star = i => [70 + (i * 379 % 860), 62 + (i * 211 % (i % 2 ? 210 : 330))], shown = w => w.path.length / 3 * 2 * MS;
+const hue = (s, k, c) => HUE[kind(s, k, c)] || shade(EARTH[k], ((c * 5 + k * 3) % 4 - 1.5) * .014), wall = k => mix(EARTH[k], INK, .36);
+const sky = pal => mix(mix(pal.bg, M.lapis, .30), INK, .42), LAMP = i => [98 + i * 58, i === 1 ? 132 : 112], star = i => [70 + (i * 379 % 860), 62 + (i * 211 % (i % 2 ? 210 : 330))], shown = w => w.path.length / 3 * 2 * MS;
 const S = (g, name, x, y, z, color, rim, o) => g.solid('ziggurat ' + name, { x, y, z, s: 100, color, rim: rim || color, ...o });
 const each = (s, f) => { for (let k = 0; k <= TOP; k++) for (let c = k; c < N - k; c++) f(k, c, kind(s, k, c)); };
 const swing = (o, k, by, t, stiff, soft) => { o[k + 1] = (o[k + 1] || 0) + (-stiff * ((o[k] || 0) - by) - soft * (o[k + 1] || 0)) * t; o[k] = (o[k] || 0) + o[k + 1] * t; };
@@ -158,12 +157,12 @@ function figure(g, o, [px, py, z, f, k = 1, spin = 0]) {
     const h = 20, X = x * sx, Y = y * sy - h, u = (X * cs - Y * sn) * k, w = (X * sn + Y * cs + h) * k, r = (a + o.lean + spin) * f; if (g.carve) return S(g, name, px + f * u, py - w, z + dz * k, c, rim, { s: size * k, turn: r });
     g.save(); g.translate(px + f * u, py - w); g.rotate(-r); g.scale(f * size * k / 100, size * k / 100); FLAT[name.split(' ')[0]](g, c, rim || c); g.restore();
   };
-  const side = f > 0 ? ' r' : ' l', tone = far => far ? mix(SKIN, M.bitumen, .34) : SKIN, leg = ([a, b], far) => { const c = tone(far), x = far ? 1.5 : -1.5, kx = x + 11.5 * sin(a), ky = o.hip - 11.5 * cos(a), e = a - b, d = far ? 0 : 12; put('limb', x, o.hip, a, 100, c, c, d); put('limb', kx, ky, e, 94, c, c, d); put('foot' + side, kx + 10.6 * sin(e), ky - 10.6 * cos(e), e * .75, 100, c, c, d); };
+  const side = f > 0 ? ' r' : ' l', tone = far => far ? mix(SKIN, INK, .34) : SKIN, leg = ([a, b], far) => { const c = tone(far), x = far ? 1.5 : -1.5, kx = x + 11.5 * sin(a), ky = o.hip - 11.5 * cos(a), e = a - b, d = far ? 0 : 12; put('limb', x, o.hip, a, 100, c, c, d); put('limb', kx, ky, e, 94, c, c, d); put('foot' + side, kx + 10.6 * sin(e), ky - 10.6 * cos(e), e * .75, 100, c, c, d); };
   const base = o.hip, arm = ([a, b], far) => { const c = tone(far), x = far ? 2 : -1, y = base + 17, d = far ? -2 : 17, ex = x + 10.5 * sin(a), ey = y - 10.5 * cos(a), e = a + b; put('limb', x, y, a, 84, c, c, d); put('arm', ex, ey, e, 84, c, c, d); };
   leg(o.legs[1], true); arm(o.arms[1], true); leg(o.legs[0]);
-  for (let i = 0; i < 6; i++) { const a = o.hair * (1 - i * .10) - .12, L = 5.4 * (i + .4), wob = sin((o.step || 0) - i * .9) * (o.wild ?? 1) * i * .35; put('bead', -9 + L * sin(a) + wob, base + 27 - L * cos(a), 0, 9.6 - i * .8, i === 5 ? BRONZE : M.bitumen, 0, 10); }
+  for (let i = 0; i < 6; i++) { const a = o.hair * (1 - i * .10) - .12, L = 5.4 * (i + .4), wob = sin((o.step || 0) - i * .9) * (o.wild ?? 1) * i * .35; put('bead', -9 + L * sin(a) + wob, base + 27 - L * cos(a), 0, 9.6 - i * .8, i === 5 ? BRONZE : INK, 0, 10); }
   put('body', 0, base - 1, 0, 100 * (1 + (o.breath || 0) * .012), WOOL, M.lapis, 0); put('skirt', 0, base + 4, o.hem * .55, 100, WOOL, BRONZE, 3); put('head' + side, 1.5, base + 19.5, -.6 * o.lean + (o.nod || 0), 104, SKIN, BRONZE, 0);
-  if (!o.bare) put('jar', 1 - o.jar * 3, base + 43 + o.lift, o.jar - .7 * o.lean, 100, JAR, M.shell, 1); arm(o.arms[0]);
+  if (!o.bare) put('jar', 1 - o.jar * 3, base + 43 + o.lift, o.jar - .7 * o.lean, 100, JAR, SHELL, 1); arm(o.arms[0]);
 }
 const oval = (g, x, y, a, b, c, r = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); };
 /** The same pieces, painted: each about its own joint, y down. */
@@ -171,13 +170,13 @@ const FLAT = {
   limb: (g, c) => line(g, [[0, 0], [0, 12]], 6.4, c), arm: (g, c) => { line(g, [[0, 0], [0, 11]], 5.6, c); disc(g, 0, 13, 3.6, c); }, foot: (g, c) => oval(g, 3, 0, 6, 3, c), bead: (g, c) => disc(g, 0, 0, 50, c),
   body: (g, c, r) => { poly(g, [[-7, 0], [7, 0], [8.5, -16], [5, -20], [-5, -20], [-8.5, -16]], c); line(g, [[-7, -17], [6, -3]], 4, r); },
   skirt: (g, c, r) => { poly(g, [[-6.5, 0], [6.5, 0], [13, 20], [8, 22.5], [4, 20], [0, 22.5], [-4, 20], [-8, 22.5], [-13, 20]], c); line(g, [[-6.5, 1], [6.5, 1]], 3, r); },
-  head: (g, c, r) => { oval(g, -3, -15, 12.5, 11, M.bitumen, -.3); oval(g, 2.5, -9.5, 8.5, 9.5, c); poly(g, [[8, -15], [15, -9.5], [9, -7]], c); line(g, [[9, -17.5], [-10, -13]], 2.6, r); if (fine(g, 10, 5)) { oval(g, 5.5, -11.5, 3.6, 2.3, M.shell); disc(g, 6.4, -11.5, 1.5, M.bitumen); } },
+  head: (g, c, r) => { oval(g, -3, -15, 12.5, 11, INK, -.3); oval(g, 2.5, -9.5, 8.5, 9.5, c); poly(g, [[8, -15], [15, -9.5], [9, -7]], c); line(g, [[9, -17.5], [-10, -13]], 2.6, r); if (fine(g, 10, 5)) { oval(g, 5.5, -11.5, 3.6, 2.3, SHELL); disc(g, 6.4, -11.5, 1.5, INK); } },
   jar: (g, c, r) => { oval(g, 0, -9.5, 9.5, 9.5, c); poly(g, [[-3.5, -17], [-6.5, -23], [6.5, -23], [3.5, -17]], c); line(g, [[-8.8, -10.5], [8.8, -10.5]], 2.4, r); },
 };
 function sting(g, x, y, z, d, t, calm) {
-  const side = d > 0 ? ' r' : ' l', beat = calm ? 0 : sin(t * 5), leg = calm ? 0 : Math.floor(x / 5) & 1; if (g.carve) { S(g, 'legs ' + leg, x, y, z, mix(BITE, M.bitumen, .35)); S(g, 'scorpion' + side, x, y - leg, z, BITE, BRONZE); S(g, 'tail' + side, x - d * 17, y - 13, z + 2, BITE, mix(M.gold, M.shell, .4), { turn: d * (.06 + .10 * beat) }); return; }
-  g.save(); g.translate(x, y); g.scale(d, 1); for (let i = 0; i < 4; i++) line(g, [[-13 + i * 9, -11], [-18 + i * 9 + ((i + leg) & 1) * 8, 0]], 2.6, mix(BITE, M.bitumen, .3));
-  oval(g, 0, -12, 20, 8, BITE); line(g, [[17, -13], [27, -17]], 4, BITE); oval(g, 31, -18, 7, 4.5, BITE, -.4); line(g, [[-17, -13], [-28, -22], [-28, -36], [-19, -44 - beat * 2]], 7, BITE); poly(g, [[-22, -48 - beat * 2], [-8, -40 - beat * 2], [-20, -39 - beat * 2]], M.bitumen); g.restore();
+  const side = d > 0 ? ' r' : ' l', beat = calm ? 0 : sin(t * 5), leg = calm ? 0 : Math.floor(x / 5) & 1; if (g.carve) { S(g, 'legs ' + leg, x, y, z, mix(BITE, INK, .35)); S(g, 'scorpion' + side, x, y - leg, z, BITE, BRONZE); S(g, 'tail' + side, x - d * 17, y - 13, z + 2, BITE, mix(GOLD, SHELL, .4), { turn: d * (.06 + .10 * beat) }); return; }
+  g.save(); g.translate(x, y); g.scale(d, 1); for (let i = 0; i < 4; i++) line(g, [[-13 + i * 9, -11], [-18 + i * 9 + ((i + leg) & 1) * 8, 0]], 2.6, mix(BITE, INK, .3));
+  oval(g, 0, -12, 20, 8, BITE); line(g, [[17, -13], [27, -17]], 4, BITE); oval(g, 31, -18, 7, 4.5, BITE, -.4); line(g, [[-17, -13], [-28, -22], [-28, -36], [-19, -44 - beat * 2]], 7, BITE); poly(g, [[-22, -48 - beat * 2], [-8, -40 - beat * 2], [-20, -39 - beat * 2]], INK); g.restore();
 }
 
 /** Bits of clay, sand or water: n of them fly from x, y, so wide and so high. */
@@ -221,23 +220,23 @@ export default {
   live(s, v, now) { return now - (v.tk ?? -1e9) < 90 || !v.calm && now - (v.born ??= now) < 7500 || now - (v.busy ?? -1e9) < 900 || !!v.show && now - v.show.t0 < shown(v.show); },
   base(g, s, pal, v, now) {
     const night = sky(pal), F = fine(g, C, 14), y = floor(TOP), z = deep(TOP), stone = g.carve; if (!stone) tray(g, pal); g.fillStyle = night; if (stone) { g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint }); g.at(-10, 6); g.glow = .5; } else g.fillRect(38, 38, 924, 924);
-    for (let i = 0; i < 14; i++) if (stone || F) disc(g, ...star(i), 1.8 + (i % 3) * .8, M.shell); if (stone) { g.glow = 0; g.at(); S(g, 'moon', 868, 126, -8, M.shell, null, { glow: .35 }); } else { disc(g, 868, 128, 40, M.shell); disc(g, 850, 118, 36, night); }
+    for (let i = 0; i < 14; i++) if (stone || F) disc(g, ...star(i), 1.8 + (i % 3) * .8, SHELL); if (stone) { g.glow = 0; g.at(); S(g, 'moon', 868, 126, -8, SHELL, null, { glow: .35 }); } else { disc(g, 868, 128, 40, SHELL); disc(g, 850, 118, 36, night); }
     each(s, (k, c, t) => {
-      const x = OX + c * C, Y = floor(k), w = wall(k); if (k && stone) S(g, 'bay', mid(c), Y + 2 * C, deep(k) - 7, w, c & 1 ? M.shell : mix(M.carnelian, M.bitumen, .15), { s: C }); else if (k) { g.fillStyle = w; g.fillRect(x, Y + C, C + 1, 2 * C); if (F) { g.fillStyle = mix(w, M.bitumen, .45); g.fillRect(x + 23, Y + C + 32, C - 46, 2 * C - 32); } }
-      if (t === '_' || t === 'c') { if (stone) g.at(deep(k) - 14, 6); g.fillStyle = M.bitumen; g.fillRect(x - 1, Y + 1, C + 2, C); if (stone) g.at(); }
+      const x = OX + c * C, Y = floor(k), w = wall(k); if (k && stone) S(g, 'bay', mid(c), Y + 2 * C, deep(k) - 7, w, c & 1 ? SHELL : mix(M.carnelian, INK, .15), { s: C }); else if (k) { g.fillStyle = w; g.fillRect(x, Y + C, C + 1, 2 * C); if (F) { g.fillStyle = mix(w, INK, .45); g.fillRect(x + 23, Y + C + 32, C - 46, 2 * C - 32); } }
+      if (t === '_' || t === 'c') { if (stone) g.at(deep(k) - 14, 6); g.fillStyle = INK; g.fillRect(x - 1, Y + 1, C + 2, C); if (stone) g.at(); }
     });
-    if (stone) { S(g, 'temple', DOOR, y, z - 6, LIME, M.lapis); S(g, 'rosette', DOOR, 71, z + 24, M.gold, M.lapis, { glow: .55 }); g.solid('flame', { x: DOOR, y: y - 22, s: 70, z: z + 2, color: FIRE }); if (s.won) g.solid('pool', { x: DOOR, y: y - 30, s: 170, z: z + 24, glow: 0 }); }
-    else { poly(g, [[348, y], [652, y], [640, 72], [360, 72]], LIME); for (const x of [362, 418, 582, 638]) poly(g, [[x - 14, 74], [x + 14, 74], [x + (x < 500 ? -16 : 16), 46]], LIME); g.fillStyle = M.bitumen; rr(g, DOOR - 32, y - 104, 64, 104, 6); g.fill(); rosette(g, DOOR, 72, 34, M.gold, M.lapis); }
+    if (stone) { S(g, 'temple', DOOR, y, z - 6, LIME, M.lapis); S(g, 'rosette', DOOR, 71, z + 24, GOLD, M.lapis, { glow: .55 }); g.solid('flame', { x: DOOR, y: y - 22, s: 70, z: z + 2, color: FIRE }); if (s.won) g.solid('pool', { x: DOOR, y: y - 30, s: 170, z: z + 24, glow: 0 }); }
+    else { poly(g, [[348, y], [652, y], [640, 72], [360, 72]], LIME); for (const x of [362, 418, 582, 638]) poly(g, [[x - 14, 74], [x + 14, 74], [x + (x < 500 ? -16 : 16), 46]], LIME); g.fillStyle = INK; rr(g, DOOR - 32, y - 104, 64, 104, 6); g.fill(); rosette(g, DOOR, 72, 34, GOLD, M.lapis); }
     for (let i = 0; i < LIVES; i++) { const [x, Y] = LAMP(i), on = i < s.l; if (stone) { S(g, 'lamp', x, Y, 0, BRONZE); if (on) { g.solid('flame', { x, y: Y - 6, s: 62, z: 22, color: FIRE }); g.solid('pool', { x, y: Y - 10, s: 130, z: 8, glow: 0 }); } continue; } g.fillStyle = BRONZE; g.beginPath(); g.arc(x, Y, 17, 0, PI); g.fill(); line(g, [[x, 48], [x, Y - 26]], 2, mix(BRONZE, night, .4)); if (on) poly(g, [[x - 8, Y - 3], [x, Y - 30], [x + 8, Y - 3]], FIRE); }
   },
   cell(g, s, k, pal) {
     if (!g.carve) return tile(g, 0, 0, 1000, 1000, k.tint, k.k * 12 + (k.x / C | 0), 60);
-    const n = { c: 'brittle', a: 'glazed', b: 'glazed', o: 'glazed', g: 'plank' }[k.t] || 'block'; g.solid('ziggurat ' + n, { z: 0, color: k.tint, rim: k.t === 'a' ? BRONZE : k.t === 'b' ? M.shell : mix(k.tint, M.bitumen, .3) }); g.top = 425; g.brim = 460;
+    const n = { c: 'brittle', a: 'glazed', b: 'glazed', o: 'glazed', g: 'plank' }[k.t] || 'block'; g.solid('ziggurat ' + n, { z: 0, color: k.tint, rim: k.t === 'a' ? BRONZE : k.t === 'b' ? SHELL : mix(k.tint, INK, .3) }); g.top = 425; g.brim = 460;
   },
   face(g, s, k) {
     if (g.carve) { if ('cab'.includes(k.t)) g.solid('ziggurat crumb', { z: 60, s: 60, color: k.tint }); return; }      // unseen, for the dust it goes to
     g.fillStyle = k.tint; fade(g, .4, () => g.fillRect(90, 90, 820, 820)); g.beginPath(); g.roundRect(0, 0, 1000, 1000, 60); g.rect(120, 120, 760, 760); g.fill('evenodd'); if (!fine(g, 1000, 22)) return;
-    if ('abo'.includes(k.t)) { g.strokeStyle = k.t === 'a' ? M.gold : M.shell; g.lineWidth = 40; g.strokeRect(90, 90, 820, 820); } if (k.t === 'c') line(g, [[1000, 250], [820, 360], [880, 600], [760, 1000]], 30, M.bitumen);
+    if ('abo'.includes(k.t)) { g.strokeStyle = k.t === 'a' ? GOLD : SHELL; g.lineWidth = 40; g.strokeRect(90, 90, 820, 820); } if (k.t === 'c') line(g, [[1000, 250], [820, 360], [880, 600], [760, 1000]], 30, INK);
   },
   over(g, s, pal, v, now) {
     each(s, (k, c, t) => { if (t !== 'p') return; const x = mid(c), y = floor(k); if (g.carve) S(g, 'points', x, y, deep(k) + 14, BRONZE); else for (let i = -2; i <= 2; i++) poly(g, [[x + i * 13 - 7, y], [x + i * 13 + 7, y], [x + i * 13, y - 30 + abs(i) * 3]], BRONZE); });
@@ -246,7 +245,7 @@ export default {
     for (const b of v.bits || []) { const t = (now - b.t0) / 1000; if (t < 0 || t * 1000 > LAST) continue; const x = b.x + b.dx * t, y = b.y + b.dy * t + 460 * t * t, q = b.s * (1 - ss(.55, 1, t * 1000 / LAST)); if (q < .6) continue; if (g.carve) S(g, 'crumb', x, y, b.z, b.c, null, { s: q, turn: b.a + t * 7 }); else disc(g, x, y, q * .42, b.c); }
     const am = v.gift && now - v.gift.t0; if (am >= 0 && am < 520) { const p = am / 520, e = ss(.35, 1, p), x = v.gift.x + (s.x - v.gift.x) * e, y = v.gift.y - 74 * sin(min(1, p * 1.7) * PI / 2) * (1 - e) + (s.y - 40 - v.gift.y) * e; this.charm(g, x, y, deep(level(s)) + 48, 1.5 - .5 * e); }
   },
-  charm(g, x, y, z, k) { if (g.carve) return S(g, 'charm', x, y, z, M.lapis, M.gold, { s: 100 * k, glow: .5 }); disc(g, x, y, 8.5 * k, M.gold); disc(g, x, y, 6 * k, M.lapis); },
+  charm(g, x, y, z, k) { if (g.carve) return S(g, 'charm', x, y, z, M.lapis, GOLD, { s: 100 * k, glow: .5 }); disc(g, x, y, 8.5 * k, GOLD); disc(g, x, y, 6 * k, M.lapis); },
   carrier(g, s, v, now, run) {
     const f = v.fell, t = f ? now - f.t0 : 1e9; if (t < HOLD && !v.calm) {
       const T = t / 1000, sunk = f.how === 'fall'; figure(g, { ...pose({ ...s, g: 0, dy: 200, dx: 90, won: 0 }, v, now), jar: 0, lift: 0, lean: 0, bare: !sunk, hair: -2.2 + sin(T * 14) * .4, arms: [[2.4 + sin(T * 21) * .5, .3], [1.4 - sin(T * 24) * .6, .4]] }, [f.x + (sunk ? 0 : -f.d * 130 * T), f.y + (sunk ? 260 * T : -330 * T + 1150 * T * T), f.z - (sunk ? 420 * T : 0), f.d, 1 - ss(.35, 1, t / HOLD), sunk ? -1.1 * T : 5.5 * T]);
@@ -256,12 +255,12 @@ export default {
     else if (v.tk === undefined && !s.g) { [x, y] = s.s; q = { ...s, dx: 0, dy: 0, g: 1 }; } else if (run) { x += s.dx * s.o / 1000; if (!s.g) y += s.dy * s.o / 1000; }
     const at = level({ y }), to = deep(at) + 12; if (v.z === undefined || !run && !w || v.calm) v.z = to; else v.z += (to - v.z) * .22; const o = pose(q, v, now); o.step = v.step; if (s.won) { y = floor(TOP); x = DOOR; } if (v.rise && now - v.rise < 190) k = .3 + .7 * ss(0, 190, now - v.rise);
     if (s.i > 0 && !s.wt && run && !v.calm && !(s.n >> 3 & 1) && s.i < SAFE - REST * .2) return; figure(g, o, [x, y, v.z, d, k]); if (s.q && !(v.gift && now - v.gift.t0 < 520)) this.charm(g, x + d * 1.5, y - 33, v.z + 27, .8);
-    if (!v.run && !s.won && !w && g.px > .3 && v.tk === undefined) for (let e = 0; e < 3; e++) { const X = x + s.d * (44 + e * 26); if (g.carve) { g.at(deep(at) + 26, 5); g.glow = 1 - e * .25; disc(g, X, y - 26, 5.5 - e, M.gold); g.glow = 0; g.at(); } else disc(g, X, y - 26, 5.5 - e, M.gold); }
+    if (!v.run && !s.won && !w && g.px > .3 && v.tk === undefined) for (let e = 0; e < 3; e++) { const X = x + s.d * (44 + e * 26); if (g.carve) { g.at(deep(at) + 26, 5); g.glow = 1 - e * .25; disc(g, X, y - 26, 5.5 - e, GOLD); g.glow = 0; g.at(); } else disc(g, X, y - 26, 5.5 - e, GOLD); }
   },
 
   act(s, a, ctx) {
     if (over(s)) return false; const v = ctx.v, key = a.type === 'key' ? a.key : a.type === 'swipe' ? a.dir : '', F = v.f ||= {}; if (a.step) return this.whole(s, a, ctx);
-    const wish = key === 'left' || key === 'a' ? -1 : key === 'right' || key === 'd' ? 1 : key === 'up' || key === 'w' || key === 'space' ? 0 : a.type === 'press' || a.type === 'tap' && a.x != null ? 2 : null; if (wish === null) return false;
+    const wish = { left: -1, a: -1, right: 1, d: 1, up: 0, w: 0, space: 0 }[key] ?? (a.type === 'press' || a.type === 'tap' && a.x != null ? 2 : null); if (wish === null) return false;
     if (v.tk === undefined && !(s.g && !s.dx && !s.wt)) rest(s); v.show = null; v.idle = 0; if (wish === 0) s.b = EARLY; else if (wish !== 2) v.nudge = { d: wish, t: 110 }; else if (a.type === 'tap') this.hop(s, v, a.x);      // rest: saved in mid leap and opened again
     else {      // a finger that slides leads, wherever it lands; one that joins it, or lands far from where you lead, leaps
       const leap = ctx.hands?.fingers?.some(h => h.id !== a.id && F[h.id]) || v.home !== undefined && abs(a.x - v.home) > 330; F[a.id] = { leap, ox: a.x, oy: a.y, x: a.x, t: 0 }; if (leap) s.b = EARLY;
@@ -280,7 +279,7 @@ export default {
       if (abs(u) > 62) f.ox = h.x - sign(u) * 62; if (f.slid && abs(u) > 20) { v.home = h.x; d = f.d = sign(u) * clamp(.5 + (abs(u) - 20) / 60); }
       const up = f.oy - h.y; f.oy += (h.y - f.oy) * (1 - exp(-dt / 95)); if (up < 10) f.set = true; if (up > 40 && f.set !== false) { f.set = false; f.up = h.y; f.used = true; s.b = EARLY; } if (f.up !== undefined) { f.up = min(f.up, h.y); if (h.y > f.up + 24) f.up = undefined; else j = true; }
     }
-    for (const id in F) if (F[id].on !== v.beat) { const f = F[id]; delete F[id]; if (!H) continue; if (f.up !== undefined) v.hop = { d: f.t < 240 ? f.d || 0 : 0, t: 0, all: true }; else if (!f.leap && !f.slid && !f.used && f.t < 260) this.hop(s, v, f.x); }      // up again: a flick off the glass is a whole leap, a touch that did not slide a small one
+    for (const id in F) if (F[id].on !== v.beat) { const f = F[id]; delete F[id]; if (!H) continue; if (f.up !== undefined) v.hop = { d: f.t < 240 ? f.d || 0 : 0, t: 0, all: true }; else if (!f.leap && !f.slid && !f.used && f.t < 260) this.hop(s, v, f.x); }      // a flick off the glass is a whole leap, a touch that did not slide a small one
     const h = v.hop; if (h) { h.t += dt; if (h.t > 80 && s.g || h.t > 1200) v.hop = null; else { d ||= h.d; j ||= h.all ? s.dy < 0 : h.t < 190; } }
     return [d, j];
   },
@@ -290,9 +289,9 @@ export default {
       hurt(s, how, saved) { v.did = 1; ctx.sound(saved ? 'turn' : 'no'); if (saved) fling(v, now, 12, s.x, s.y - 40, M.lapis, z(s) + 20, 170, 170); else { v.fell = { t0: now, x: s.x, y: s.y, d: s.d, how, z: deep(s.p ? s.p - 1 : level(s)) + 12 }; v.busy = now; if (how !== 'fall') { fling(v, now, 9, s.x, s.y - 74, JAR, z(s) + 14, 150, 190, 11); fling(v, now, 9, s.x, s.y - 70, WATER, z(s) + 14, 120, 240, 7); } } },
       back(s) { v.rise = now; fling(v, now, 8, s.x, s.y, DUST, z(s)); }, leap(s) { ctx.sound('tick'); if (!shown) { (v.q ||= [])[5] = 3; fling(v, now, 3, s.x - s.d * 6, s.y, DUST, z(s), 60, 40, 6); } },
       land(s, fell) { if (shown) return; const h = fell / FALL; ctx.sound(h > .6 ? 'drop' : 'tick'); const q = v.q ||= []; q[5] = -7.5 * h; q[3] = 60 * h; q[1] = (q[1] || 0) + 3 * h; fling(v, now, 2 + round(6 * h), s.x, s.y, DUST, z(s), 60 + 90 * h, 50 * h, 7); if (h > .62) fling(v, now, 5, s.x, s.y - 88, WATER, z(s) + 10, 70, 130, 5.5, 5); },
-      stomp(s, x, y) { v.did = 1; ctx.sound('clear', { k: v.run3 = (v.run3 || 0) + 1 }); fling(v, now, 16, x, y - 12, BITE, z(s), 190, 130, 9, 22); fling(v, now, 10, x, y - 6, mix(M.jasper, M.shell, .5), z(s), 120, 60, 6, 26); },
+      stomp(s, x, y) { v.did = 1; ctx.sound('clear', { k: v.run3 = (v.run3 || 0) + 1 }); fling(v, now, 16, x, y - 12, BITE, z(s), 190, 130, 9, 22); fling(v, now, 10, x, y - 6, mix(CLAY, SHELL, .5), z(s), 120, 60, 6, 26); },
       crack(s, k, c) { ctx.sound('turn'); fling(v, now, 5, mid(c), floor(k) + 16, hue(s, k, c), deep(k) + 34, 50, 20, 6, 30); }, heal() { v.did = 1; },
-      knock(s, k, c, gift) { v.did = 1; v.hit = { id: idOf(k, c), t0: now }; ctx.sound(gift ? 'clear' : 'drop'); if (gift === 'amulet') v.gift = { t0: now, x: mid(c), y: floor(k) + C * .5 }; fling(v, now, 6, s.x, floor(k) + C, mix(M.lapis, M.shell, .3), deep(k - 1) + 30, 90, 10, 6); },
+      knock(s, k, c, gift) { v.did = 1; v.hit = { id: idOf(k, c), t0: now }; ctx.sound(gift ? 'clear' : 'drop'); if (gift === 'amulet') v.gift = { t0: now, x: mid(c), y: floor(k) + C * .5 }; fling(v, now, 6, s.x, floor(k) + C, mix(M.lapis, SHELL, .3), deep(k - 1) + 30, 90, 10, 6); },
       safe(s) { const k = level(s); if (k > (v.top ?? 0)) { v.top = k; ctx.sound('place', { k }); } v.did = 1; }, won(s) { v.did = 1; v.busy = now; },
     };
   },
@@ -303,7 +302,7 @@ export default {
     const q = v.q ||= [], t = min(dt, 40) / 1000; v.step = (v.step || 0) + (s.g ? abs(s.dx) * t * .10 : 0); swing(q, 0, clamp((s.dx - was) * s.d / t * .00007, -.3, .3), t, 170, 8); swing(q, 2, s.g ? 0 : clamp(s.dy / 85, 0, 9), t, 420, 19); swing(q, 4, s.g ? 0 : min(.13, abs(s.dy) / 6500), t, 520, 16); if (q[2] < 0) { q[2] = 0; q[3] = abs(q[3]) * .3; }
     return away || !!v.did || holes !== this.holes(s);
   },
-  holes: s => { let n = 0; for (const id in s.r) if (worn(s, id) > s.u) n++; return n; },
+  holes: s => Object.keys(s.r).filter(id => worn(s, id) > s.u).length,
   status: s => (s.won ? 'won' : !s.l ? 'lost' : null),
 
   /** What a win inside this block brings, and how it is said. */
@@ -326,6 +325,6 @@ export default {
     const G = this.gift(s, id); this.clean(s, G, ctx); s.l = LIVES; s.r = {}; if (G.door) s.s = [mid(way(s, TOP) > 0 ? TOP : N - 1 - TOP), floor(TOP)]; else if (G.up) s.s = [G.x, G.y];
     rest(s); s.i = 0; s.d = way(s, level(s)); return `The lamps burn again, and you stand ${G.up ? 'further up' : 'where you were'}${G.kill.length ? ', with no scorpion on this terrace' : ''}.`;
   },
-  auto(s) { const f = find(s); return f && { type: 'key', key: f.to[0] < s.x ? 'left' : 'right', step: 1, p: f.p, slot: stair(s, f.to[2], f.to[3]) ? 's' + f.to[2] + 'x' + f.to[3] : idOf(f.to[2], f.to[3]) }; },
+  auto(s) { const f = find(s); return f && { type: 'key', key: f.to[0] < s.x ? 'left' : 'right', step: 1, p: f.p, slot: idOf(f.to[2], f.to[3], stair(s, f.to[2], f.to[3])) }; },
   sign(g, ink) { for (const [x, y, w] of [[130, 700, 740], [250, 540, 500], [370, 380, 260]]) { g.fillStyle = ink; rr(g, x, y, w, 140, 12); g.fill(); } disc(g, 500, 250, 90, ink); },
 };
