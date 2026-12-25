@@ -187,7 +187,7 @@ export default {
     text(g, String(r), 500, top ? 575 : 510, r > 9 ? top ? 340 : 400 : top ? 380 : 480, ink, { weight: 800 });
   },
   sign(g, ink, gap) {
-    for (const [x, y, w, h, a] of [[330, 470, 330, 470, -.2], [640, 520, 330, 470, .12]]) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = gap; rr(g, -w / 2 - 34, -h / 2 - 34, w + 68, h + 68, 70); g.fill(); g.fillStyle = ink; rr(g, -w / 2, -h / 2, w, h, 52); g.fill(); if (g.zh) g.at(g.zh[0], g.zh[1] + 8); disc(g, 0, 0, 74, gap); g.restore(); }
+    for (const [x, y, a] of [[318, 505, -.24], [605, 505, .1]]) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = gap; rr(g, -255, -375, 510, 750, 80); g.fill(); g.fillStyle = ink; rr(g, -205, -325, 410, 650, 56); g.fill(); if (g.zh) g.at(g.zh[0], g.zh[1] + 8); if (a > 0) poly(g, [[0, -165], [115, 0], [0, 165], [-115, 0]], gap); g.restore(); }
   },
 
   act(s, a, ctx) {
