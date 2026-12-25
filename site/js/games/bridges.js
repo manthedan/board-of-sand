@@ -120,7 +120,7 @@ function look(pal) {
   let o = looks.get(pal.tint); if (o) return o;
   o = {
     sea: mix(M.bitumen, mix(M.lapis, M.turquoise, .45), .46), wave: mix(M.bitumen, mix(M.lapis, M.turquoise, .6), .74), shoal: mix(M.bitumen, M.turquoise, .62), deep: mix(M.bitumen, M.lapis, .16), trunk: mix(M.jasper, M.bitumen, .2),
-    stone: mix(M.shell, M.jasper, .14), edge: mix(M.shell, M.bitumen, .56), rail: mix(M.shell, M.slate, .4), pier: mix(mix(M.shell, M.jasper, .2), M.bitumen, .34), cope: mix(mix(M.shell, M.jasper, .12), M.bitumen, .10), bowl: mix(M.bitumen, M.slate, .3), glaze: M.turquoise, wall: mix(M.shell, pal.tint, .25),
+    stone: mix(M.shell, M.jasper, .14), edge: mix(M.shell, M.bitumen, .56), rail: mix(M.shell, M.slate, .4), pier: mix(mix(M.shell, M.jasper, .2), M.bitumen, .34), cope: mix(mix(M.shell, M.jasper, .12), M.bitumen, .10), bowl: mix(M.bitumen, M.slate, .3), deck: mix(mix(M.shell, M.jasper, .16), M.bitumen, .22), glaze: M.turquoise, wall: mix(M.shell, pal.tint, .25),
     dais: mix(M.bitumen, M.slate, .16), num: M.shell, well: mix(M.malachite, M.bitumen, .30), bad: M.carnelian, glow: mix(M.turquoise, M.shell, .4), reed: mix(M.malachite, M.shell, .2),
     isle: KIN.map(k => mix(k, pal.tint, .22)),
   };
@@ -196,7 +196,7 @@ export default {
     g.fillStyle = L.deep; g.fillRect(0, 0, 1000, 1000); g.solid(made('bridges quay'), { z: 0, color: L.edge, rim: L.pier }); g.solid(made('bridges deep'), { z: 3, color: L.deep }); g.solid(made('bridges sea'), { z: SEA, color: L.deep }); const { s: S } = sea(s.n);
     if (s.on >= 0) for (const k of this.open(s, s.on)) { const q = span(s, s.l[k]), n = Math.round(q.len / 34); for (let i = 0; i < n; i++) { const a = (i + .5) * q.len / n; g.solid(made('bridges float'), { x: q.x + (q.flat ? a : 0), y: q.y + (q.flat ? 0 : a), z: SEA, color: L.glow, glow: 1.4 }); } }
     s.l.forEach((e, k) => {
-      const q = span(s, e), n = stones(q.len), len = Math.round(q.len), no = v?.no?.e === k && !v.calm ? now - v.no.t0 : 1e9, shift = no < 380 ? Math.sin(no / 24) * 5 * (1 - no / 380) : 0, turn = q.flat ? 0 : -Math.PI / 2, paint = { turn, color: L.stone, rim: e[KEEP] ? L.glaze : L.rail };
+      const q = span(s, e), n = stones(q.len), len = Math.round(q.len), no = v?.no?.e === k && !v.calm ? now - v.no.t0 : 1e9, shift = no < 380 ? Math.sin(no / 24) * 5 * (1 - no / 380) : 0, turn = q.flat ? 0 : -Math.PI / 2, paint = { turn, color: L.deck, rim: e[KEEP] ? L.glaze : L.pier };
       for (const b of each(s, k, w, now)) {
         const off = b.side * APART + shift, x = q.x + (q.flat ? q.len / 2 : off), y = q.y + (q.flat ? off : q.len / 2);
         if (b.t < 0) { g.solid(made('bridges span ' + len), { ...paint, x, y, z: SEA }); g.solid(made('bridges span ' + len + '~'), { ...paint, x, y, z: SEA }); continue; }
@@ -207,12 +207,12 @@ export default {
   },
   isle(g, s, slot, i, pal, v, now) {
     const L = look(pal), k = 1000 / slot.s, z = SEA * k, kz = STAND / 340 * k, h = chance(i * 5 + s.i[i][0], s.i[i][1]), turn = Math.floor(h * 4) * Math.PI / 2, o = { z, kz, turn, color: mix(L.pier, slot.tint, .12), rim: L.cope }, lit = v?.work?.lit[i] ?? 0;
-    g.solid(made('bridges shoal'), { z: z + 4, color: L.shoal, turn }); g.solid(made('bridges isle ' + i % 3), o); g.solid(made('bridges isle ' + i % 3 + '~'), o); g.solid(made('bridges reeds'), { ...o, color: L.reed, rim: L.trunk }); if (h > .4) g.solid(made('bridges reeds'), { ...o, turn: turn + Math.PI * (h > .7 ? 1 : .5), color: L.reed, rim: L.trunk });
+    g.solid(made('bridges shoal'), { z: z + 4, color: L.shoal, turn }); g.solid(made('bridges isle ' + i % 2), o); g.solid(made('bridges isle ' + i % 2 + '~'), o); g.solid(made('bridges reeds'), { ...o, color: L.reed, rim: L.trunk }); if (h > .4) g.solid(made('bridges reeds'), { ...o, turn: turn + Math.PI * (h > .7 ? 1 : .5), color: L.reed, rim: L.trunk });
     g.top = (SEA + STAND) * k; g.at(g.top - 60, 60); g.fillStyle = mix(slot.tint, M.bitumen, .16); g.beginPath(); g.roundRect(62, 62, 876, 876, 40); g.fill(); g.at(); const c = [964, 36], f = { x: c[0], y: c[1], z: g.top - 6 }; g.solid(made('bridges lamp'), { ...f, color: L.bowl, rim: L.pier });
-    if (lit > 0) { g.solid('flame', { ...f, z: g.top + 118, s: 620, glow: lit }); g.solid('pool', { x: 700, y: 300, z: g.top + 4, s: 900, glow: lit }); } else if (lit < 0 && now / 1000 + lit < 4) { g.solid('flame', { ...f, z: g.top + 118, s: 620, glow: lit }); g.solid('smoke', { ...f, z: g.top + 118, s: 620, glow: -lit }); }
+    if (lit > 0) { g.solid('flame', { ...f, z: g.top + 118, s: 620, glow: lit }); g.solid('pool', { ...f, z: g.top + 4, s: 620, glow: lit }); } else if (lit < 0 && now / 1000 + lit < 4) { g.solid('flame', { ...f, z: g.top + 118, s: 620, glow: lit }); g.solid('smoke', { ...f, z: g.top + 118, s: 620, glow: -lit }); }
   },
   number(g, s, slot, i, pal, v) {
-    const L = look(pal), f = full(s, i), z = (SEA + STAND) * 1000 / slot.s + 1, on = s.on === i; g.solid(made('bridges dais'), { z, color: f > 0 ? L.bad : f ? L.dais : L.well, rim: on ? L.glow : L.stone, glow: 0 }); if (on) g.solid(made('bridges ring'), { z, color: L.glow, glow: 1.5 });
+    const L = look(pal), f = full(s, i), z = (SEA + STAND) * 1000 / slot.s + 1, on = s.on === i; g.solid(made('bridges dais'), { z, color: f > 0 ? L.bad : f ? L.dais : L.well, rim: on ? L.glow : L.stone, glow: 0 }); if (on) g.solid(made('bridges ring'), { z, color: L.glow, glow: 1.9 });
     g.at(z + 74, 34); text(g, String(s.i[i][2]), 500, 500, 600, L.num, { weight: 800 }); g.at();
   },
 
