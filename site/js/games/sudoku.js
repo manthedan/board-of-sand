@@ -79,7 +79,7 @@ const on = (T, x, y) => !!T && x >= T.x && x <= T.x + T.w && y >= T.y && y <= T.
 const pressed = (T, n, x, y) => { const c = clamp(Math.floor((x - T.x - EDGE) / T.key), 0, T.bw - 1), r = clamp(Math.floor((y - T.y - EDGE) / T.key), 0, n / T.bw - 1); return r * T.bw + c + 1; };
 
 /* ---------- colours ---------- */
-const looks = new Map(), HOT = '#e8502a', WARM = '#ffd39a', STONES = [M.lapis, M.carnelian, M.malachite, M.turquoise, M.amethyst, M.jasper, M.rose];
+const looks = new Map(), HOT = '#e8502a', WARM = '#ffd39a', AMBER = '#ef9f35', STONES = [M.lapis, M.carnelian, M.malachite, M.turquoise, M.amethyst, M.jasper, M.rose];
 const apart = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[1] - q[1], p[2] - q[2]); };
 /** Dark boards in dark cells for ever: give a tired tint its mineral back. */
 function lift(tint) { const q = lab(tint); if (q[0] > .4) return tint; const along = c => { const p = lab(c); return -(q[1] * p[1] + q[2] * p[2]) / (Math.hypot(p[1], p[2]) || 1); }; return mix(tint, STONES.reduce((a, b) => (along(b) < along(a) ? b : a)), .85); }
@@ -143,7 +143,7 @@ export default {
     const G = GEO[s.n], K = look(pal, s.hue), { n, bw, bh } = G, m = G.gap * .36; tray(g, K.p);
     for (let k = 0; k < n; k++) {
       const c = k % (n / bw) * bw, r = (k / (n / bw) | 0) * bh, x = G.x(c) - m, y = G.y(r) - m, w = bw * G.s + 2 * m, h = bh * G.s + 2 * m, done = right(s, UNITS[n][k * 3 + 2]);
-      if (g.carve) g.at(0, 9); g.fillStyle = K.bed; rr(g, x, y, w, h, 16); g.fill();
+      if (g.carve) g.at(-6, 8); g.fillStyle = K.bed; rr(g, x, y, w, h, 16); g.fill();
       if (g.carve) g.at(0, done ? 22 : 17); g.strokeStyle = done ? mix(M.gold, K.p.bg, .3) : K.edge; g.lineWidth = G.gap * .3; rr(g, x, y, w, h, 16); g.stroke(); if (g.carve) g.at();
     }
   },
@@ -161,7 +161,7 @@ export default {
     const K = look(pal, s.hue), i = idx(k.id), odd = shadeOf(s.n, i), d = s.g[i], chosen = s.at >= 0 && s.g[s.at], like = !!d && d === chosen, bad = crooked(s, i), hit = !bad && s.f[i] && clash(s, i), sh = shine(s, i, v, now);
     if (!d) { if (sh > .02 && !g.carve) fade(g, .5 * sh, () => { g.fillStyle = M.gold; g.fillRect(0, 0, B, B); }); return; }
     if (g.carve) {
-      const light = sh > .02 ? [mix(K.cut, M.gold, sh), 2.2 * sh] : hit ? [HOT, 1.5] : like ? [WARM, .8] : null;
+      const light = sh > .02 ? [mix(K.cut, M.gold, sh), 2.2 * sh] : hit ? [HOT, 1.5] : like ? [AMBER, 1.15] : null;
       if (s.f[i]) {
         g.solid('sudoku floor', { color: light ? light[0] : s.f[i] > 1 ? M.gold : K.cut, z: 128, glow: light ? light[1] : 0 });
         g.solid('sudoku cut' + d, { color: K.stone[odd], rim: K.cut, z: 70 }); g.top = 230; return;
@@ -169,7 +169,7 @@ export default {
       const t = air(v, i, now); if (t < 1) return;      // still on its way, see over()
       const q = v && v.fly && v.fly.i === i && !v.calm ? clamp((now - v.fly.t0 - FLY) / 260) : 1, z = 62 + 60 * bump(q) + (bad ? 50 : 0), turn = bad ? .16 * easeOut(q) : 0, tilt = bad ? -.09 : 0;
       g.solid('sudoku stone', { color: K.own, rim: bad ? HOT : K.rim, z, turn, tilt, glow: 0 });
-      g.solid('sudoku ' + d, { color: light && !hit ? mix(K.num, light[0], .5) : bad ? '#ff8a5c' : K.num, z: z + 168, turn, tilt, glow: light && !hit ? light[1] * .7 : bad ? 1.3 : 0 }); g.top = 300;
+      g.solid('sudoku ' + d, { color: light && !hit ? mix(K.num, light[0], .5) : bad ? '#ff8a5c' : K.num, z: z + 168, turn, tilt, glow: light && !hit ? light[1] * .3 : bad ? 1.3 : .07 }); g.top = 300;
       return;
     }
     if (s.f[i]) {
