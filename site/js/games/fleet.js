@@ -52,8 +52,9 @@ const wits = hard => lerp(.12, 1, hard), blind = (w, h) => '.'.repeat(w * h);
 function deal(rng, hard) {
   const [w, h, lens] = sizeOf(hard), foe = anchor(rng, w, h, lens), own = anchor(rng, w, h, lens), all = blind(w, h), stones = 5.5 + 15 * hard + 4 * hard ** 4;
   /** So much of a whole hunt is over that `left` of it is still to come. */
-  const cut = (boats, wit, left) => { const [l] = alone(all, boats, w, h, wit, rng); let see = all, k = l.length, m = 0; while (k > 0 && left(l.length - k, m) > 0) { k--; if (!l[k][1]) m++; } for (let i = 0; i < k; i++) see = strike(see, boats, w, l[i][0])[0]; return [see, m]; };
-  const [see, m] = cut(foe, .9, n => stones - n), [got] = cut(own, wits(hard), (n, k) => m + lerp(4, -.4, hard ** .8) - k);
+  const cut = (boats, wit, left) => { const [l] = alone(all, boats, w, h, wit, rng); let see = all, k = l.length, m = 0; while (k > 0 && left(l.length - k, m) > 0) { k--; if (!l[k][1]) m++; }
+    for (;; k--) { see = all; for (let i = 0; i < k; i++) see = strike(see, boats, w, l[i][0])[0]; const f = afloat(see, boats); if (!k || f.length > 1 && f.flatMap(b => cellsOf(b, w)).filter(c => see[c] === '.').length > 2) return [see, m]; if (!l[k - 1][1]) m++; } };      // one last boat, or two that are as good as found, would be no game
+  const [see, m] = cut(foe, .9, n => stones - n), [got] = cut(own, wits(hard), (n, k) => Math.max(3, m + lerp(4, -.4, hard ** .8)) - k);
   return { w, h, foe, own, see, got, t: 1, shot: null, last: -1, hard: +hard.toFixed(2) };
 }
 
