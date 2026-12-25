@@ -302,7 +302,7 @@ export default {
 
   init(rng, { hard }) {
     const n = hard < .55 ? 3 : 4, p = [...Array(n * n).keys()].map(i => (i + 1) % (n * n));
-    const moves = n === 3 ? 6 + Math.round(hard * 60) : 30 + Math.round((hard - .55) * 120);
+    const moves = n === 3 ? 6 + Math.round(hard * 60) : 16 + Math.round((hard - .55) * 150);
     let was = -1;
     for (let k = 0; k < moves || wrong(p).length < 4; k++) {
       const z = p.indexOf(0), c = rng.pick(NEXT[n][z].filter(i => i !== was));

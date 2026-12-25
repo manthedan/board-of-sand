@@ -2,7 +2,7 @@
 // and a number on the wall says how many of them can be seen from there. A tap builds a storey; past the highest the plot is bare again.
 // s: n the side; r the true heights, h what stands there now, f what cannot be changed (1 it stood there, 2 won), plot by plot;
 //    c the numbers on the wall, side by side (from above, from the right, from below, from the left; 0: none); hue picks the bricks.
-import { B, M, clamp, lab, mix, shade, palette, fine, fade, rr, tile, tray, text, line, easeOut } from '../lib.js';
+import { B, M, clamp, lerp, lab, mix, shade, palette, fine, fade, rr, tile, tray, text, line, easeOut } from '../lib.js';
 
 /* ---------- sizes: plots of side p, a storey q high (in thousandths of a plot) ---------- */
 const GEO = {};
@@ -41,7 +41,7 @@ function deal(rng, hard) {
   const c = LINES[n].map(L => seen(L.map(i => r[i]))), f = Array(n * n).fill(0);
   // where the numbers do not settle it, a tower stands from the start
   for (let t = 0; t < n * n; t++) { const m = start(n, r, f); if (solves(n, c, m)) break; f[rng.pick(m.map((x, i) => (x & x - 1 ? i : -1)).filter(i => i >= 0))] = 1; }
-  const gift = n === 3 || hard > .5 ? 1 : 1 + rng.int(2), few = n === 3 ? 7 : Math.round((n === 4 ? 13 : 16) - 5 * clamp(hard)); while (f.filter(x => x).length < gift) f[rng.int(n * n)] = 1;
+  const gift = n === 3 ? 1 : n === 4 ? Math.round(lerp(8, 1, clamp((hard - .1) / .6))) : 2, few = n === 3 ? 7 : Math.round((n === 4 ? 13 : 16) - 5 * clamp(hard)); while (f.filter(x => x).length < gift) f[rng.int(n * n)] = 1;
   let left = c.length; for (const i of rng.shuffle([...c.keys()])) { if (left <= few) break; const was = c[i]; c[i] = 0; if (solves(n, c, start(n, r, f))) left--; else c[i] = was; }
   return { n, r, h: r.map((x, i) => (f[i] ? x : 0)), f, c, hue: rng.int(40) };
 }

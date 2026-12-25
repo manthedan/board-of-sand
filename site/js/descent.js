@@ -8,6 +8,7 @@
 // Everything about a descent is kept in the board of the well itself (hub.s), and everything else is derived from it and from the address.
 import { Rng, hash, clamp, lerp, palette, scaleOf, M } from './lib.js';
 import { GAMES, FIRST, WEIGHTS } from './games/index.js';
+import { pace } from './pace.js';
 
 const PAL = palette(M.slate), B = 1000;
 const up = a => a.slice(0, a.lastIndexOf('-')), last = a => a.slice(a.lastIndexOf('-') + 1);
@@ -15,8 +16,6 @@ const matrix = k => k.m || [k.s / B, 0, 0, k.s / B, k.x, k.y];
 const quiet = (rng, level) => ({ rng, v: {}, now: 0, level, sound() {}, say() {} });
 /** Somebody sits on the other side of these. */
 const AGAINST = new Set(['ur', 'chess', 'mancala', 'tictactoe', 'reversi', 'four']);
-/** Hard for people long before it is hard for a machine. */
-const CAP = { cube: .34, sokoban: .7, nonogram: .75, hanoi: .7, fifteen: .6, chess: .75, 2048: .72 };
 /** Whose own moves are thought over so long that you would see the light stand still. */
 const DEEP_IN_THOUGHT = new Set(['chess', 'fifteen', 'pegs', 'reversi']);
 const SPAN = 3500;      // how much of a board on a clock the knife takes back, in ms
@@ -127,16 +126,21 @@ export class Well {
   }
   /** Inside a lost board everything is easier, for you are there to save it. */
   rescue(addr, at) { if (at.d < 2) return false; const p = this.world.core(up(addr)); return !!p.over && p.over !== 'won'; }
-  hard(type, addr, at = this.where(addr)) {
+  /** How hard a board of the well should be, by the measure that is the same for every game (pace.js), and what its game is dealt with for that. */
+  hard(type, addr, at) { return pace(type, this.steep(type, addr, at)); }
+  steep(type, addr, at = this.where(addr)) {
     const { shaft, d } = at, r = this.run(shaft), q = Math.min(1, r.T / 17), g = this.gifts(addr, at), low = .02 + .2 * q, high = .3 + .45 * q;
     let h = shaft === 'deep' ? Math.min(.8, .04 + .055 * (d - 1)) : d > r.floors ? high - .15 * (d - r.floors) : lerp(low, high, r.floors > 1 ? (d - 1) / (r.floors - 1) : 1);
-    if (g.includes(AGAINST.has(type) || GAMES[type].against ? 'wine' : 'sand')) h -= .28; if (this.rescue(addr, at)) h -= g.includes('thread') ? 1 : .22; return clamp(h, 0, CAP[type] ?? GAMES[type].cap ?? .85);
+    if (g.includes(AGAINST.has(type) || GAMES[type].against ? 'wine' : 'sand')) h -= .28; if (this.rescue(addr, at)) h -= g.includes('thread') ? 1 : .22; return clamp(h, 0, .85);
   }
   /** Deals a board of the well. */
   deal(core) {
     const at = this.of(core), { game, addr } = core; core.ver = ++this.vers; if (at.hub) { core.s = game.init(); return; }
     core.try = this.try(at.shaft); core.hard = this.hard(core.type, addr, at); const rng = new Rng(hash(`${this.world.seed}/${addr}/${core.try}/${core.deal}`)); let s = game.init(rng, { hard: core.hard, pure: false, law: 'mixed' });
-    const g = this.gifts(addr, at); for (let i = (g.includes('bread') ? 1 : 0) + (g.includes('thread') && this.rescue(addr, at) ? 2 : 0); i > 0; i--) s = this.help(game, s, rng, core.level) || s;
+    const g = this.gifts(addr, at), kept = g.includes('thread') && this.rescue(addr, at);
+    for (let i = (g.includes('bread') ? 1 : 0) + (kept ? 2 : 0), up = 0; i > 0;) {      // one twist from the end nothing can be done in advance: then a board that is a little further off, and that helped along
+      const t = this.help(game, s, rng, core.level); if (t || kept || up > 2) { s = t || s; i--; } else s = game.init(rng, { hard: Math.min(1, core.hard + .12 * ++up), pure: false, law: 'mixed' });
+    }
     core.s = s;
   }
   /** One win inside, made in advance: anywhere, as long as something is left to do. */

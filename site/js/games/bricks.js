@@ -104,12 +104,12 @@ export default {
   id: 'bricks', name: 'Bricks', age: 'California, 1976',
   rule: 'Tap to throw the ball, then drag the bar, or use the arrows, to keep it in play. Break every brick before you have lost three balls.',
   boonRule: 'Win inside a brick and it bursts, and takes the four beside it along.',
-  keys: ['left', 'right', 'up', 'space', 'enter'], drag: true, noTween: true, cap: .8,
+  keys: ['left', 'right', 'up', 'space', 'enter'], drag: true, noTween: true,
 
   init(rng, { hard }) {
     const step = hard < .25 ? 0 : hard < .65 ? 1 : 2, all = WALLS.map((w, i) => i).filter(i => WALLS[i][0] === step), k = rng.pick(all), rows = WALLS[k][1], n = rows[0].length, tough = hard < .25 ? 0 : clamp(.35 + hard * .7);
     const w = rows.join('').split('').map(c => (c === '.' ? 0 : c < 'a' ? 2 : 1)), m = rows.length;
-    for (let r = 0; r < m; r++) for (let c = 0; c < n / 2; c++) { const i = r * n + c, j = r * n + n - 1 - c; if (w[i] === 2 && !(rng.f() < tough)) w[i] = 1; w[j] = w[i] && w[i]; }      // both halves alike
+    for (let r = 0; r < m; r++) for (let c = 0; c < n / 2; c++) { const i = r * n + c, j = r * n + n - 1 - c; if (w[i] === 2 ? !(rng.f() < tough) : w[i] && hard > .65 && rng.f() < hard - .55) w[i] = 3 - w[i]; w[j] = w[i] && w[i]; }      // both halves alike
     const s = { k, n, m, w, balls: BALLS, x: 500, y: BAR - R, dx: 0, dy: -1, v: Math.round(lerp(450, 790, hard)) / 1000, c: 0, e: 0, t: 0, go: 0, o: 0, p: 500, to: 500, q: FAST, wd: 2 * CAP + SEG * Math.round(lerp(6, 2.6, hard)), last: -1 };
     s.p = s.to = s.x = reach(s, 500 + rng.range(-90, 90)); return s;
   },

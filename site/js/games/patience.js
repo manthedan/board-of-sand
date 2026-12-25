@@ -59,7 +59,7 @@ function risk(s, rng, n) {
 /* ---------- laying the cards ---------- */
 // The game is played first and dealt afterwards: a walk up and down the numbers, broken off where a card has to be turned.
 function deal(rng, hard) {
-  const n = hard < .12 ? 5 : hard < .6 ? 6 : 7, d = hard < .25 ? 3 : hard < .75 ? 4 : 5, cut = hard < .25 ? 0 : rng.int(3), N = n * d - cut * 2, breaks = Math.round(N / lerp(4.6, 4.9, hard)), spare = hard < .12 ? 3 : hard < .4 ? 2 : hard < .75 ? 1 : 0;
+  const n = hard < .12 ? 5 : hard < .6 ? 6 : 7, d = hard < .25 ? 3 : hard < .75 ? 4 : 5, cut = hard < .12 ? 2 : hard < .25 ? 0 : rng.int(3), N = n * d - cut * 2, breaks = Math.round(N / lerp(4.6, 4.9, hard)), spare = hard < .12 ? 3 : hard < .4 ? 2 : hard < .75 ? 1 : 0;
   const size = Array(n).fill(d); if (cut) { size[0] -= cut; size[n - 1] -= cut; }      // the outer columns may be shorter
   const used = Array(14).fill(0), s = { n, d, r: [], m: '', c: size.map(() => []), o: [], k: [], k0: 0, run: 0, wild: 0, h: [] };
   const card = r => { used[r]++; s.r.push(r); return s.r.length - 1; }, any = () => { const l = []; for (let r = 1; r < 14; r++) if (used[r] < 4) l.push(r); return rng.pick(l); };

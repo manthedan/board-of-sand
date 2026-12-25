@@ -140,7 +140,7 @@ const tall = (B, i) => B.R * (.6 + .13 * B.high[i]), LIP = R => R * .076;       
 const upper = (B, s, i) => tall(B, i) + (s.b[i] ? LIP(B.R) : 0);
 
 const game = {
-  id: 'hex', name: 'Hex', age: 'Copenhagen, 1942', against: true, cap: .75,
+  id: 'hex', name: 'Hex', age: 'Copenhagen, 1942', against: true,
   rule: 'Take turns to lay a stone. Join your two sides, left and right, before they join top and bottom.',
   boonRule: 'Win inside an empty cell or one of their stones and it is yours, inside your own stone and the best cell beside it is yours too.',
   relief: { tile: 60, piece: 60, pieceStep: 20, bevel: 10, few: true },

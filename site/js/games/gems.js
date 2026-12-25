@@ -130,7 +130,7 @@ export default {
   noTween: true,
 
   init(rng, { hard }) {
-    const n = hard < .25 ? 5 : hard < .65 ? 6 : 7, k = hard < .65 ? 5 : 6, want = Math.round(hard < .25 ? lerp(5, 8, hard * 4) : hard < .65 ? lerp(10, 15, (hard - .25) / .4) : lerp(12, 18, (hard - .65) / .35)), f = Array(n * n).fill(0), half = Math.ceil(n / 2), pool = rng.shuffle(Array.from({ length: n * half }, (_, i) => i));
+    const n = hard < .25 ? 5 : hard < .65 ? 6 : 7, k = hard < .65 ? 5 : 6, want = Math.round(hard < .25 ? lerp(3, 8, hard * 4) : hard < .65 ? lerp(10, 15, (hard - .25) / .4) : lerp(12, 18, (hard - .65) / .35)), f = Array(n * n).fill(0), half = Math.ceil(n / 2), pool = rng.shuffle(Array.from({ length: n * half }, (_, i) => i));
     for (let i = 0, got = 0; got < want && i < pool.length; i++) { const r = pool[i] / half | 0, c = pool[i] % half, twin = r * n + n - 1 - c, a = r * n + c; if (got + (twin !== a ? 2 : 1) > want + 1) continue; for (const x of [a, twin]) if (!f[x]) { f[x] = 1; got++; } }      // both halves alike, as a mason would lay them
     const s = { n, k, b: Array(n * n).fill(0), i: Array.from({ length: n * n }, (_, i) => i + 1), id: n * n, f, m: 0, M: 0, sel: -1, ph: 0, a: [], x: [], l: [], d: 0, ch: 0 }; lay(rng, s); s.m = s.M = Math.round(need(n, clay(s)) * (hard < .3 ? lerp(1.4, 1, hard / .3) : lerp(1, .84, (hard - .3) / .7))); return s;
   },

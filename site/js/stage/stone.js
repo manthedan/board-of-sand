@@ -208,7 +208,7 @@ void main() {
 #endif
   // edges rubbed by four thousand years of hands, dust in the corners
   vec3 wx = dFdx(vW), wy = dFdy(vW), nx = dFdx(Ng), ny = dFdy(Ng); float ww = dot(wx, wx) + dot(wy, wy) + 1e-14, curve = (dot(nx, wx) + dot(ny, wy)) / ww * sqrt(ww) / (length(vec2(lx, ly)) + 1e-9);
-  float worn = smoothstep(14., 52., curve) * smoothstep(-.7, .35, fn.w + .45), ao = vAo; vec3 bounce = vec3(0.);
+  float worn = smoothstep(14., 52., curve) * smoothstep(-.7, .35, fn.w + .45), ao = clamp(vAo, 0., 1.); vec3 bounce = vec3(0.);
 #ifdef PICTURE
   worn = 0.;
 #endif

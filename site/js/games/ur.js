@@ -195,7 +195,7 @@ export default {
     const n = hard < .2 ? 2 : hard < .6 ? 3 : 4;
     const s = { a: Array(n).fill(0), b: Array(n).fill(0), da: [0, 0, 0, 0], db: [0, 0, 0, 0], turn: 1, ph: 'throw', hop: null, lucky: 0, skip: 0, wit: +(.1 + .9 * hard).toFixed(2) };
     const far = rng.range(2, 4), late = far === 3 ? 1 : 3;                       // a short game is already under way
-    s.a[0] = far; s.b[0] = hard < .2 ? 0 : far;
+    s.a[0] = hard < .2 ? far + 4 : far; s.b[0] = hard < .2 ? 0 : far;
     if (n > 2) { s.a[1] = late; s.b[n - 1] = late; }
     return s;
   },

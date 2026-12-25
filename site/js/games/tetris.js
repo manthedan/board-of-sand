@@ -115,7 +115,7 @@ const kindOf = g => (g.length === 4 ? KINDS.get(norm(g.map(i => [i % N, (i / N) 
 
 function deal(rng, hard) {
   const s = {
-    goal: Math.round(1 + 7 * hard), lines: 0, m: [], p: null, bag: [], next: 0, id: 1, u: 1, full: [], kind: 0,
+    goal: Math.round(3 + 6 * hard), lines: 0, m: [], p: null, bag: [], next: 0, id: 1, u: 1, full: [], kind: 0,
     iv: Math.round(720 - 460 * hard), g: 0, rest: 0, slid: 0, go: 0, dead: 0,
   };
   rubble(s, rng, hard, hard < .12 ? 3 : 4);

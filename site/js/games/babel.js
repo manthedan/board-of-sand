@@ -62,7 +62,7 @@ export default {
   id: 'babel', name: 'Babel', age: 'Helsinki, 2005. The tower: Babylon, about 600 BC',
   rule: 'Let the storey go when it hangs right over the tower. What sticks out breaks off, and the next one is only as wide as what is left.',
   boonRule: 'Win inside a gate and its storey sits square on the one below, and everything above it is as wide as it again.',
-  keys: ['space', 'enter', 'down'], press: true, noTween: true, cap: .8,
+  keys: ['space', 'enter', 'down'], press: true, noTween: true,
 
   init(rng, { hard }) { const s = { P: round(340 - 90 * hard), b: round(20 - 12 * sqrt(hard)), v: round(225 + 285 * hard), t: [], p: 0, w: 0, e: 1, c: 0, L: hard < .35 ? 3 : 2, l: 0, m: 0, won: 0 }; s.l = s.L; for (let i = 0; i < BASE; i++) s.t.push([500, plan(s, i), 0, 's' + i, 0]); hang(s, 1); return s; },
   near(rng, o) { const s = this.init(rng, o); while (s.t.length < N - 1) { drop(s, tip(s)[0] + (rng.chance(.5) ? 0 : (rng.chance(.5) ? 1 : -1) * (s.b + 2 + rng.int(9)))); } s.c = 0; s.l = s.L; hang(s, 1); return { s, home: idOf(s) }; },
