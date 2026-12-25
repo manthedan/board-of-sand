@@ -117,7 +117,7 @@ function helm(s, v, hands) {
 }
 
 /* ---------- looks ---------- */
-const TINT = [M.slate, mix(M.jasper, M.bitumen, .3), M.amethyst, M.turquoise, mix(M.slate, M.jasper, .5), M.malachite], NIGHT = mix(M.lapis, '#080a22', .52), HULL = mix(M.shell, M.slate, .10), GLOW = mix(M.gold, M.shell, .35), EMBER = '#ff7a24', FIRE = mix(M.gold, M.jasper, .32), DIM = mix(M.lapis, M.shell, .24), LINE = mix(M.gold, M.shell, .4), STAR = 196;
+const TINT = [M.slate, mix(M.jasper, M.bitumen, .3), M.amethyst, M.turquoise, mix(M.slate, M.jasper, .5), M.malachite], NIGHT = mix(M.lapis, '#04083a', .7), HULL = mix(M.shell, M.slate, .10), GLOW = mix(M.gold, M.shell, .35), EMBER = '#ff7a24', FIRE = mix(M.gold, M.jasper, .32), DIM = mix(M.lapis, M.shell, .24), LINE = mix(M.gold, M.shell, .4), STAR = 196;
 const rand = (i, q) => (sin(i * 12.9898 + q * 78.233) * 43758.5453 % 1 + 1) % 1;
 /** The small stars of the field: always the same, and none where a figure has one of its own. */
 const FIELD = Array.from({ length: 46 }, (_, i) => [70 + 860 * ((i * .618034) % 1), 70 + 860 * ((i * .754878 + rand(i, 1) * .06) % 1), 5 + 8 * rand(i, 2) ** 2]);
@@ -203,7 +203,7 @@ export default {
   },
   over(g, s, pal, v, now) {
     const T = g.carve, won = !s.rocks.length;
-    for (const w of v.wave || []) { const u = (now - w.t0) / 900; if (u < 0 || u >= 1) continue; const r = w.r * (.25 + .9 * sqrt(u)); if (T) g.solid('stars ripple', { x: w.x, y: w.y, s: r * 2, z: 3, color: mix(M.shell, FIRE, .45), glow: w.k * (1 - u) ** 1.5 }); else fade(g, (1 - u) * .5 * min(1, w.k), () => ring(g, w.x, w.y, r, 4, M.shell)); }
+    for (const w of v.wave || []) { const u = (now - w.t0) / 900; if (u < 0 || u >= 1) continue; const r = min(w.r * (.25 + .9 * sqrt(u)), w.x - 4, 996 - w.x, w.y - 4, 996 - w.y); if (T) g.solid('stars ripple', { x: w.x, y: w.y, s: r * 2, z: 3, color: mix(M.shell, FIRE, .45), glow: w.k * (1 - u) ** 1.5 }); else fade(g, (1 - u) * .5 * min(1, w.k), () => ring(g, w.x, w.y, r, 4, M.shell)); }
     for (const b of bits(v, now)) { const p = flown(b, now); if (T) g.solid('bricks shard', { x: p.x, y: p.y, s: p.s * 1.25, z: p.z * 1.4 + 20, color: b.c, turn: p.a, tilt: b.a + p.a * 1.7, glow: b.hot * exp(-(now - b.t0) / 190) }); else { const q = p.s * .55; poly(g, [0, 1, 2].map(i => [p.x + cos(p.a + i * 2.1) * q, p.y - p.z * .3 + sin(p.a + i * 2.1) * q]), b.c); } }
     for (const u of v.up || []) { const t = (now - u.t0) / 700; if (t < 0 || t > 1) continue; const [X, Y] = SKY[s.k].at[u.i], q = ss(0, 1, t), x = lerp(u.x, X, q), y = lerp(u.y, Y, q) - 60 * sin(Math.PI * q) * .4; if (T) g.solid('stars halo', { x, y, s: 74 - 20 * t, z: 30 + 60 * sin(Math.PI * q), color: GLOW, glow: 40 + u.i }); else star2(g, x, y, 15, GLOW); }
     if (won) return; if (!v.calm) for (const w of v.trail || []) { const u = (now - w.t0) / 1500; if (u >= 1) continue; if (T) g.solid('stars ripple', { x: w.x, y: w.y, s: 22 + 104 * sqrt(u), z: 2, color: mix(M.shell, M.lapis, .35), glow: .40 * w.k * (1 - u) ** 1.5 }); else if (fine(g, 20, 5)) fade(g, .3 * w.k * (1 - u), () => ring(g, w.x, w.y, 13 + 40 * sqrt(u), 2.5, M.shell)); }
@@ -227,8 +227,8 @@ export default {
   wake(s, ctx) { s.go = 1; s.t = 0; s.sh = max(s.sh, s.c ? 900 : 1300); ctx.v.lit = lit(s); ctx.v.trail = []; ctx.v.tk = ctx.now; ctx.sound('slide'); },
   /** At once, until the next rock breaks or a boat is lost: how it plays itself. */
   whole(s, a, ctx) {
-    const see = witness(ctx), only = a.slot ? +a.slot.slice(1) : 0, eyes = { ...see, split(...q) { see.split(...q); done = true; }, wreck(...q) { see.wreck(...q); done = true; } }; let h = STILL, done = false; s.go = 1;
-    for (let k = 0; k < 650 && !done && !over(s); k++) { if (k % 6 === 0) h = pilot(s, only); one(s, h, eyes); } rest(s); tidy(s); return true;
+    const see = witness(ctx), only = a.slot ? +a.slot.slice(1) : 0, eyes = { ...see, split(...q) { see.split(...q); done = true; }, wreck(...q) { see.wreck(...q); done = true; } }; let h = STILL, done = false, more = 90; s.go = 1;      // more: until the pieces have drifted apart
+    for (let k = 0; k < 650 && !over(s) && (!done || more--); k++) { if (k % 6 === 0) h = pilot(s, only); one(s, h, eyes); } rest(s); tidy(s); return true;
   },
   tick(s, dt, ctx) {
     const v = ctx.v; if (over(s)) return false; if (!s.go) { if (v.tk === undefined || !ctx.hands?.fingers?.length) return false; this.wake(s, ctx); }      // it slept, and the finger is still there
