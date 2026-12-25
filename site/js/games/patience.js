@@ -35,8 +35,22 @@ function solve(s, most) {
   const follow = q => { let v = 0; for (let x = 0; x < n; x++) for (let j = 0; j < 2; j++) if (at[x] + j < size[x] && near1(rank[x][at[x] + j], q)) v += 3 - 2 * j; return v; };
   const won = go(s.r[open(s)], !!s.wild, 0, left(s), 0); return { won, move, best, sure: steps <= most };
 }
-const known = new Map();
-function way(s) { const key = `${s.c.join('/')}|${s.k.length}|${open(s)}|${s.wild}|${s.r.join()}`; let r = known.get(key); if (!r) { r = solve(s, 900); if (known.size > 60) known.clear(); known.set(key, r); } return r; }
+const known = new Map(), keyOf = s => `${s.c.join('/')}|${s.k.length}|${open(s)}|${s.wild}|${s.r.join()}`;
+function way(s) { const key = keyOf(s); let r = known.get(key); if (!r) { r = solve(s, 900); if (known.size > 60) known.clear(); known.set(key, r); } return r; }
+/** The same question put more patiently, for a hint: all ways at once, and after each step only the fifty best are kept. The answer is remembered to its end. */
+const plan = new Map();
+function patient(s) {
+  const key = keyOf(s); if (plan.has(key)) return plan.get(key); if (plan.size > 200) plan.clear(); plan.set(key, null);
+  const n = s.n, size = s.c.map(c => c.length), rank = s.c.map(c => c.map(i => s.r[i])), stock = s.k.map(i => s.r[i]).reverse(); let won = null, now = [{ at: size.map(() => 0), id: 0, r: s.r[open(s)], k: 0, rest: left(s), was: null, move: 0 }];
+  while (now.length && !won) {
+    const next = new Map(); for (const q of now) {
+      for (let x = 0; x < n && !won; x++) if (q.at[x] < size[x]) { const r = rank[x][q.at[x]]; if (!near1(r, q.r) && (q.was || !s.wild)) continue; const at = q.at.slice(); at[x]++; const t = { at, id: q.id + 6 ** x, r, k: q.k, rest: q.rest - 1, was: q, move: x }; if (!t.rest) won = t; next.set((t.id * 16 + r) * 32 + q.k, t); }
+      if (q.k < stock.length) next.set((q.id * 16 + stock[q.k]) * 32 + q.k + 1, { at: q.at, id: q.id, r: stock[q.k], k: q.k + 1, rest: q.rest, was: q, move: TURN });
+    }
+    now = [...next.values()]; for (const t of now) { t.v = -2 * t.rest - 1.4 * t.k; for (let x = 0; x < n; x++) t.v -= .12 * (size[x] - t.at[x]) ** 2; } now.sort((a, b) => b.v - a.v).splice(50);
+  }
+  if (won) { const path = [], t = copy(s); for (let q = won; q.was; q = q.was) path.push(q.move); for (const m of path.reverse()) { plan.set(keyOf(t), m); if (m === TURN) turn(t); else take(t, m, 0); } } return plan.get(key);
+}
 /** How often a hand that takes whatever fits gets stuck, in n tries. */
 function risk(s, rng, n) {
   let lost = 0; for (let t = 0; t < n; t++) { const at = s.c.map(() => 0); let r = s.r[open(s)], k = s.k.length, rest = left(s); while (rest) { const w = []; for (let x = 0; x < s.n; x++) if (at[x] < s.c[x].length && near1(s.r[s.c[x][at[x]]], r)) w.push(x); if (w.length) { const x = rng.pick(w); r = s.r[s.c[x][at[x]++]]; rest--; } else if (k) r = s.r[s.k[--k]]; else { lost++; break; } } } return lost / n;
@@ -117,7 +131,7 @@ export default {
     }
     const n = s.k.length, i = n ? s.k[n - 1] : -1, sx = STACK.x + Math.max(0, n - 1) * pitch(s);
     out.push({ id: n ? 'k' + i : 'z', x: sx, y: STACK.y - STACK.s / 2, s: STACK.s, tint: n ? stone(s, i) : bed(pal), label: n ? 'the next card of the stock' : 'the empty stock', enter: 'none', dim: n ? .7 : .35, i, kind: n ? 's' : 'z', go: n > 0 && !can(s).length && left(s) > 0, free: true });
-    const o = open(s); out.push({ id: 'k' + o, x: OPEN.x - OPEN.s / 2, y: OPEN.y - OPEN.s / 2, s: OPEN.s, tint: stone(s, o), label: 'the open card', enter: 'none', dim: .7, i: o, kind: 'o', free: true, up: layers(s.o.length - 1) });
+    const o = open(s); out.push({ id: 'k' + o, x: OPEN.x - OPEN.s / 2, y: OPEN.y - OPEN.s / 2, s: OPEN.s, tint: stone(s, o), label: 'the open card', enter: 'none', dim: .42, i: o, kind: 'o', free: true, up: layers(s.o.length - 1) });
     return out;
   },
 
@@ -133,7 +147,7 @@ export default {
   },
 
   base(g, s, pal, v, now) {
-    const { P, T, x0, y0 } = grid(s), wire = mix(pal.bg, pal.tint, .45), st = pitch(s), deep = mix(pal.bg, M.bitumen, .3), run = Math.min(24, s.run), dots = i => [OPEN.x + OPEN.s / 2 + 44 + (i % 8) * 36, OPEN.y - 40 + (i >> 3) * 40];
+    const { P, T, x0, y0 } = grid(s), wire = mix(pal.bg, pal.tint, .45), st = pitch(s), deep = mix(pal.bg, M.bitumen, .3), run = Math.min(16, s.run), sure = !v.calm && now - v.at < TWEEN * .8 ? 1 : 0, dots = i => [OPEN.x + OPEN.s / 2 + 44 + (i % 8) * 36, OPEN.y - 40 + (i >> 3) * 40];
     if (g.carve) {
       g.fillStyle = mix(pal.bg, M.bitumen, .5); g.at(-60, 11); g.fillRect(0, 0, 1000, 1000); g.at(-49, 49); g.fillStyle = mix(pal.bg, M.bitumen, .25); rr(g, 8, 8, 984, 984, 10); g.fill(); g.at(); g.solid('frame 24', { z: 0, color: pal.bg, rim: pal.tint });
       g.at(0, 7); g.fillStyle = mix(pal.tint, M.shell, .25); for (const y of [y0 - P - 5, y0 + 1]) { rr(g, x0, y, s.n * P, 5, 2); g.fill(); }      // the lowest row is the one that counts
@@ -141,13 +155,13 @@ export default {
       const r = OPEN.s / 2; g.fillStyle = bed(pal); rr(g, OPEN.x - r - 10, OPEN.y - r - 10, 2 * r + 20, 2 * r + 20, 18); g.fill(); if (s.k0 > 0) { rr(g, STACK.x - 6, STACK.y - STACK.s / 2 - 6, STACK.s + 12 + (s.k0 - 1) * st, STACK.s + 12, 14); g.fill(); } g.at();
       const under = s.o.length - 1 - (this.live(s, v, now) ? 1 : 0), from = Math.max(0, s.o.length - 10); for (let i = from; i < under; i++) g.solid('pt card', { x: OPEN.x, y: OPEN.y, s: OPEN.s, kz: LAYER / (THICK / 1000 * OPEN.s), z: FLOOR + (i - from) * LAYER, color: stone(s, s.o[i]), rim: quiet(BONE, .2), turn: ((s.o[i] * 7 % 9) - 4) * .018 });
       for (let i = 0; i < s.k.length - 1; i++) g.solid('pt card', { x: STACK.x + STACK.s / 2 + i * st, y: STACK.y, s: STACK.s, kz: LAYER * 1.6 / (THICK / 1000 * STACK.s), z: FLOOR + i * LAYER, color: stone(s, s.k[i]), rim: BONE });
-      for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run % 16 || run >= 16, card = s.o[s.o.length - run + i]; g.solid('b stud', { x, y, s: on ? 34 : 24, z: 0, color: on ? stone(s, card ?? 0) : M.bitumen, rim: on ? M.shell : wire, glow: on && run > 4 ? .25 : 0 }); }
+      for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run - sure, card = s.o[s.o.length - run + i]; g.solid('b stud', { x, y, s: on ? 34 : 24, z: 0, color: on ? stone(s, card ?? 0) : M.bitumen, rim: on ? M.shell : wire, glow: on && run > 4 ? .25 : 0 }); }
       return;
     }
     tray(g, pal); g.fillStyle = mix(pal.bg, pal.tint, .16); rr(g, x0 - 4, y0 - P - 4, s.n * P + 8, P + 8, 16); g.fill();
     g.fillStyle = deep; rr(g, OPEN.x - 105, OPEN.y - 105, 210, 210, 22); g.fill();
     for (let i = 0; i < s.k.length - 1; i++) { g.fillStyle = shade(BONE, -.12 - (i & 1) * .05); rr(g, STACK.x + i * st, STACK.y - STACK.s / 2, STACK.s, STACK.s, 16); g.fill(); g.fillStyle = quiet(stone(s, s.k[i]), .15); rr(g, STACK.x + i * st + 8, STACK.y - STACK.s / 2 + 8, STACK.s - 16, STACK.s - 16, 12); g.fill(); }
-    for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run % 16 || run >= 16, card = s.o[s.o.length - run + i]; if (on) disc(g, x, y, 15, M.shell); disc(g, x, y, on ? 11 : 7, on ? stone(s, card ?? 0) : wire); }
+    for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run - sure, card = s.o[s.o.length - run + i]; if (on) disc(g, x, y, 15, M.shell); disc(g, x, y, on ? 11 : 7, on ? stone(s, card ?? 0) : wire); }
   },
   /** Which side is up: a card of the stock shows its back until it is half way over. */
   shown(slot, v, now) { if (slot.kind === 's') return false; const e = v.flew?.[slot.i]; return !(e?.turned && !v.calm && easeOut(clamp((now - e.t0) / TWEEN)) < .5); },
@@ -220,7 +234,7 @@ export default {
     if (this.status(s)) s.wild = 1; return say + '.';
   },
   auto(s) {
-    if (this.status(s)) return null; let { move } = way(s); if (move === TURN && !s.k.length) move = can(s)[0];
+    if (this.status(s)) return null; const w = way(s); let move = w.won ? w.move : patient(s) ?? w.move; if (move === TURN && !s.k.length) move = can(s)[0];
     const { P, x0, y0 } = grid(s); return move === TURN ? { type: 'tap', slot: 'k' + s.k.at(-1), x: STACK.x + (s.k.length - 1) * pitch(s) + STACK.s / 2, y: STACK.y } : { type: 'tap', slot: 'k' + s.c[move][0], to: 'k' + open(s), x: x0 + (move + .5) * P, y: y0 - P / 2 };
   },
 };
