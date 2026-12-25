@@ -42,6 +42,7 @@ export default {
   boon(s, slotId, ctx) -> string    // the player won inside that slot: a strong, helpful, immediate effect. Returns what happened, one short sentence
   stake(s, slotId) -> string        // finishes the sentence "Win here, and ___." seen from inside the slot, no capital, no full stop
   auto(s, rng) -> action | null     // a good next action: used for hints, for boards that play themselves, and for tests
+  toward(s, slotId, dir) -> slotId  // optional, for the keyboard's cursor: the next slot 'left', 'right', 'up' or 'down' of this one, where the nearest on the screen is not it (cells that lie aslant)
 }
 ```
 
