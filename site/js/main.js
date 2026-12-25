@@ -123,7 +123,14 @@ const shared = () => (world.law === 'mixed' && lamps.on && engine.cam.place ? [e
 function sight() { const all = shared(); if (all.length) lamps.look(all.flatMap(c => [c.addr, ...cellsOf(c).map(([, a]) => a)])); spread(); }
 function spread() {
   for (const c of shared()) { const m = new Map(); for (const [id, a] of cellsOf(c)) if (lamps.n(a)) m.set(id, lamps.n(a)); c.v.lamps = m.size ? m : null; }
-  const c = engine.cam.place?.core, n = c && shared().includes(c) && mem.begun && !c.over ? lamps.others(c.addr) : 0; if (n && !met.has(c.addr) && engine.settled && !engine.lock && !$('say').classList.contains('on')) { met.add(c.addr); say(n === 1 ? 'Somebody has won this board, and left a lamp.' : `${Num(n)} others have won this board, and left their lamps.`); }
+  before();
+}
+/** Those who have been on this very board, once, when there is quiet to say it. */
+let waiting = 0;
+function before() {
+  clearTimeout(waiting); const c = engine.cam.place?.core, n = c && mem.begun && !c.over && !met.has(c.addr) && shared().includes(c) ? lamps.others(c.addr) : 0; if (!n) return;
+  if (!engine.settled || engine.lock || document.body.classList.contains('dark') || $('book').open || $('say').classList.contains('on')) { waiting = setTimeout(before, 700); return; }
+  met.add(c.addr); say(n === 1 ? 'Somebody has won this board, and left a lamp.' : `${Num(n)} others have won this board, and left their lamps.`);
 }
 /** A board is won: a lamp for whoever comes after you, if that is what you want. The first time you are asked. */
 function lamp(core) { if (!lamps.on || world.law !== 'mixed' || world.well?.of(core)) return; if (mem.lamps?.yes) lamps.light(core.addr); else if (mem.lamps?.yes === undefined) undecided ||= core.addr; }

@@ -65,9 +65,10 @@ class Shafts extends Well {
   state(core, slot) { return stateOf(core.s, slot); }
   open(core, slot) { return !(this.of(core)?.hub) || this.state(core, slot) === 'open'; }
   closed(core, slot) {
-    if (slot === 'last') return 'Before this month there were no days.'; const d = core.s.days[slot]; if (!d) return `That day has not come.${slot === idOf(new Date(+clock.now() + 864e5)) ? ` It opens ${untilTomorrow()}.` : ''}`;
+    if (slot === 'last') return 'Before this month there were no days.'; const d = core.s.days[slot]; if (!d) return this.shut(slot);
     core.s.done = slot; this.turned = core; return `${called(slot)}: ${this.sum(d)}`;      // its lamps are shown beside the board
   }
+  shut(slot) { return `That day has not come.${slot === idOf(new Date(+clock.now() + 864e5)) ? ` It opens ${untilTomorrow()}.` : ''}`; }
   sum(d) { return d.home ? `you came up from ${floorsOf(d.floors)} down${d.lamps ? ` with ${NUM[d.lamps]} ${d.lamps === 1 ? 'lamp' : 'lamps'}` : ', out of the dark'}.` : `the dark came on floor ${d.to} of ${d.floors}.`; }
   mayDeal(e, core) { if (this.of(core).hub) { e.hooks.say?.('What a day holds is the same for everybody. It cannot be dealt again.'); return false; } return super.mayDeal(e, core); }
 
@@ -83,7 +84,7 @@ class Shafts extends Well {
   inside(core, slot) {
     if (!this.of(core).hub) return super.inside(core, slot); if (slot === 'last') return { what: monthName(+core.addr - 1), tells: this.open(core, slot) ? 'The month before lies inside this one.' : 'Before this month there were no days.' };
     const s = core.s, d = s.days[slot], r = s.runs[slot], is = this.state(core, slot), now = slot === idOf(clock.now()), what = now ? `Today, ${called(slot)}` : called(slot);
-    return { what, tells: d ? `The shaft of ${GAMES[d.game]?.name.replace(/^The /, 'the ') || 'a game'}: ${this.sum(d)}` : is === 'ahead' ? 'That day has not come.' : r ? `You have begun it. ${this.lit(r) ? `${NUM[this.lit(r)][0].toUpperCase()}${NUM[this.lit(r)].slice(1)} ${this.lit(r) === 1 ? 'lamp burns' : 'lamps burn'}.` : 'No lamp burns.'}` : `The shaft of ${this.called(slot)}, ${floorsOf(this.run(slot).floors)} deep. ${now ? 'One try.' : 'You missed it, but it is still open.'}` };
+    return { what, tells: d ? `The shaft of ${GAMES[d.game]?.name.replace(/^The /, 'the ') || 'a game'}: ${this.sum(d)}` : is === 'ahead' ? this.shut(slot) : r ? `You have begun it. ${this.lit(r) ? `${NUM[this.lit(r)][0].toUpperCase()}${NUM[this.lit(r)].slice(1)} ${this.lit(r) === 1 ? 'lamp burns' : 'lamps burn'}.` : 'No lamp burns.'}` : `The shaft of ${this.called(slot)}, ${floorsOf(this.run(slot).floors)} deep. ${now ? 'One try.' : 'You missed it, but it is still open.'}` };
   }
 }
 

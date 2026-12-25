@@ -197,8 +197,8 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #cards p { font-size: 15px; line-height: 1.38; }
 #cards .boon { color: var(--gold); margin-top: 5px; }
 #cards .go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-#cards .go button { min-height: 36px; padding: 0 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; font-size: 14.5px; }
-#cards .go button:hover { background: var(--lapis); box-shadow: none; }
+#cards .go button, #book-lamps button { min-height: 36px; padding: 0 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(236 228 211 / .3); font-weight: 600; font-size: 14.5px; }
+#cards .go button:hover, #book-lamps button:hover { background: var(--lapis); box-shadow: none; }
 
 /* tall, low and wings are chosen in main.js, plan(): whichever leaves the largest board */
 .tall #thread, .low #thread { padding: 0; margin: 2px 0 0; -webkit-mask: none; mask: none; }
@@ -290,6 +290,6 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 /* ---------- the lamps of strangers ---------- */
 #run .all { flex: 0 0 100%; font-size: 14px; color: var(--quiet); } #run .all:empty { display: none; }
 #law .leaving { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; margin-bottom: 6px; color: var(--shell); }
-#book-lamps { max-width: 42em; margin: -14px 0 24px; } #book-lamps button { margin-left: .3em; }
+#book-lamps { max-width: 42em; margin: -12px 0 24px; } #book-lamps button { margin-left: .5em; }
 #offers .tell { justify-self: start; padding: 8px 18px 10px; }
 .tall #offers:has(.tell), .low #offers:has(.tell) { display: block; } .tall #offers .tell, .low #offers .tell { padding: 5px 14px 6px; }

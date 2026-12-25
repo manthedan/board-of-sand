@@ -2,12 +2,12 @@
 // A new list is a new worker. It fetches what has changed while the old one goes on serving the old files, and it takes over when the page is next opened: never half of one and half of the other.
 const FILES = {
   "board-of-sand.webmanifest": 'cd0c42bef909255a',
-  "css/style.css": 'd54ec9c4a545c742',
+  "css/style.css": '56b98416fd51f68a',
   "fonts/piazzolla-italic.woff2": 'a649826fa43a25cf',
   "fonts/piazzolla.woff2": '68a923967d95c2be',
   "": 'efc8a2f1842d1b04',
   "js/audio.js": 'a54340bf55b49cee',
-  "js/day.js": '4dc99ed77afb1e21',
+  "js/day.js": '738b22af86c9a827',
   "js/descent.js": 'ef32fc95fb5ecc63',
   "js/engine.js": 'babd57fc7958de2b',
   "js/games/2048.js": '77149ed0d0079507',
@@ -43,9 +43,9 @@ const FILES = {
   "js/games/ur.js": '376d9d1e82a55051',
   "js/games/well.js": 'cdfc0e933ce36d58',
   "js/games/word.js": 'e958f8ade44cf92e',
-  "js/lamps.js": '06dce11a51641b6c',
+  "js/lamps.js": 'ffef8e724e06e4f5',
   "js/lib.js": '3f7daff9efcddf94',
-  "js/main.js": '82ca8d37b51f871f',
+  "js/main.js": 'ee3b5f69f05d91bc',
   "js/map.js": '00462c19775386f3',
   "js/mirror.js": '0bdf399ddbc0c647',
   "js/omens.js": 'd1512e2730b6c1ba',
@@ -84,7 +84,7 @@ const FILES = {
   "js/stage/sand-shade.js": '70376f0f2751ff9c',
   "js/stage/sand-title.js": 'fd25fe2cf7ab52de',
   "js/stage/sand.js": '923a7c9b6de3e28b',
-  "js/stage/stage.js": 'a8df3f20c37772a0',
+  "js/stage/stage.js": '4fb24011f0805897',
   "js/stage/stone.js": 'a487fc2150826a55',
   "js/stage/window.js": '5afad09926507923',
   "js/vendor/three.core.min.js": '61ba0df005b05991',
@@ -92,7 +92,7 @@ const FILES = {
   "js/world.js": '1549b959221e428e',
   "share/icon-48.png": 'cea2ae2408af39fd'
 };
-const SEAL = 'f2ef057724';
+const SEAL = '16f5a31906';
 const CACHE = 'board-of-sand', at = f => new URL(f, registration.scope).href, key = f => at(f) + '?' + FILES[f];
 const digest = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
 /** A page that comes from here asks for its files under the name of its version, ~seal/js/main.js. Safari keeps the scripts it has seen in this window, whatever it is told, and under one name for two versions it would go on with the old ones among the new. */

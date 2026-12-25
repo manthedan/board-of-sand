@@ -7,8 +7,10 @@ const CLAY = mix(M.jasper, M.shell, .34);
 /** A lamp or two on the corner of a cell, for boards and for stone alike: one, some, many. z: how high it stands there. */
 export function dish(g, n, z = 0) {
   for (let i = 0; i < (n > 9 ? 3 : n > 1 ? 2 : 1); i++) {
-    const x = 905 - i * 175, y = 95 - (i & 1) * 28, r = 78 - i * 8;
-    if (g.carve) { g.at(z - 6, 46); disc(g, x, y, r, CLAY); g.at(z + 40, 5); disc(g, x, y, r * .72, mix(CLAY, M.bitumen, .5)); g.at(); g.solid('flame', { x, y, z: z + 44, s: 330 - i * 40, glow: 0 }); continue; }
+    const x = 895 - i * 172, y = 98 - (i & 1) * 26, r = 78 - i * 6;
+    if (g.carve) {      // the lamp of the well, only small
+      const S = r * 2.7, turn = .5 - i * .55; g.solid('lamp', { x, y, s: S, z, turn, color: CLAY }); g.solid('oil', { x, y, s: S, z, turn, color: M.bitumen, glow: 1 }); g.solid('flame', { x: x + Math.sin(turn) * .425 * S, y: y + Math.cos(turn) * .425 * S, z: z + .25 * S, s: S * 1.15, glow: 0 }); continue;
+    }
     disc(g, x, y, r, CLAY); disc(g, x, y, r * .72, mix(CLAY, M.bitumen, .55)); g.fillStyle = '#ffc45a'; g.beginPath(); g.moveTo(x, y - r * 1.5); g.quadraticCurveTo(x + r * .75, y - r * .1, x, y + r * .42); g.quadraticCurveTo(x - r * .75, y - r * .1, x, y - r * 1.5); g.fill();
   }
 }

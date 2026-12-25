@@ -265,7 +265,7 @@ export class Stage extends Engine {
   }
 
   /** The lamps that others have left on a cell, cut once and kept. */
-  dish(n, top) { const k = n > 9 ? 10 : n > 1 ? 2 : 1, z = Math.round(top), key = k + '/' + z, all = this.dishes ||= new Map(); let l = all.get(key); if (!l) { const C = this.carver; C.reset(1); dish(C, k, z); if (all.size > 200) all.clear(); all.set(key, l = this.flat(C.ops, M.jasper, 10)); } return l; }
+  dish(n, top) { const k = n > 9 ? 10 : n > 1 ? 2 : 1, z = Math.round(top), key = k + '/' + z, all = this.dishes ||= new Map(); let l = all.get(key); if (!l) { const C = this.carver; C.reset(1); dish(C, k, z); l = this.flat(C.ops, M.jasper, 10); if (this.pool.models.has('flame')) { if (all.size > 200) all.clear(); all.set(key, l); } } return l; }
 
   /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view.
       This runs for every cell in sight in every frame of a flight, so it works in plain numbers (12 of them: three rows of a matrix) and makes nothing that has to be thrown away. */
