@@ -193,9 +193,8 @@ export default {
   act(s, a, ctx) {
     if (this.status(s)) return false; const { v, now } = ctx;
     if (a.type === 'key' && a.key === 'space') return this.draw(s, ctx);
-    if (a.type !== 'tap' || !a.slot) return false; if (a.slot[0] !== 'k') return false;
-    const i = +a.slot.slice(1); if (i === s.k.at(-1)) return this.draw(s, ctx);
-    const at = find(s, i); if (!at) return false; const x = at[0], f = s.c[x][0];
+    if (a.type !== 'tap') return false; const i = a.slot?.[0] === 'k' ? +a.slot.slice(1) : -1; if (i >= 0 && i === s.k.at(-1)) return this.draw(s, ctx);
+    const { P, x0, y0 } = grid(s), at = find(s, i), x = at ? at[0] : a.y < y0 ? Math.floor((a.x - x0) / P) : -1, f = s.c[x]?.[0]; if (f === undefined) return false;      // the last card may still hang in the air where the next is tapped
     if (!fits(s, f)) { v.no = { i: f, t0: now }; ctx.sound('no'); ctx.say(`${s.r[f]} does not fit on ${s.r[open(s)]}.`); return false; }      // anywhere in a column means its lowest card
     take(s, x, 0, v, now); ctx.sound('place', { k: s.run }); if (!left(s) && s.run > 4) ctx.say(`${Num(s.run)} cards in one run.`); return true;
   },
