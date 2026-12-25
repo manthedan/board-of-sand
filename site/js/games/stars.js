@@ -104,14 +104,18 @@ function pilot(s, only) {
   if (flee && soon < 620) { if (s.x < 130) flee[0] += .8; if (s.x > 870) flee[0] -= .8; if (s.y < 130) flee[1] += .8; if (s.y > 870) flee[1] -= .8; return { a: atan2(flee[1], flee[0]), p: 1, sling: true, i: best?.i }; }
   return best ? { a: best.a, p: best.d > 470 ? .7 : 0, sling: abs(wrap(best.a - s.a)) < .5, i: best.i } : STILL;
 }
+/** Two thumbs on the glass: the one that moved last has the say. */
+function thumb(L, v) { if (!L?.length) return null; const was = v.at || {}, at = v.at = {}; let f = L.find(q => q.id === v.thumb) || L.at(-1); for (const q of L) { const w = was[q.id]; if (w && hypot(q.x - w[0], q.y - w[1]) < 3) at[q.id] = w; else { at[q.id] = [q.x, q.y]; f = q; } } v.thumb = f.id; return f; }
+/** A key that is only touched turns a little; one that stays down turns quickly. */
+const firm = (t, now) => (t ? lerp(.26, 1, ss(40, 300, now - t)) : 0);
 /** What the hands on the page want of the boat: a finger on the board is where to; one that came down beside it is a stick, and says which way. */
-function helm(s, v, hands) {
-  const f = hands?.fingers?.at(-1), k = hands?.keys || {};
+function helm(s, v, hands, now) {
+  const f = thumb(hands?.fingers, v), k = hands?.keys || {};
   if (f) {
     if (f.x0 >= 0 && f.x0 <= 1000 && f.y0 >= 0 && f.y0 <= 1000) { v.stick = null; return toward(s, f.x, f.y); }
     const o = v.stick?.id === f.id ? v.stick : (v.stick = { id: f.id, x: f.x0, y: f.y0, a: null }), dx = f.x - o.x, dy = f.y - o.y, d = hypot(dx, dy); if (d > 150) { o.x = f.x - dx / d * 150; o.y = f.y - dy / d * 150; } if (d > 16) o.a = atan2(dy, dx); return { a: o.a ?? s.a, p: ss(34, 118, d), sling: true };
   }
-  v.stick = null; if (v.led) return toward(s, v.led[0], v.led[1]); const turn = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+  v.stick = null; if (v.led) return toward(s, v.led[0], v.led[1]); const turn = firm(k.right, now) - firm(k.left, now);
   if (turn || k.up || k.down || k.space || k.enter) { s.tap = null; return { a: null, p: 0, turn, push: !!k.up, brake: !!k.down, sling: !!(k.space || k.enter) }; }
   if (s.tap) { const [x, y, i] = s.tap, r = i && s.rocks.find(r => r.i === i); return r ? { a: lead(s, r).a, p: 0, sling: abs(wrap(lead(s, r).a - s.a)) < .3 } : toward(s, x, y); } return STILL;
 }
@@ -126,11 +130,11 @@ const LUMP = Array.from({ length: 3 }, (_, q) => Array.from({ length: 11 }, (_, 
 const witness = ctx => {
   const v = ctx.v, now = ctx.now, wave = (x, y, r, k = 1) => { const L = v.wave = (v.wave || []).filter(w => now - w.t0 < 900); if (L.length < 14) L.push({ t0: now, x, y, r, k }); };
   return {
-    sling(s) { v.slung = now; if (s.c % 2) ctx.sound('tick'); }, miss(s, x, y) { v.run = -1; wave(x, y, 26, .35); }, knock(s, x, y, k) { if (k > .09) { wave(x, y, 40, .5); chips(v, now, x, y, M.slate, 2, round(x), .5); } }, ward(s, x, y) { v.warded = now; wave(x, y, 60, .8); ctx.sound('reply'); },
+    sling(s) { v.slung = now; if (s.c % 2) ctx.sound('tick'); }, miss(s, x, y) { v.tune = -1; wave(x, y, 26, .35); }, knock(s, x, y, k) { if (k > .09) { wave(x, y, 40, .5); chips(v, now, x, y, M.slate, 2, round(x), .5); } }, ward(s, x, y) { v.warded = now; wave(x, y, 60, .8); ctx.sound('reply'); },
     split(s, r, kids, ux, uy) {
-      v.hit = now; v.run = min(13, (v.run ?? -1) + 1); ctx.sound('string', { k: v.run }); if (r.z < 2) ctx.sound('drop'); const R = ROCK[r.z]; chips(v, now, r.x, r.y, TINT[r.t], [15, 11, 9][r.z], r.i, 1, R * .5); wave(r.x, r.y, R * 1.7, 1); v.born = (v.born || []).filter(b => now - b.t0 < 400); for (const k of kids) v.born.push({ t0: now, i: k.i, x: r.x, y: r.y }); shine(s, v, now, r.x, r.y);
+      v.hit = now; v.tune = min(13, (v.tune ?? -1) + 1); ctx.sound('string', { k: v.tune }); if (r.z < 2) ctx.sound('drop'); const R = ROCK[r.z]; chips(v, now, r.x, r.y, TINT[r.t], [15, 11, 9][r.z], r.i, 1, R * .5); wave(r.x, r.y, R * 1.7, 1); v.born = (v.born || []).filter(b => now - b.t0 < 400); for (const k of kids) v.born.push({ t0: now, i: k.i, x: r.x, y: r.y }); shine(s, v, now, r.x, r.y);
     },
-    wreck(s, r) { v.hit = now; v.run = -1; v.lost = now; chips(v, now, s.x, s.y, HULL, 16, s.c + 3, 1.2, 10); wave(s.x, s.y, 170, 1.4); ctx.sound('no'); }, launch(s) { v.came = now; v.trail = []; wave(s.x, s.y, 120, 1); ctx.sound('place'); },
+    wreck(s, r) { v.hit = now; v.tune = -1; v.lost = now; chips(v, now, s.x, s.y, HULL, 16, s.c + 3, 1.2, 10); wave(s.x, s.y, 170, 1.4); ctx.sound('no'); }, launch(s) { v.came = now; v.trail = []; wave(s.x, s.y, 120, 1); ctx.sound('place'); },
   };
 };
 /** New stars in the picture: out of the dust something goes up to where each belongs. */
@@ -233,7 +237,7 @@ export default {
   tick(s, dt, ctx) {
     const v = ctx.v; if (over(s)) return false; if (!s.go) { if (v.tk === undefined || !ctx.hands?.fingers?.length) return false; this.wake(s, ctx); }      // it slept, and the finger is still there
     if (!(abs(ctx.now - (v.tk ?? -1e9)) <= 600)) { rest(s); tidy(s); v.tk = ctx.now; v.led = null; return true; }      // you have been away: it waits for you
-    const d = clamp(dt, 0, 100), h = helm(s, v, ctx.hands), see = witness(ctx), n = s.rocks.length * 8 + s.boats; v.tk = ctx.now; s.t += d; if (s.tap && !(ctx.hands?.fingers?.length)) { s.tap[3] -= d; if (s.tap[3] <= 0) s.tap = null; }
+    const d = clamp(dt, 0, 100), h = helm(s, v, ctx.hands, ctx.now), see = witness(ctx), n = s.rocks.length * 8 + s.boats; v.tk = ctx.now; s.t += d; if (s.tap && !(ctx.hands?.fingers?.length)) { s.tap[3] -= d; if (s.tap[3] <= 0) s.tap = null; }
     while (s.t >= DT) { s.t -= DT; one(s, h, see); if (over(s)) { rest(s); break; } } s.t = round(s.t * 100) / 100; tidy(s); wake(s, v, ctx.now);
     if (!s.rocks.length) { ctx.sound('clear'); ctx.say?.(SKY[s.k].name + ' stands in the sky.'); } return n !== s.rocks.length * 8 + s.boats;
   },

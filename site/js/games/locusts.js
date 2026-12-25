@@ -5,7 +5,7 @@ import { place, raised } from '../stage/place.js';
 
 const DT = 4, N = 8;      // one step of time; ears of barley
 const SIDE = 52, FIELD = 772, STAND = 812, HAND = 758, EAT = 850, ROOT = 962;      // the frame; where the swarm may not come; where the slinger stands, and the bullet leaves the sling; where a locust eats, and where the barley grows
-const SHOT = 1.05, FAST = 3.4, KEYS = .74, NEAR = 84, FAR = 916;      // units a millisecond: a bullet, the slinger after a finger and after a key; how far the slinger may go
+const SHOT = 1.05, FAST = 3.4, KEYS = .95, NEAR = 84, FAR = 916;      // units a millisecond: a bullet, the slinger after a finger and after a key; how far the slinger may go
 const SHIVER = 720, BITE = 300, HOME = 1700, LAST = 1500;      // milliseconds: before it leaves, at the ear, and back again; how long what has fallen is still to be seen
 const FORM = { 4: [106, 144, 126], 5: [98, 128, 116], 6: [88, 116, 104] };      // by how many stand in a row: how large each is, and how far it is to the next, across and down
 const size = s => FORM[s.n][0], left = s => { let n = 0; for (const w of s.w) if (w) n++; return n; }, over = s => !left(s) || !!s.sat || !s.ears.some(e => e);
@@ -101,9 +101,9 @@ function heading(s, f) {
 }
 /** What the page hears and sees. */
 const witness = ctx => {
-  const v = ctx.v, now = ctx.now, start = (x, y, k) => { (v.push = (v.push || []).filter(p => now - p.t0 < 700)).push({ t0: now, x, y, k }); }, note = () => { v.run = Math.min(13, (v.run ?? -1) + 1); ctx.sound('string', { k: v.run }); };
+  const v = ctx.v, now = ctx.now, start = (x, y, k) => { (v.push = (v.push || []).filter(p => now - p.t0 < 700)).push({ t0: now, x, y, k }); }, note = () => { v.tune = Math.min(13, (v.tune ?? -1) + 1); ctx.sound('string', { k: v.tune }); };
   return {
-    sling() { v.slung = now; ctx.sound('tick'); }, turn() {}, shiver(s, i) { ctx.sound('turn'); }, dive(s, i) { ctx.sound('slide'); }, call(s) { v.called = now; ctx.sound('string', { k: 0 }); }, miss() { v.run = -1; },
+    sling() { v.slung = now; ctx.sound('tick'); }, turn() {}, shiver(s, i) { ctx.sound('turn'); }, dive(s, i) { ctx.sound('slide'); }, call(s) { v.called = now; ctx.sound('string', { k: 0 }); }, miss() { v.tune = -1; },
     eat(s, e) { v.eaten = { t0: now, e }; ctx.sound('no'); }, back(s, e, x, y) { v.given = { t0: now, e, x, y }; ctx.sound('place'); }, sat() { v.hit = now; ctx.sound('no'); },
     hit(s, i, k, x, y, bx, by) { v.hit = now; note(); start(x, y, s.w[i] ? 9 : 22); if (s.w[i]) chips(v, now, bx, by, k > 3 ? QUEEN : BRONZE, 7, i); else fell(v, now, s, i, k, x, y, (x - bx) / 60); },
   };
@@ -233,11 +233,13 @@ export default {
     const see = witness(ctx); s.go = 1; s.shots = []; s.q = FAST; s.to = clamp(a.a ?? a.x ?? s.p, NEAR, FAR); let k = 0; while (!over(s) && k++ < 250 && (Math.abs(s.to - s.p) > 1 || s.load)) one(s, see, false);
     s.one = 1; k = 0; do one(s, see, false); while (!over(s) && s.shots.length && k++ < 300); rest(s); return true;
   },
+  /** Two thumbs on the glass: the one that moved last has the say. */
+  thumb(L, v) { if (!L?.length) return null; const was = v.at || {}, at = v.at = {}; let f = L.find(q => q.id === v.thumb) || L.at(-1); for (const q of L) { const w = was[q.id]; if (w !== undefined && Math.abs(q.x - w) < 3) at[q.id] = w; else { at[q.id] = q.x; f = q; } } v.thumb = f.id; return f; },
   tick(s, dt, ctx) {
     const v = ctx.v; if (over(s)) return false; if (!s.go) { if (v.tk === undefined || !ctx.hands?.fingers?.length) return false; s.go = 1; v.tk = ctx.now; }      // it slept, and the finger is still there
     if (!(Math.abs(ctx.now - (v.tk ?? -1e9)) <= 600)) { rest(s); v.tk = ctx.now; v.led = null; return true; }      // you have been away: it waits for you
-    const h = ctx.hands, f = h?.fingers?.at(-1), k = h?.keys || {}, way = (k.right ? 1 : 0) - (k.left ? 1 : 0), x = f ? f.x : v.led, n = left(s) + s.c + s.ears.filter(e => e === 1).length * 1e4, d = clamp(dt, 0, 100);
-    if (x != null) { s.to = clamp(x, NEAR, FAR); s.q = FAST; } else if (way) { s.q = KEYS; s.to = clamp(s.p + way * 60, NEAR, FAR); } else if (s.q === KEYS) s.to = s.p;
+    const h = ctx.hands, f = this.thumb(h?.fingers, v), k = h?.keys || {}, firm = t => (t ? lerp(.3, 1, ss(40, 260, ctx.now - t)) : 0), way = firm(k.right) - firm(k.left), x = f ? f.x : v.led, n = left(s) + s.c + s.ears.filter(e => e === 1).length * 1e4, d = clamp(dt, 0, 100);
+    if (x != null) { s.to = clamp(x, NEAR, FAR); s.q = FAST; } else if (way) { s.q = KEYS * Math.abs(way); s.to = clamp(s.p + Math.sign(way) * 60, NEAR, FAR); v.keyed = 1; } else if (v.keyed) { s.to = s.p; v.keyed = 0; }
     const slings = x != null || !!(k.space || k.up || k.enter), see = witness(ctx); v.tk = ctx.now; v.bt = (v.bt || 0) + d; s.t += d; while (s.t >= DT) { s.t -= DT; one(s, see, slings); if (over(s)) { s.t = 0; s.shots = []; break; } }
     s.p = Math.round(s.p * 100) / 100; if (!left(s)) ctx.sound('clear'); return n !== left(s) + s.c + s.ears.filter(e => e === 1).length * 1e4 || over(s);
   },
