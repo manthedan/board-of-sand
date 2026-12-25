@@ -24,6 +24,7 @@ export default {
   drag: true,               // optional: get {type:'drag'} events instead of {type:'swipe'}
   tween: 190,               // optional: ms for slots to glide to new places
   noTween: true,            // optional: you animate slots yourself
+  press: true,              // optional: for games on a clock that need to feel a finger or a key for as long as it is down. See Hands that stay
   ambient: false,           // optional: set if auto() is too slow or silly for background play
 
   init(rng, {hard, pure}) -> s      // fresh board. s is plain JSON. hard is 0..1
@@ -81,11 +82,22 @@ through `keys`, or because taps on slots are enough (the engine has its own curs
 Every hint must be an action that `act` accepts. For moves that need two taps, `act` keeps a selection in
 `s`, and `auto` returns the next tap needed.
 
+### hands that stay
+For a game with `press: true` (a flipper, a jump that is higher the longer you press):
+- A finger or the mouse is offered to `act` the moment it lands: `{type:'press', x, y, slot, id}`. Return true, and it is the game's until it lifts: no tap, no drag, no swipe, and no way in by holding. Return false,
+  and it is a finger like any other. A second finger is offered too, so two thumbs can play. While the board runs you should take every press; on a board at rest think about what a tap on a cell ought to mean.
+- Presses **beside** the board are offered as well (x, y outside 0..1000, slot null): on a phone held upright there is room for two thumbs below it. If you refuse, such a tap means "out" as it always did.
+- A key in `keys` comes once, when it goes down, never repeated.
+- `ctx.hands` says what is down now: `{ keys: {left: since when}, fingers: [{id, x, y, x0, y0, t}] }`, only what this game has taken, already empty when the board is left, another cell is being chosen, the window loses the
+  keyboard or two fingers take the camera. Read it in `tick`, always with `?.` (the checks have none), and never keep it in `s`. There is no event for letting go: `tick` sees that nothing is down any more.
+- `tick` stands still while somebody chooses a cell or reads the Atlas, and `ctx.now` goes on. Count your own time in `dt`.
+- `auto` cannot hold anything down: it returns an action with a mark of your own (`step: 1`) that plays a whole move at once, as `bricks.js` does.
+
 ### ctx
-`ctx.rng` (deterministic; use it for all chance), `ctx.v`, `ctx.now` (ms),
+`ctx.rng` (deterministic; use it for all chance), `ctx.v`, `ctx.now` (ms), `ctx.hands` (above),
 `ctx.say(text)`, `ctx.sound(name)` with name one of: `place` (your ordinary move), `reply` (the
 opponent's), `slide`, `turn` (rotate), `clear` (something good: a line, a capture), `tick` (tiny), `no`
-(refused), `dice`, `drop`. `v.exitTo = {[slotId]: {x, y, s}}` set during act makes a slot that disappears
+(refused), `dice`, `drop`, `string` (one note of a tune: `ctx.sound('string', { k })`, k from 0 to 13 up the scale). `{ k }` with `place` and `clear` makes each of a run a step higher. `v.exitTo = {[slotId]: {x, y, s}}` set during act makes a slot that disappears
 glide there first (2048 merges).
 `v` is scratch space for this board's look only. It is never saved and may vanish at any time.
 

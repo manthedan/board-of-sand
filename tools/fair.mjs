@@ -5,10 +5,10 @@
 // fresh one, so the careless hand may slip a little more often (dead: over within three moves).
 // A rescue is fair if it is about as good a fight as a fresh board: never won by the rescue itself, seldom over at once, and neither hopeless nor a walk.
 import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import os from 'node:os';
-import { Rng, hash, palette, M } from '../site/js/lib.js'; import { play, quiet, settle } from './laws/hand.mjs';
+import { Rng, hash, palette, M } from '../site/js/lib.js'; import { play, quiet, settle } from './laws/hand.mjs'; import { GAMES as ALL } from '../site/js/games/index.js';
 const SEED = (process.argv.find(a => a.startsWith('seed=')) || process.env.FAIR_SEED || '').replace('seed=', '');
 // not the word: after a loss it is one more try with all that is known already, so it is short and mostly won, and that is as it should be
-const GAMES = ['tictactoe', 'four', 'reversi', 'mancala', 'ur', 'chess', '2048', 'tetris', 'snake', 'mines', 'pegs', 'morris', 'hex', 'bricks', 'gems', 'mahjong', 'patience', 'kin'], J = JSON.stringify, pal = palette(M.lapis);
+const GAMES = Object.values(ALL).filter(g => g.wound && g.id !== 'word').map(g => g.id), J = JSON.stringify, pal = palette(M.lapis);
 
 /* ---------- one game ---------- */
 const rate = (a, f) => (a.length ? Math.round(100 * a.filter(f).length / a.length) : 0), mid = a => a.slice().sort((x, y) => x - y)[a.length >> 1] ?? 0, copy = s => JSON.parse(J(s)), HARD = [.15, .4, .7, 1];

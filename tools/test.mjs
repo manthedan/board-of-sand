@@ -11,7 +11,7 @@ const ids = process.argv.slice(2); let bad = 0;
 for (const id of ids) {
   const G = (await import(pathToFileURL(path.join(dir, id + '.js')))).default;
   const errs = new Map(), err = m => errs.set(m, (errs.get(m) || 0) + 1);
-  const ctx = (n, v = {}) => ({ rng: new Rng(n), v, now: n * 100, level: 0, say() {}, sound(x) { if (!['place', 'reply', 'slide', 'turn', 'clear', 'tick', 'no', 'dice', 'drop'].includes(x)) err('unknown sound ' + x); } });
+  const ctx = (n, v = {}) => ({ rng: new Rng(n), v, now: n * 100, level: 0, say() {}, sound(x) { if (!['place', 'reply', 'slide', 'turn', 'clear', 'tick', 'no', 'dice', 'drop', 'string'].includes(x)) err('unknown sound ' + x); } });
   for (const k of ['id', 'name', 'age', 'rule', 'boonRule']) if (typeof G[k] !== 'string') err('missing ' + k);
   if (G.id !== id) err('id does not match file name');
   for (const k of ['init', 'near', 'slots', 'base', 'cell', 'face', 'act', 'status', 'boon', 'stake', 'auto']) if (typeof G[k] !== 'function') err('missing ' + k);
@@ -57,7 +57,7 @@ for (const id of ids) {
     const r = new Rng(i + 4242), s = G.init(r, { hard: r.f(), pure: r.chance(.5) }), v = {};
     for (let k = 0; k < 160 && !G.status(s); k++) {
       const sl = G.slots(s, palette(M.lapis), v, 0), c = r.pick(sl), x = r.f() * 1000, y = r.f() * 1000, dir = r.pick(['left', 'right', 'up', 'down']);
-      const a = r.pick([{ type: 'tap', slot: c.id, x: c.x ?? x, y: c.y ?? y }, { type: 'tap', slot: null, x, y }, { type: 'swipe', dir, x, y, slot: c.id }, { type: 'key', key: r.pick(['left', 'right', 'up', 'down', 'space', 'enter', 'z', 'x', 'c']) }, { type: 'drag', phase: r.pick(['start', 'move', 'end']), x, y, x0: r.f() * 1000, y0: r.f() * 1000, slot: c.id }]);
+      const a = r.pick([{ type: 'tap', slot: c.id, x: c.x ?? x, y: c.y ?? y }, { type: 'tap', slot: null, x, y }, { type: 'swipe', dir, x, y, slot: c.id }, { type: 'key', key: r.pick(['left', 'right', 'up', 'down', 'space', 'enter', 'z', 'x', 'c']) }, { type: 'drag', phase: r.pick(['start', 'move', 'end']), x, y, x0: r.f() * 1000, y0: r.f() * 1000, slot: c.id }, ...(G.press ? [{ type: 'press', x: r.f() * 2000 - 500, y: r.f() * 1600 - 200, slot: null, id: 1 }, { type: 'press', x, y, slot: c.id, id: 2 }] : [])]);
       const b = J(s), done = G.act(s, a, ctx(k * 3 + i, v)); if (!done && J(s) !== b) err('act returned false but changed state (' + a.type + ')');
       if (G.tick && !G.status(s)) G.tick(s, 40, ctx(k, v)); settle(s, k, v);
       if (r.chance(.04) && !G.status(s)) { const t = G.boon(s, r.pick(G.slots(s, palette(M.lapis), v, 0)).id, ctx(k, v)); if (typeof t !== 'string' || !t) err('boon must return a sentence'); }

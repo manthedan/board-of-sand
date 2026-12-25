@@ -16,6 +16,7 @@ const glide = (x, m) => p => x * (2 * p ** 3 - 3 * p * p + 1) + m * (p ** 3 - 2 
 /** A long way at an even pace: gathering speed over the first third, coming to rest over the last quarter. */
 const sweep = p => (p < .32 ? p * p / .64 : p < .74 ? p - .16 : .71 - (1 - p) ** 2 / .52) / .71;
 
+const EMPTY = { keys: {}, fingers: [] };      // nobody holds anything
 export class Engine {
   constructor(canvas, world, hooks = {}) {
     this.canvas = canvas; this.world = world; this.hooks = hooks; this.now = 0; this.until = 0;
@@ -24,7 +25,7 @@ export class Engine {
     this.cam = { place: null, slot: null, t: 0, goal: 0 };
     this.flight = null; this.lock = false; this.awake = new Set(); this.thumbs = new Map();
     this.tick = 0; this.visible = [];
-    this.hover = null; this.cursor = null; this.choosing = false; this.hint = null; this.grains = null;
+    this.hover = null; this.cursor = null; this.choosing = false; this.hint = null; this.grains = null; this.hands = { core: null, keys: {}, fingers: [] };      // hands: what a player holds down, for boards that feel it (press)
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.waits = []; this.soon = [];
     const loop = t => { this.step(t); requestAnimationFrame(loop); };
@@ -232,7 +233,7 @@ export class Engine {
   ctx(core, quiet) {
     return {
       rng: this.world.rng(core),
-      v: core.v, now: this.now, level: core.level,
+      v: core.v, now: this.now, level: core.level, hands: this.hands.core === core ? this.hands : EMPTY,
       sound: quiet ? () => {} : (name, o) => this.hooks.sound?.(name, core.level, o),
       say: quiet ? () => {} : t => this.hooks.say?.(t),
     };
@@ -514,7 +515,7 @@ export class Engine {
     }
     if (this.soon.length && this.settled) { const all = this.soon; this.soon = []; for (const s of all) if (!this.lock && this.settled && s.core === this.cam.place.core && t - s.t < 1500) !s.core.over && this.busy(s.core) ? this.soon.push(s) : s.f(); }
     const core = this.cam.place && this.cam.place.core;
-    if (core && core.game.tick && core.v.run && this.settled && !this.lock && !core.over && !document.hidden) {
+    if (core && core.game.tick && core.v.run && this.settled && !this.lock && !core.over && !document.hidden && !this.choosing && !this.hooks.away?.()) {      // while someone chooses a cell or reads the book, time stands still
       if (core.game.tick(core.s, dt, this.ctx(core))) this.changed(core);
       this.touch(60);
     }

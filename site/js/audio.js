@@ -505,6 +505,8 @@ const SOUNDS = {
     s._voice('tap', { gain: .1, rate: (.7 - .1 * big) * rnd(.94, 1.06), pan: .16 });
     s._string(n + pick(FRIENDS[mod(n, 7)]), big, { deep: true, gain: .5, pan: rnd(.1, .3), far: .22 });
   },
+  /** One string and no other: k counts up the seven notes of the scale from the home note of the board, 0 to 13. For boards where the tune is the game. */
+  string(s, level, big, k) { s._string(home(level) + k % 7, big * .5, { gain: k > 6 ? .4 : .55, rate: k > 6 ? 2 : 1, cut: 5600, pan: -.24 + .06 * (k % 7), far: .12 }); },
   slide(s, level, big, k, gap) { s._voice('slide', { gain: gap < .2 ? .15 : .24, rate: (1 - .12 * big) * rnd(.92, 1.1), pan: rnd(-.2, .2) }); },
   turn(s, level, big) { s._voice('turn', { gain: .28, rate: (1 - .12 * big) * rnd(.94, 1.08), pan: rnd(-.2, .2) }); },
   drop(s, level, big) { s._voice('knock', { gain: .34, rate: (1.06 - .14 * big) * rnd(.95, 1.05), far: .1 }); },

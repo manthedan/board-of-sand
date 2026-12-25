@@ -1,6 +1,7 @@
 // The first meeting with a game, on a page that has just been opened: the longest frames [ms, of which ours], and which models were cut on the way. node tools/first.mjs [game ...]
+import { ROUNDS } from '../site/js/games/index.js';
 import { open } from './browser.mjs';
-const ids = process.argv.slice(2), all = ids.length ? ids : ['word', 'kin', 'sudoku', 'towers', 'canals', 'bridges', 'mahjong', 'patience', 'morris', 'hex', 'bricks', 'gems', 'lights', 'ur'];
+const ids = process.argv.slice(2), all = ids.length ? ids : [...ROUNDS.at(-1).ids, 'lights', 'ur'];
 for (const g of all) {
   const { p, close, errors } = await open({ url: '/site/index.html#chess-7', w: 1440, h: 900, dpr: 1.5, wait: 6000 });
   const x = await p.evaluate(async g => {
