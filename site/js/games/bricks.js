@@ -215,9 +215,9 @@ export default {
   },
   /** The last brick it came from. If that is gone, the one nearest to where the ball went down. */
   wound(s) { if (s.w[s.last]) return 'b' + s.last; let at = 0, best = 1e9; s.w.forEach((w, i) => { const d = Math.abs(left0(s) + (i % s.n + .5) * size(s) - s.x) - (i / s.n | 0) * 90; if (w && d < best) { best = d; at = i; } }); return 'b' + at; },
-  revive(s, id, ctx) {
-    const i = +id.slice(1), here = cross(s, i), stays = left(s) === here.length; if (stays) s.w[i] = 0; const n = here.length - 1; if (n || !stays) this.boon(s, id, ctx); if (stays) s.w[i] = 1;      // the last one you break yourself
-    s.balls = 2; s.c = 0; s.e = 0; rest(s); return stays ? (n ? 'Its neighbours burst, and you have two balls to break this one.' : 'You have two balls to break this one.') : `The brick bursts${n ? ' with its neighbours' : ''}, and you have two balls again.`;
+  revive(s, id = this.wound(s), ctx) {
+    const i = +id.slice(1), alone = left(s) === 1; if (!alone && s.w[i]) { s.w[i] = 0; shatter(ctx.v, s, i, ctx); } const whole = s.w.includes(3); if (whole) s.w = s.w.map(w => (w === 3 ? 2 : w)); s.balls = BALLS; s.c = 0; s.e = 0; rest(s);      // the last one you break yourself, and what was mended is mended on both sides
+    return alone ? 'You have three balls to break this one.' : `The brick bursts, ${whole ? 'the cracks in the others close, ' : ''}and you have three balls again.`;
   },
   stake(s, id) { if (id === 'heart') return 'nothing more is asked of you here'; const n = cross(s, +id.slice(1)).length - 1; return n < 1 ? 'this brick bursts' : n === 1 ? 'this brick bursts and takes its neighbour along' : `this brick bursts and takes its ${['', '', 'two', 'three', 'four'][n]} neighbours along`; },
 
