@@ -216,14 +216,14 @@ const DRAW = {
 /* ---------- looks ---------- */
 const THICK = 350, PANEL = 342, FLOOR = 16, FLY = 640, HIT = 210;           // a tile in thousandths of its own width; the stone it stands on; how long two tiles need to go, and to meet
 const BACK = M.malachite, bed = pal => mix(pal.bg, pal.tint, .34);
-const bone = (key, free) => shade(free ? mix(M.shell, M.gold, .05) : mix(mix(M.shell, M.gold, .1), M.bitumen, .4), ((key * 37 % 11) / 10 - .5) * .03);
-const quiet = c => mix(c, '#8d8067', .36);
+const bone = (key, free) => shade(free ? mix(M.shell, M.gold, .05) : mix(mix(M.shell, M.gold, .1), M.bitumen, .42), ((key * 37 % 11) / 10 - .5) * .03);
+const quiet = c => mix(c, '#857860', .42);
 /** Where the bead for the pair number k sits on the frame. */
 const bead = (s, k) => { const n = s.p.length / 2, d = Math.min(52, 860 / n); return { x: 500 + (k - (n - 1) / 2) * d, y: 58, r: d * .36 }; };
 const lifted = (s, i) => s.sel >= 0 && (s.sel === i ? 1 : s.g[i] === s.g[s.sel] ? .4 : 0);
 
 export default {
-  id: 'mahjong', name: 'Mahjong', age: 'United States, 1981, with tiles from China, about 1870',
+  id: 'mahjong', name: 'Mahjong', age: 'United States, 1981. The tiles: China, about 1870',
   rule: 'Tap two tiles that are alike to take them away, until none is left. A tile is free when nothing lies on it and its left or its right side is open.',
   boonRule: 'Win inside a tile and it goes with its twin, wherever the twin lies.',
   tween: FLY, relief: { inset: .84, piece: 78, pieceStep: 30, bevel: 26 },
@@ -275,7 +275,7 @@ export default {
     const { P, T, ox, oy } = field(s), up = piles(s), pairs = s.p.length / 2, q = v.took ? now - v.took.t0 : 1e9, got = s.off.length / 2, wire = mix(pal.bg, pal.tint, .45);
     if (g.carve) {
       g.fillStyle = mix(pal.bg, M.bitumen, .5); g.at(-60, 11); g.fillRect(0, 0, 1000, 1000); g.at(-49, 49); g.fillStyle = mix(pal.bg, M.bitumen, .25); rr(g, 8, 8, 984, 984, 10); g.fill(); g.solid('frame 24', { z: 0, color: pal.bg, rim: pal.tint });
-      for (let k = 0; k < pairs; k++) { const r = bead(s, k), on = k < got && (k < got - 1 || q > FLY - 60), hot = k === got - 1 && q < FLY + 40 && on; g.solid('b stud', { x: r.x, y: r.y, s: r.r * 1.9, z: 0, color: on ? DYE[s.g[s.off[k * 2]]] : M.bitumen, rim: on ? M.shell : wire, glow: hot ? .8 : 0 }); }
+      for (let k = 0; k < pairs; k++) { const r = bead(s, k), on = k < got && (k < got - 1 || q > FLY - 60), hot = k === got - 1 && q < FLY + 40 && on; g.solid('b stud', { x: r.x, y: r.y, s: r.r * 1.6, z: 0, color: on ? DYE[s.g[s.off[k * 2]]] : M.bitumen, rim: on ? M.shell : wire, glow: hot ? .8 : 0 }); }
       up.forEach((u, c) => { const x = ox + (c % s.w + .5) * P, y = oy + ((c / s.w | 0) + .5) * P; g.at(0, FLOOR); g.fillStyle = bed(pal); if (u.length) { rr(g, x - P / 2 + 2, y - P / 2 + 2, P - 4, P - 4, 8); g.fill(); } g.at(); for (let l = 0; l < u.length - 1; l++) g.solid('mj tile', { x, y, s: T * 1.07, kz: 1 / 1.07, z: FLOOR + l * THICK * T / 1000, color: bone(u[l], false), rim: BACK }); });
       return;
     }
