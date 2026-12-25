@@ -5,7 +5,7 @@ import { place, raised } from '../stage/place.js';
 
 /* ---------- the table, the left half: the right one is its picture in a mirror, but for the way in ---------- */
 export const BR = 18, WALL = 96, EDGE = 44, HIGH = 40, BOW = 200;      // the ball; the inner walls, the outer walls, the top, and how round its corners are
-export const PIVOT = [344, 858], REACH = 132, ROOT = 15, TIP = 10, DOWN = [29, 30, 34].map(a => a * Math.PI / 180), LIFT = -27 * Math.PI / 180;      // a paw: where it turns, how long, how thick at either end, how it hangs, how far it goes up
+export const PIVOT = [344, 858], REACH = 132, ROOT = 15, TIP = 10, DOWN = [29, 26, 32].map(a => a * Math.PI / 180), LIFT = -27 * Math.PI / 180;      // a paw: where it turns, how long, how thick at either end, how it hangs, how far it goes up
 export const GUIDES = [[344, 104, 344, 180, 6], [448, 104, 448, 180, 6], [552, 104, 552, 180, 6], [656, 104, 656, 180, 6]];      // between the lanes at the top
 export const RAIL = [[146, 654], [146, 750], [334, 842]], LEDGE = [[96, 512], [122, 532], [96, 548]], SLING = [[218, 622], [218, 724], [318, 768]], DRUM = 50, POST = [500, 922, 13];
 export const DRUMS = [[356, 330], [644, 330], [500, 446]], BRICK = [96, 92], BRICKS = [[96, 322], [96, 418], [812, 322], [812, 418]], LAMPS = [[354, 96], [454, 96], [554, 96]], SIDES = [[100, 540], [808, 540]], GATE = [909, 262, 956, 236], LANE = [935, 884];
@@ -74,23 +74,25 @@ function wait(s) { s.m = 0; s.p = 0; s.x = LANE[0]; s.y = LANE[1]; s.u = s.v = s
 /** How fast it leaves the plunger, for a pull from 0 to 1: always enough to come in. */
 const speed = (s, p) => sqrt(2 * s.g * (LANE[1] - 40)) * lerp(1.16, 2.06, p);
 function launch(s) { s.m = 2; s.v = -speed(s, s.p); s.u = 0; s.age = s.idle = 0; s.p = 0; }
+/** A ball that goes too soon comes back, once: for so long a small flame burns beside the plunger. */
+const safe = s => !s.sv && s.age < (s.k > 1 ? 3900 : 8000);
 /** What comes of the ball's leaving: once it is given back, if it went at once; then the next one, if there is one. */
 function gone(s, ctx) {
-  if (s.age < 3000 + 900 && !s.sv) { s.sv = 1; wait(s); ctx?.sound('turn'); return; } s.n--; s.sv = 0; wait(s); ctx?.sound(s.n ? 'drop' : 'no');
+  if (safe(s)) { s.sv = 1; wait(s); ctx?.sound('turn'); return; } s.n--; s.sv = 0; wait(s); ctx?.sound(s.n ? 'drop' : 'no');
 }
 /* ---------- how it plays itself: it tries every moment to strike, with the real ball, and takes the best ---------- */
 const near = r => r.y > 730 && r.v > 0 && r.x > 170 && r.x < 830;
 /** The ball flies on until it is near the paws again, or gone. side, after, hold: which paw strikes, when, for how long. Returns the milliseconds. */
 function fly(r, side, after, hold, see, most = 5000) {
-  let t = 0, up = r.y < 700, still = 0; const was = r.touch; r.touch = 0; r.lost = 0; for (; t < most; t++) { const d = t >= after && t < after + hold; if (!r.step(side !== 1 && d, side !== 0 && d, see)) { r.lost = 1; break; } if (r.y < 700) up = true; else if (up && t > after + hold && near(r)) break; else if (r.u * r.u + r.v * r.v < 2e-4) { if (++still > 80 && (side === 2 || t > after + hold)) break; } else still = 0; } r.touch ||= was; return t;
+  let t = 0, up = r.y < 700, still = 0; const was = r.touch; r.touch = 0; r.lost = 0; for (; t < most; t++) { const d = t >= after && t < after + hold; if (!r.step(side !== 1 && d, side !== 0 && d, see)) { r.lost = 1; break; } if (r.y < 700) up = true; else if (up && (side === 2 || t > after + hold) && near(r)) break; else if (r.u * r.u + r.v * r.v < 2e-4) { if (++still > 260 && (side === 2 || t > after + hold)) break; } else still = 0; } r.touch ||= was; return t;
 }
 /** The best thing to do from here: [side, after, hold, worth]. */
 function plan(s, r = new Run()) {
-  let best = [2, 1e9, 0], top = -1e9, first = -1, to = -1; const see = { lamp(i, n) { if (n && first < 0) first = i; }, sling() {}, stone() {}, paw() {}, help() {} }, try1 = (side, after, hold) => { r.take(s); r.got = 0; first = -1; fly(r, side, after, hold, see, 3000); let w = r.got * 10 - r.lost * 30 - hypot(r.x - 500, 0) * .002; if (w > top) { top = w; best = [side, after, hold]; to = first; } };
+  let best = [2, 1e9, 0], top = -1e9, first = -1, to = -1; const see = { lamp(i, n) { if (n && first < 0) first = i; }, sling() {}, stone() {}, paw() {}, help() {} }, try1 = (side, after, hold) => { r.take(s); r.got = 0; first = -1; fly(r, side, after, hold, see, 4500); let w = r.got * 10 - r.lost * 30 - hypot(r.x - 500, 0) * .002; if (w > top) { top = w; best = [side, after, hold]; to = first; } };
   try1(2, 1e9, 0); if (s.y < 700) return [...best, top, to];
-  // when does it leave the reach of the paws if nobody moves?
-  r.take(s); let end = 0; while (end < 1500 && r.step(0, 0) && r.y < 935) end++;
-  for (let side = 0; side < 2; side++) for (let t = 0; t <= end; t += max(16, end / 20)) try1(side, Math.round(t), 130); return [...best, top, to];
+  // when does it come into the reach of the paws, and when does it leave it, if nobody moves?
+  r.take(s); let from = 0, end = 0; while (end < 3500 && r.step(0, 0) && r.y < 935) { end++; if (r.y < 770 || r.x < 316 || r.x > 684) from = end; } from = max(0, from - 60); if (from >= end) from = 0;
+  for (let t = from, d = max(14, (end - from) / 17); t <= end; t += d) for (let side = 0; side < 2; side++) try1(side, Math.round(t), 130); return [...best, top, to];
 }
 
 /* ---------- looks ---------- */
@@ -126,12 +128,12 @@ const LAB = new Run();
 
 export default {
   id: 'pinball', name: 'Pinball', age: 'United States, 1947',
-  rule: 'Hold and let go to send the ball in, then strike with the left and the right paw: press the left or the right half of the board. Light all twelve lamps before three balls are lost.',
-  boonRule: 'Win inside a lamp and it is lit for good, with two beside it. A lamp over a paw also shuts the way out next to it.',
+  rule: 'Hold and let go to send the ball in, then press the left or the right half to strike with that paw. Light all twelve boards before three balls are lost.',
+  boonRule: 'Win inside a board and it is lit for good, with two beside it.',
   keys: ['left', 'right', 'z', 'x', 'space', 'up', 'down', 'enter'], press: true, noTween: true, ambient: false,
 
   init(rng, { hard }) {
-    const s = { k: hard < .25 ? 0 : hard < .65 ? 1 : 2, g: Math.round(lerp(.0005, .001, hard) * 1e6) / 1e6, on: Array(N).fill(0), m: 0, p: 0, x: 0, y: 0, u: 0, v: 0, r: 0, in: 0, age: 0, idle: 0, slow: 0, t: 0, f: [0, 0, 0, 0], tap: [0, 0], shut: hard < .15 ? [1, 1] : [0, 0], n: BALLS, sv: 0, last: rng.int(N), side: 2, run: 0 }; wait(s); return s;
+    const s = { k: hard < .25 ? 0 : hard < .65 ? 1 : 2, g: Math.round(lerp(.0005, .001, hard) * 1e6) / 1e6, on: Array(N).fill(0), m: 0, p: 0, x: 0, y: 0, u: 0, v: 0, r: 0, in: 0, age: 0, idle: 0, slow: 0, t: 0, f: [0, 0, 0, 0], tap: [0, 0], shut: hard < .15 ? [1, 1] : [0, 0], n: BALLS, sv: 0, last: rng.int(N), side: 2, run: 0 }; for (let i = Math.round(4 * (1 - hard)); i > 0;) { const j = rng.int(N); if (!s.on[j]) { s.on[j] = 1; i--; if (j > 9) s.shut[j - 10] = 1; } } wait(s); return s;
   },
   near(rng, o) { const s = this.init(rng, o), i = rng.int(N); s.on.fill(1); s.on[i] = 0; s.run = N - 1; s.last = i; return { s, home: IDS[i] }; },
 
@@ -181,6 +183,7 @@ export default {
     }
     if (v.spark && !v.calm) for (const b of v.spark) { const t = (now - b.t0) / 260; if (t >= 0 && t < 1) { if (g.carve) g.solid('bloom', { x: b.x, y: b.y, s: 26 + 50 * t * b.h, z: 14, color: FIRE, glow: (1 - t) * .9 }); else fade(g, .6 * (1 - t), () => ring(g, b.x, b.y, 6 + 18 * t, 3, FIRE)); } }
     const e = v.gone, t = e ? (now - e.t0) / 500 : 9; if (t >= 0 && t < 1 && !v.calm) { if (g.carve) this.ball(g, e.x, min(990, 972 + t * 30), -70 * t, { turn: 0, tilt: t * 4, spin: 0 }, 1 - t); else fade(g, 1 - t, () => disc(g, e.x, 975, BR * (1 - t * .5), BRONZE)); if (s.m === 0) return; }
+    if (safe(s) && s.n > 0) { if (g.carve) g.solid('flame', { x: 909, y: 984, s: 50, z: 34, color: FIRE, glow: 0 }); else disc(g, 909, 976, 9, FIRE); }
     if (s.n < 1 || full(s.on) && s.m === 0) return; const c = s.m === 0 ? clamp((now - (v.come ?? -1e9)) / 400) : 1, y = s.m === 1 ? s.y + s.p * 46 : s.y + (1 - c) * 60;
     if (g.carve) { this.ball(g, s.x, y, 0, turns(v.q || [.2, .1, 0, .97]), 1); g.solid('pool', { x: s.x, y, s: 150, z: 3, glow: 0 }); if (s.m > 1 && !v.calm && v.tail) v.tail.forEach(([X, Y], i) => { const q = (i + 1) / v.tail.length; g.solid('bricks spark', { x: X, y: Y, s: 24 * q, z: 8, color: FIRE, glow: .2 + .9 * q * q }); }); return; }
     if (s.m > 1 && v.tail && !v.calm && fine(g, BR, 4)) v.tail.forEach(([X, Y], i) => fade(g, .3 * (i + 1) / v.tail.length, () => disc(g, X, Y, BR * .8 * (i + 1) / v.tail.length, M.jasper))); if (fine(g, BR, 4)) fade(g, .14, () => disc(g, s.x, y, BR * 2.4, M.shell)); disc(g, s.x, y, BR, mix(M.jasper, M.shell, .3)); disc(g, s.x, y, BR * .72, mix(BRASS, M.shell, .4)); if (fine(g, BR, 5)) disc(g, s.x - 5, y - 6, 5, M.shell);
