@@ -127,12 +127,12 @@ void main(){ float k = seen(); if (k < .01) discard; float t = uTime; vec2 q = v
   puff: SEEN + /* glsl */`void main(){ float a = vA / LONG; if (a < 0. || a > 1.) discard; vec2 q = vQ * 2.; float n = n2(q * 1.7 + vFx.y * 7. + a) * .6 + n2(q * 4.3 - a * 1.5 + vFx.y * 3.) * .4, l = smoothstep(1., .15, length(q) + (n - .5) * .9) * smoothstep(0., .10, a) * pow(1. - a, 1.6) * seen(); if (l < .004) discard; gl_FragColor = vec4(vCol.rgb * (.42 + .5 * n) * (1. + .5 * q.y), l * THICK); }`,
   /** Cold breath that blows from -y: grey threads that hurry. */
   breath: SEEN + /* glsl */`void main(){ float y = .5 - vQ.y, x = vQ.x * 2., w = mix(.10, .80, y), t = uTime; float n = n2(vec2(x / w * 2.6, y * 3. - t * 5.5)) * .6 + n2(vec2(x / w * 6. + 3., y * 7. - t * 9.)) * .4, l = smoothstep(w, w * .3, abs(x)) * smoothstep(.36, .72, n) * smoothstep(0., .12, y) * smoothstep(1., .55, y) * seen(); if (l < .004) discard; gl_FragColor = vec4(vec3(.42, .50, .62) * .55, l * .62); }`,
-  /** The shadow of somebody with horns who stands before a flame: feet at -y, and it grows as it goes. ao is not needed: it only takes light away. */
+  /** The light of a flame that goes past somebody with horns, and their shadow in it: feet at -y, and it grows as it goes. It multiplies what is there. */
   shade: SEEN + /* glsl */`float seg(vec2 p, vec2 a, vec2 b, float r, float s) { vec2 d = p - a, e = b - a; float h = clamp(dot(d, e) / dot(e, e), 0., 1.); return length(d - e * h) - mix(r, s, h); }
 void main(){ float y = vQ.y + .5, w = mix(.62, 1.25, y), x = abs(vQ.x) / w; vec2 p = vec2(x, y); float d = min(seg(p, vec2(0., .06), vec2(0., .44), .115, .15), seg(p, vec2(0., .50), vec2(0., .58), .125, .115)); d = min(d, min(seg(p, vec2(.07, .60), vec2(.215, .72), .042, .036), seg(p, vec2(.215, .72), vec2(.125, .97), .036, .006))); d = min(d, seg(p, vec2(.12, .34), vec2(.24, .20), .045, .03));
-  float b = mix(.012, .055, y), k = smoothstep(b, -b, d) * smoothstep(1., .55, y) * vCol.r * seen(); if (k < .01) discard; gl_FragColor = vec4(0., 0., 0., 1. - .80 * k); }`,
+  float b = mix(.012, .060, y), a = vCol.r * seen(), k = smoothstep(b, -b, d) * smoothstep(1., .6, y), l = max(1. - y, 0.) * smoothstep(0., .16, y) * smoothstep(.64, .30, abs(vQ.x)); if (a < .01) discard; gl_FragColor = vec4(mix(vec3(1.), mix(1. + vec3(8.4, 4.1, 1.3) * l, vec3(.2), k), a), 1.); }`,
 };
-const OVER = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, LESS = { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcAlphaFactor };
+const OVER = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, TIMES = { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor };
 function pour(name, paint, how, order) {
   if (!P.alone) return; const { defines, ...rest } = how, m = new THREE.ShaderMaterial({ vertexShader: SHEET, fragmentShader: PAINT[paint], uniforms: P.mat.uniforms, defines: { ...defines }, transparent: true, depthWrite: false, toneMapped: false, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, ...rest });
   for (const p of P.models.get(name)) for (const b of [p.hi, p.lo]) if (b && !b.mesh) P.alone(b, m, order); P.brew?.();
@@ -274,7 +274,7 @@ function halls() {
   // a lamp: a saucer of clay with a pinched lip, on a foot
   cut('lamp', f => { const n = f ? 18 : 7, c = lathe([[.36, 0, .4], [.38, .10, .9], [.20, .20, .7], [.17, .50], [.30, .62, .8], [.50, .78], [.52, .88], [.46, .90], [.36, .80, .6], [0, .76, .4]], n); for (let i = 0; i < c.p.length; i += 3) if (c.p[i + 2] > .6 && c.p[i + 1] < -.2) c.p[i + 1] *= 1.18; return c; });
   own = 'crossing '; cut('puff', () => quad(), 0, 'puff', { ...OVER, defines: { FACING: 1, GROW: '(.35 + .9 * sqrt(clamp(vA / .9, 0., 1.)))', RISE: '(.42 * clamp(vA / .9, 0., 1.))', LONG: '.9', THICK: '.34' } }, 5); own = 'palace '; cut('soot', () => quad(), 0, 'puff', { ...OVER, defines: { FACING: 1, GROW: '(.30 + 1.1 * sqrt(clamp(vA / 1.6, 0., 1.)))', RISE: '(.7 * clamp(vA / 1.6, 0., 1.))', LONG: '1.6', THICK: '.85' } }, 5);
-  cut('breath', () => quad(), 0, 'breath', OVER, 5); cut('shade', () => quad(1.3, 1), 0, 'shade', LESS, 2);
+  cut('breath', () => quad(), 0, 'breath', OVER, 5); cut('shade', () => quad(1.3, 1), 0, 'shade', TIMES, 2);
 }
 const FORE = leg([[0, 0, .06, .034, .060], [0, .005, -.07, .024, .034], [0, -.004, -.19, .0165, .019], [0, .002, -.31, .012, .0125], [0, -.002, -.40, .013, .014]], [[0, -.004, -.400, .015, .018], [0, -.016, -.440, .018, .022]]), HIND = leg([[0, -.01, .06, .044, .085], [0, -.020, -.06, .034, .060], [0, .030, -.17, .019, .026], [0, .058, -.225, .015, .020], [0, .034, -.33, .0125, .013], [0, .012, -.425, .013, .014]], [[0, .010, -.425, .015, .018], [0, -.004, -.465, .018, .022]]);
 export function sculpt(pool) {
