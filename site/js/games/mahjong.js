@@ -21,7 +21,7 @@ const SHAPES = [
   ['122221/123321/134431/122221', '111111/122221/233332/122221/111111', '012210/123321/134431/123321/001100'],   // 48
 ];
 const LAYER = 6;                                                // seen from above, each layer lies this much further to the upper left
-const field = s => { const P = Math.min(900 / s.w, 846 / s.h, 190); return { P, T: P - 3 * LAYER - 3, ox: 500 - s.w * P / 2, oy: 524 - s.h * P / 2 }; };
+const field = s => { const P = Math.min(900 / s.w, 846 / s.h, 190); return { P, T: P - 3 * LAYER - 3, ox: 500 - s.w * P / 2, oy: 524 + Math.min(24, (846 - s.h * P) / 4) - s.h * P / 2 }; };      // a little low, because the pyramid rises towards the back
 const cellOf = p => p >> 3, layerOf = p => p & 7;
 
 /** The tiles on every cell, from the bottom up. Cells where nothing ever lay have no entry. */
@@ -293,7 +293,8 @@ export default {
     if (slot.i < 0) return;
     const on = s.sel === slot.i, b = this.ground(s, slot, v, now), c = slot.free ? x => x : quiet, more = fine(g, 1000, 40);
     if (!g.carve) { fade(g, .55, () => { g.fillStyle = b; rr(g, 60, 60, 880, 880, 80); g.fill(); }); }
-    if (on) { if (g.carve) { g.at(THICK - 12, 34); g.glow = .5; } g.strokeStyle = M.gold; g.lineWidth = 60; rr(g, 44, 44, 912, 912, 90); g.stroke(); g.glow = 0; }
+    const hit = v.took && !v.calm && (slot.i === v.took.a || slot.i === v.took.b) ? now - v.took.t0 - HIT : -99, hot = hit > -20 && hit < 260 ? 1 - Math.max(0, hit) / 260 : 0;      // where two meet there is a flash
+    if (on || hot) { if (g.carve) { g.at(THICK - 12, 34); g.glow = on ? .5 : 1.6 * hot; } g.strokeStyle = M.gold; g.lineWidth = 60; rr(g, 44, 44, 912, 912, 90); g.stroke(); g.glow = 0; }
     g.at?.(); if (g.carve) { g.save(); g.translate(500, 500); g.scale(.94, .94); g.translate(-500, -500); }
     DRAW[s.g[slot.i]](g, c, b, more); if (g.carve) g.restore();
   },
@@ -330,7 +331,7 @@ export default {
   stake(s, id) { if (!left(s)) return 'nothing changes'; const g = s.g[this.meant(s, id)]; return `${id[0] === 't' ? 'the tile around you' : THE[g].toLowerCase()} goes, and its twin with it`; },
   wound(s) { const i = culprit(s); return i < 0 ? this.slots(s, { bg: M.bitumen, tint: M.slate })[0].id : 't' + i; },
   revive(s, id, ctx) {
-    const back = again(s, ctx.rng, Math.max(12, Math.round(s.p.length * .7) & ~1)); ctx.v.dealt = ctx.now; ctx.v.took = null;
+    const back = again(s, ctx.rng, Math.max(12, Math.round(s.p.length * .7) & ~1)); for (let k = 0; k < 6 && risk(s, ctx.rng, 6) < .4; k++) again(s, ctx.rng, 0); ctx.v.dealt = ctx.now; ctx.v.took = null;
     return back ? `${back} tiles come back, and all of them are dealt anew.` : 'What is left is dealt anew, and now it can be done.';
   },
   /** Four stones in a row, two and two, each between the twins of the other: everything else can go, and they never will. */
