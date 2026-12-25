@@ -4,7 +4,7 @@
 // s.p holds every piece: [name, cell]. 'k' is your king, 'm3' a man of yours, 'f5' one of theirs. A piece keeps its name wherever
 // it goes, so the board inside it travels with it. The empty cells have names of their own, new ones each time somebody leaves.
 // Whoever is caught falls a moment later, when the one that caught him has arrived: s.due holds the names, `step` takes them away.
-import { M, tray, tile, disc, ring, line, poly, rr, rosette, mix, shade, lab, fine, fade, clamp, lerp, easeInOut } from '../lib.js';
+import { M, tray, tile, disc, ring, line, poly, rr, rosette, mix, lab, fine, clamp, lerp, easeInOut } from '../lib.js';
 
 /* ---------- the board ---------- */
 const N = 49, MID = 24, CORNERS = [0, 6, 42, 48], corner = i => i === 0 || i === 6 || i === 42 || i === 48;
@@ -193,7 +193,7 @@ const game = {
     }
     if (a.type !== 'tap') return false; const i = a.slot ? where(s, a.slot) : nearest(a.x, a.y); if (!(i >= 0)) return false; const e = on(s, i);
     if (e && e[0][0] !== 'f') { if (s.sel === e[0]) { s.sel = null; ctx.sound('tick'); return true; } if (!aims(s, i).length) return no('He cannot move: every way is blocked.'); s.sel = e[0]; v.sel = s.sel; v.selAt = ctx.now; ctx.sound('tick'); return true; }
-    if (e) return no();
+    if (e) return no('He is taken when he stands between two of yours, side by side or one above the other.');
     let from = s.sel ? where(s, s.sel) : -1; if (from < 0 || !aims(s, from).includes(i)) { if (from < 0 && corner(i) && gate(s) === i) from = king(s); else return no(!(from >= 0) ? 'Choose who shall go there first.' : corner(i) || i === MID ? (s.sel === 'k' ? '' : 'Only the king may stand there.') : ''); }
     go(s, from, i, ctx); return true;
   },

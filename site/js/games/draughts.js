@@ -3,7 +3,7 @@
 // s.p holds every man: [name, cell, crowned]. 'm4' is yours, 'f2' theirs. A man keeps his name wherever he goes, so the
 // board inside him travels with him. The empty cells have names of their own, new ones each time somebody leaves.
 // A chain of jumps is played one jump at a time: s.go holds the cells still to come, and `step` takes the next.
-import { M, tray, disc, ring, line, poly, rr, tile, mix, shade, lab, fine, fade, clamp, lerp, ss, easeOut, easeInOut } from '../lib.js';
+import { M, tray, disc, ring, poly, rr, tile, mix, lab, fine, clamp, lerp, easeInOut } from '../lib.js';
 
 /* ---------- the board ---------- */
 /** n by n cells, half of them dark, numbered along the rows. next: the neighbour each way (up left, up right, down left, down right), over: the cell behind it. */
@@ -24,7 +24,7 @@ const where = (s, id) => (id[0] === 'd' ? parseInt(id.slice(1), 10) : man(s, id)
 const drums = (s, k) => s.p.reduce((n, e) => n + (e[0][0] === k ? 1 + e[2] : 0), 0);
 
 /* ---------- thinking ---------- */
-const WIN = 100000, QUIET = 16, LAMPS = QUIET / 2, lists = Array.from({ length: 64 }, () => new Int32Array(240));
+const WIN = 100000, QUIET = 20, LAMPS = QUIET / 2, lists = Array.from({ length: 64 }, () => new Int32Array(240));
 let B = BOARD[6], nodes = 0, cap = 0, out = lists[0], n3 = 0;
 /** Every way to go on jumping from cell o: written down as from, to, and a mask of who is taken. True if there is one. */
 function leap(i, o, d0, d1, all, f, took, crown) {
@@ -57,7 +57,7 @@ function seek(a, f, k, who, d, ply, q, lo, hi) {
   let top = -1e9; const crown = who === 1 ? B.top : B.end;
   for (let i = 0; i < n; i += 3) {
     const x = 1 << list[i], y = 1 << list[i + 1], t = list[i + 2], K = k & x || crown & y ? 1 : 0;
-    const v = -seek(f & ~t, a & ~x | y, k & ~x & ~t | (K ? y : 0), 3 - who, d - 1, ply + 1, t ? QUIET : q - 1, -hi, -lo);
+    const v = -seek(f & ~t, a & ~x | y, k & ~x & ~t | (K ? y : 0), 3 - who, d - 1, ply + 1, t || K && !(k & x) ? QUIET : q - 1, -hi, -lo);
     if (v > top) { top = v; if (v > lo) lo = v; if (lo >= hi) break; }
   }
   return top;
@@ -69,7 +69,7 @@ function best(s, who, deep, limit, slip = null) {
   for (let d = 1; d <= deep; d++) {
     let lo = -1e9; const got = [];
     for (const m of ms) {
-      const x = 1 << m[0], y = 1 << m[1], K = k & x || crown & y ? 1 : 0, v = m[3] - seek(f & ~m[2], a & ~x | y, k & ~x & ~m[2] | (K ? y : 0), 3 - who, d - 1, 1, m[2] ? QUIET : QUIET - s.q - 1, -1e9, m[3] - lo);
+      const x = 1 << m[0], y = 1 << m[1], K = k & x || crown & y ? 1 : 0, v = m[3] - seek(f & ~m[2], a & ~x | y, k & ~x & ~m[2] | (K ? y : 0), 3 - who, d - 1, 1, m[2] || K && !(k & x) ? QUIET : QUIET - s.q - 1, -1e9, m[3] - lo);
       if (nodes > cap) break; got.push([v, m]); if (v > lo) lo = v;
     }
     if (nodes > cap && !got.length) break; got.sort((p, q) => q[0] - p[0]); if (nodes > cap && got[0][1] !== pick && got.length < 2) break;
@@ -108,16 +108,16 @@ const drop = (s, id) => { const j = s.p.findIndex(e => e[0] === id); if (j >= 0)
 function hop(s, e, to, ctx) {
   const B = BOARD[s.n], from = e[1], i = [0, 1, 2, 3].find(d => B.over[from * 4 + d] === to), hit = i === undefined ? null : on(s, B.next[from * 4 + i]), v = ctx?.v, mine = e[0][0] === 'm', crowned = !e[2] && (mine ? B.top : B.end) >> to & 1;
   if (v) { (v.hop ||= {})[e[0]] = { t0: ctx.now, up: hit ? (hit[2] ? 980 : 760) : 150 }; if (hit) (v.fell ||= {})[hit[0]] = hit[2]; }
-  leave(s, from); e[1] = to; s.last.push(to); if (hit) { drop(s, hit[0]); s.run++; s.q = 0; } if (crowned) e[2] = 1; if (!ctx) return crowned;
+  leave(s, from); e[1] = to; s.last.push(to); if (hit) { drop(s, hit[0]); s.run++; s.q = 0; } if (crowned) { e[2] = 1; s.q = -1; } if (!ctx) return crowned;
   if (hit) ctx.sound(mine ? 'clear' : 'drop', { k: Math.min(s.run - 1, 6) }); else ctx.sound(mine ? 'place' : 'reply');
   if (crowned) { (v.crown ||= {})[e[0]] = ctx.now + 230; ctx.say(mine ? 'Your man is crowned, and goes both ways now.' : 'They have a king now. It goes both ways.'); }
   return crowned;
 }
 /** Nobody is on his way any more: whose move is it? */
 function rest(s, ctx) {
-  const took = s.run; if (s.t === 2) s.by = on(s, s.last.at(-1))?.[0] || s.by; s.t = 3 - s.t; if (!took) s.q++;
-  if (!ctx || took || s.t !== 1 || s.q % 2 || game.status(s)) return; const l = (QUIET - s.q) / 2, d = drums(s, 'm') - drums(s, 'f');
-  if (l === 3) ctx.say(`Nobody has jumped for a while: three lamps left. When the last goes out, more men win, and a king counts as two. ${d > 0 ? 'You have more.' : d < 0 ? 'They have more.' : 'You have the same.'}`);
+  const took = s.run; if (s.t === 2) s.by = on(s, s.last.at(-1))?.[0] || s.by; s.t = 3 - s.t; if (!took || s.q < 0) s.q++;
+  if (!ctx || !s.q || s.t !== 1 || game.status(s)) return; const l = Math.ceil((QUIET - s.q) / 2), d = drums(s, 'm') - drums(s, 'f');
+  if (l === 3) ctx.say(`Three lamps left: a jump or a crown lights them again. When the last goes out, more men win, and a king counts as two. ${d > 0 ? 'You have more.' : d < 0 ? 'They have more.' : 'You have the same.'}`);
   else if (l === 1) ctx.say(`The last lamp. ${d > 0 ? 'Hold on, and the board is yours.' : d < 0 ? 'Only a jump can save this board.' : 'Only a jump can win it now.'}`);
 }
 /** The first cell of the path now, the others one by one. If he stops where he could jump on, it is still his move. */
@@ -212,10 +212,10 @@ const game = {
     }
     // the far side has a wall of steps in your colour, the near side one in theirs
     if (fine(g, 20, 4)) for (const [y, d, c] of [[PAD - 6, -1, pal.me], [E + 6, 1, pal.foe]]) for (let k = 0; k < n * 2; k++) { const w = (E - PAD) / (n * 2), x = PAD + (k + .5) * w; if (g.carve) g.at(4, 14); poly(g, [[-.44, 0], [-.44, .3], [-.28, .3], [-.28, .62], [-.12, .62], [-.12, .94], [.12, .94], [.12, .62], [.28, .62], [.28, .3], [.44, .3], [.44, 0]].map(([a, b]) => [x + a * w, y + d * b * 26]), mix(c, pal.bg, .22)); }
-    // the lamps at the sides: one goes out for every two moves without a jump
+    // the lamps at the sides: one goes out for every two moves without a jump or a crown
     const lit = Math.ceil((QUIET - s.q) / 2);
     for (let i = 0; i < LAMPS; i++) {
-      const x = i & 1 ? 1000 - PAD / 2 + 4 : PAD / 2 - 4, y = 500 + ((i >> 1) - 1.5) * 150, f = LAMPS - i <= lit;
+      const x = i & 1 ? 1000 - PAD / 2 + 4 : PAD / 2 - 4, y = 500 + ((i >> 1) - 2) * 140, f = LAMPS - i <= lit;
       if (g.carve) { g.solid('billiards lamp', { x, y, s: 44, z: 4, color: BRASS }); if (f) g.solid('flame', { x, y, s: 52, z: 14, color: M.jasper }); continue; }
       disc(g, x, y, 17, mix(pal.bg, M.jasper, .4)); disc(g, x, y, 11, f ? M.jasper : M.bitumen); if (f) disc(g, x, y, 6, M.shell);
     }
@@ -238,7 +238,7 @@ const game = {
   },
   over(g, s, pal, v) {
     const n = s.n, q = cellOf(n), lay = (z, h, glow = 0) => { if (g.carve) { g.at(z, h); g.glow = glow; } }; g.lineJoin = 'miter';
-    if (s.last.length > 1 && s.t === 1 && !s.go) for (const i of [s.last[0], s.last.at(-1)]) { const [x, y] = spot(n, i); lay(29, 5); g.strokeStyle = mix(pal.foe, pal.bg, .1); g.lineWidth = q * .035; g.strokeRect(x + 3, y + 3, q - 10, q - 10); }
+    if (s.last.length > 1 && s.t === 1 && !s.go) for (const i of [s.last[0], s.last.at(-1)]) { const [x, y] = spot(n, i); lay(29, 5); g.strokeStyle = pal.foe === M.bitumen ? M.shell : pal.foe; g.lineWidth = q * .04; g.strokeRect(x + 3, y + 3, q - 10, q - 10); }
     if (s.t !== 1 || s.go || this.status(s)) { g.at?.(); return; } const l = free(s), at = l.find(x => x[0] === (v.hold?.id || s.sel)) || (l.length === 1 ? l[0] : null); if (!at) { g.at?.(); return; }
     const seen = new Set(); for (const w of at[1]) { const i = w.path.at(-1); if (seen.has(i)) continue; seen.add(i); const end = at[1].some(x => x.end && x.path.at(-1) === i), [x, y] = mid(n, i), here = v.hold && nearest(s, v.hold.x, v.hold.y) === i; lay(31, 6); disc(g, x, y, q * (end ? .3 : .17), pal.bg); lay(33, 11, here ? 1.1 : .7); if (end) ring(g, x, y, q * .23, q * .07, pal.accent); disc(g, x, y, q * (here ? .13 : .085), pal.accent); }
     g.glow = 0; g.at?.();
@@ -255,7 +255,10 @@ const game = {
     }
     if (a.type !== 'tap') return false; const i = a.slot ? where(s, a.slot) : nearest(s, a.x, a.y); if (!(i >= 0)) return false; const e = on(s, i);
     if (e && e[0][0] === 'm') { if (!find(e[0])) return why(e[0]); if (s.chain) return no('Your man goes on jumping: tap where he lands.'); s.sel = s.sel === e[0] ? null : e[0]; v.sel = s.sel; v.selAt = ctx.now; ctx.sound('tick'); return true; }
-    if (e) return no(); let id = s.sel; if (!id || !wayTo(find(id)[1], i)) { const can = l.filter(x => wayTo(x[1], i)); if (can.length !== 1) return no(can.length ? 'Choose the man that goes there.' : must(s) ? 'You must jump when you can. The marked ones can.' : 'No man of yours can go there.'); id = can[0][0]; }
+    if (e) {      // he taps the one he wants to take
+      const can = l.filter(x => !s.sel || x[0] === s.sel).map(x => [x[0], x[1].find(w => w.took.at(-1) === i)]).filter(x => x[1]); if (can.length !== 1) return no(can.length ? 'Choose the man that jumps over him.' : must(s) ? 'You must jump when you can. The marked ones can.' : 'Jump over him: a man of yours beside him, a free cell behind him.'); set(s, ...can[0], ctx); return true;
+    }
+    let id = s.sel; if (!id || !wayTo(find(id)[1], i)) { const can = l.filter(x => wayTo(x[1], i)); if (can.length !== 1) return no(can.length ? 'Choose the man that goes there.' : must(s) ? 'You must jump when you can. The marked ones can.' : 'No man of yours can go there.'); id = can[0][0]; }
     set(s, id, wayTo(find(id)[1], i), ctx); return true;
   },
   /** Where a man is let go: the nearest cell he can go to, or after a quick flick the one that lies that way. */
@@ -310,6 +313,8 @@ const game = {
     const { m } = best(s, 1, 9, 2500), id = on(s, m[0])[0], w = l.find(x => x[0] === id)[1].filter(w => w.end && w.path.at(-1) === m[1])[0], to = m[1] === m[0] ? null : named(s, m[1]);
     return s.sel === id ? { type: 'tap', slot: to || named(s, w.path[0]) } : { type: 'tap', slot: id, to: to || named(s, w.path[0]) };
   },
+  /** The keyboard's cursor: up and down go from row to row in a zigzag, left and right from dark cell to dark cell. */
+  toward(s, id, dir) { const { w, N } = BOARD[s.n], i = where(s, id), t = dir === 'up' ? i - w : dir === 'down' ? i + w : dir === 'left' ? (i % w ? i - 1 : -1) : i % w < w - 1 ? i + 1 : -1; return i < 0 ? null : t >= 0 && t < N ? nameAt(s, t) : id; },
   sign(g, c, gap) {
     for (const [y, w] of [[800, 380], [560, 310]]) { g.fillStyle = c; rr(g, 500 - w, y - 100, 2 * w, 200, 70); g.fill(); }
     poly(g, [[230, 410], [230, 130], [330, 130], [330, 230], [450, 230], [450, 130], [550, 130], [550, 230], [670, 230], [670, 130], [770, 130], [770, 410]], c);
