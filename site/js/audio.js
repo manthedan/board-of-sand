@@ -493,10 +493,10 @@ export class Sound {
 
 /* ---------- the sounds: (sound, level, size, k) ---------- */
 const SOUNDS = {
-  // Your moves wander around the home note of the board; the answer agrees with the last one.
-  place(s, level, big) {
+  // Your moves wander around the home note of the board; the answer agrees with the last one. k: the how-many-eth of a run, one step higher each time.
+  place(s, level, big, k) {
     const m = s._note, f = FRIENDS[mod(home(level), 7)];
-    m.off = m.level === level ? pick([0, 0, ...f].filter(k => k !== m.off)) : 0; m.level = level; m.n = home(level) + m.off;
+    m.off = k ? k - 1 : m.level === level ? pick([0, 0, ...f].filter(x => x !== m.off)) : 0; m.level = level; m.n = home(level) + m.off;
     s._voice('tap', { gain: .11, rate: (1 - .14 * big) * rnd(.93, 1.08), pan: rnd(-.1, .1) });
     s._string(m.n, big, { gain: .5, pan: rnd(-.14, .14) });
   },
