@@ -1,9 +1,9 @@
 // node --no-warnings --experimental-vm-modules tools/odds.mjs [descents=40] [home=0] [hand=.06] [seed=1]
 // How does a descent end? A hand that plays like auto, and now and then at random, goes down on the real page (no browser), one floor after another,
 // takes one of the three gifts, goes in through the wound when it loses, and carries the tablet up. home: how many tablets are up already.
-import { Page, GAMES } from './laws/page.mjs'; import { play } from './laws/hand.mjs'; import { Rng } from '../site/js/lib.js';
+import { Page, GAMES, FIRST } from './laws/page.mjs'; import { play } from './laws/hand.mjs'; import { Rng } from '../site/js/lib.js';
 const arg = (k, d) => +(process.argv.find(a => a.startsWith(k + '='))?.split('=')[1] ?? d), N = arg('descents', 40), T = arg('home', 0), q = arg('hand', .06), seed = arg('seed', 1);
-const SHAFTS = Object.keys(GAMES).map(id => (/^\d/.test(id) ? 'g' + id : id)), rest = async p => { await p.run(60); await p.until(() => p.quiet, 60000, 40); await p.run(40); }, sum = a => a.reduce((x, y) => x + y, 0), mid = a => a.slice().sort((x, y) => x - y)[a.length >> 1] ?? 0;
+const SHAFTS = FIRST.map(id => (/^\d/.test(id) ? 'g' + id : id)), rest = async p => { await p.run(60); await p.until(() => p.quiet, 60000, 40); await p.run(40); }, sum = a => a.reduce((x, y) => x + y, 0), mid = a => a.slice().sort((x, y) => x - y)[a.length >> 1] ?? 0;
 const ends = [], by = {};
 for (let i = 0; i < N; i++) {
   const r = new Rng(seed * 1000 + i), p = await Page.open({ hash: '#mixed-6', random: seed * 100 + i }); await p.until(() => !p.doc.body.classList.contains('dark')); const w = p.world.well, s = w.hub.s, all = r.shuffle([...SHAFTS]), shaft = all.pop();

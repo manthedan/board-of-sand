@@ -1,7 +1,7 @@
 // node --no-warnings --experimental-vm-modules tools/descent.mjs [long]
 // The well, held against what it promises, on the real page without a browser: whole descents, down and up again.
-import { Page, GAMES, Storage } from './laws/page.mjs'; import { Rng } from '../site/js/lib.js';
-const long = process.argv.includes('long'), only = process.argv.slice(2).filter(a => a !== 'long'), J = JSON.stringify, bad = new Map(), n = {}, t0 = Date.now(), SHAFTS = Object.keys(GAMES).map(id => (/^\d/.test(id) ? 'g' + id : id));
+import { Page, GAMES, FIRST, Storage } from './laws/page.mjs'; import { Rng } from '../site/js/lib.js';
+const long = process.argv.includes('long'), only = process.argv.slice(2).filter(a => a !== 'long'), J = JSON.stringify, bad = new Map(), n = {}, t0 = Date.now(), SHAFTS = FIRST.map(id => (/^\d/.test(id) ? 'g' + id : id));
 const no = (law, what, how) => { const k = law + ': ' + what; bad.set(k, [...(bad.get(k) || []), how]); }, count = (k, x = 1) => { n[k] = (n[k] || 0) + x; };
 const lit = p => p.until(() => !p.doc.body.classList.contains('dark')), W = p => p.world.well, floor = p => W(p).where(p.at.addr)?.d ?? 0, runOf = (p, s) => W(p).hub.s.runs[s];
 const errs = (p, how) => { for (const x of p.errors.splice(0)) no('error', x.split('\n').slice(0, 3).join(' ').slice(0, 300), how); };
@@ -65,7 +65,7 @@ await part('outside', async () => {
 
 /* ---------- lamps ---------- */
 await part('lamps', async () => {
-  const LOSE = Object.keys(GAMES).filter(g => GAMES[g].wound && GAMES[g].revive);
+  const LOSE = FIRST.filter(g => GAMES[g].wound && GAMES[g].revive);
   for (const g of LOSE) {
     const shaft = SHAFTS.find(s => s.endsWith(g)), how = 'lamps ' + g, p = await open({ random: 9 }); await into(p, shaft, how); const r = runOf(p, shaft), c = p.at, lamps = () => W(p).lit(r), deal = c.deal;
     await lose(p, how); want('lamps', lamps() === 2 && r.dead.length === 1, 'a loss does not put one out', how); want('lamps', /lamp/.test(p.el('say').textContent), 'nothing is said of it', how + ' ' + p.el('say').textContent);
@@ -101,7 +101,7 @@ await part('gifts', async () => {
     }
   }
   // the knife, on moves really made
-  for (const g of Object.keys(GAMES)) for (const seed of [1, 2, 3]) {
+  for (const g of FIRST) for (const seed of [1, 2, 3]) {
     const shaft = SHAFTS.find(s => s.endsWith(g)), how = `knife ${g} ${seed}`, p = await open({ random: seed }); await into(p, shaft, how); const r = runOf(p, shaft), c = p.at; r.gifts.push('knife'); r.knife = 3; r.hints = 99;
     const plain = s => { const o = { ...s }; for (const k of ['sel', 'cur', 'pick', 'held', 'hold']) delete o[k]; return J(o); }, seen = [plain(c.s)]; for (let i = 0; i < 40 && seen.length < 6 && !c.over; i++) { p.hint(); await p.run(c.game.tick ? 700 : 900); const s = plain(c.s); if (s !== seen.at(-1)) seen.push(s); }
     if (c.over) { p.close(); continue; } const now = plain(c.s); const ok = p.call(() => (p.cutOk = W(p).cut(p.e))) || p.cutOk; await p.run(300); const s = plain(c.s); want('knife', ok && s !== now && r.knife === 2, 'nothing was taken back', how); if (!c.game.tick) want('knife', seen.includes(s), 'the board stands as it never stood', how); errs(p, how);

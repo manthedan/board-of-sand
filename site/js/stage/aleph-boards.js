@@ -61,8 +61,8 @@ export class Boards {
   }
   /** A second labyrinth, from the same seed and with the same boards in it, so that looking changes nothing. What has been played since it was made is dealt anew. */
   mirrorOf(law, saved) {
-    const w = this.stage.world, o = law === 'mixed' ? this.opening || w : { intro: ['', ''], landing: null }; let m = this.mirrors.get(law); if (m && m.seed !== w.seed) m = null;
-    if (!m) this.mirrors.set(law, m = new World({ seed: w.seed, law, intro: o.intro, landing: o.landing, saved }));
+    const w = this.stage.world, all = this.stage.hooks.memory?.().worlds || {}, o = law === 'mixed' ? { stay: all.mixed?.stay, ...(this.opening || w) } : { intro: ['', ''], landing: null }; let m = this.mirrors.get(law); if (m && m.seed !== w.seed) m = null;
+    if (!m) this.mirrors.set(law, m = new World({ seed: w.seed, law, intro: o.intro, landing: o.landing, saved, stay: law === w.law ? w.stay : o.stay }));
     else if (m.saved !== saved) { let new_ = false; for (const a of m.cores.keys()) { const x = saved[a], y = m.saved[a]; if (x !== y && (x?.t !== y?.t || x?.n !== y?.n || x?.deal !== y?.deal || x?.over !== y?.over)) { m.cores.delete(a); m.homes.delete(+a); new_ = true; } } m.saved = saved; if (new_) for (const c of m.cores.values()) c.kids.clear(); }
     return m;
   }
@@ -101,7 +101,7 @@ export class Boards {
     const cold = this.ready > 5 && this.cold(); if (cold) return { warm: cold, core: cold.core, world: cold.world, tint: cold.tint };
     const h = s.reduced && this.kept.find(e => this.want(e.layer)), own = h && { layer: h.layer, core: h.core, world: h.world, tint: h.tint }; if (h && this.ready > 5) return own;
     if (s.reduced && this.nestling() && this.want(this.self)) return { layer: this.self, nest: true, ...this.nest };
-    const order = this.order ||= ['chess', 'ur', 'tetris', 'cube', 'mancala', '2048', 'reversi', 'maze', 'snake', 'four', 'lights', 'mines', 'hanoi', 'nonogram', 'sokoban', 'pegs', 'fifteen', 'tictactoe'].map(id => IDS.indexOf(id)).filter(i => i >= 0);
+    const order = this.order ||= ['chess', 'ur', 'tetris', 'cube', 'mancala', '2048', 'reversi', 'maze', 'snake', 'four', 'lights', 'mines', 'hanoi', 'nonogram', 'sokoban', 'pegs', 'fifteen', 'tictactoe', ...IDS].map(id => IDS.indexOf(id)).filter((i, at, a) => i >= 0 && a.indexOf(i) === at);
     const i = order.find(i => this.want(1 + i)); if (i !== undefined) return { layer: 1 + i, core: this.cast[i], world: this.zoo, tint: this.cast[i].tint };
     return own || null;
   }

@@ -4,7 +4,7 @@
 import vm from 'node:vm'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = process.env.SITE || path.join(path.dirname(fileURLToPath(import.meta.url)), '../../site/js'), src = new Map(), shared = new Map();
 const read = f => src.get(f) || src.set(f, fs.readFileSync(f, 'utf8')).get(f);
-export const GAMES = (await import(pathToFileURL(path.join(root, 'games/index.js')))).GAMES;
+export const { GAMES, FIRST = Object.keys(GAMES) } = await import(pathToFileURL(path.join(root, 'games/index.js')));
 
 export class Storage { constructor(o = {}) { this.o = { ...o }; this.refuse = false; this.hits = 0; } getItem(k) { return k in this.o ? this.o[k] : null; } setItem(k, v) { if (this.refuse) { this.hits++; throw Error('QuotaExceededError'); } this.o[k] = String(v); } removeItem(k) { delete this.o[k]; } copy() { return new Storage(this.o); } }
 

@@ -7,7 +7,7 @@
 // Boards are made only when somebody looks.
 
 import { Rng, hash, clamp, palette, M } from './lib.js';
-import { GAMES, IDS, WEIGHTS, WELL } from './games/index.js';
+import { GAMES, FIRST, WEIGHTS, LATER, LATER_WEIGHTS, SHARE, WELL } from './games/index.js';
 import { Well } from './descent.js';
 
 const PAL = palette(M.lapis);
@@ -26,9 +26,11 @@ const whole = (game, now, old) => {
   try { game.status(old); return game.slots(old, PAL, {}).length > 0; } catch { return false; }
 };
 
+const draw = (ids, weights, x) => { x *= weights.reduce((a, b) => a + b, 0); for (let i = 0; i < ids.length; i++) if ((x -= weights[i]) < 0) return ids[i]; return ids[0]; };
+
 export class World {
-  constructor({ seed = 'ur', law = 'mixed', intro = [], landing = null, saved = {} }) {
-    this.seed = seed; this.law = law; this.intro = intro; this.landing = landing;
+  constructor({ seed = 'ur', law = 'mixed', intro = [], landing = null, saved = {}, stay = [] }) {
+    this.stay = new Set(stay); this.seed = seed; this.law = law; this.intro = intro; this.landing = landing;
     this.land = intro.length;            // the first board that is not one win away from done
     this.cores = new Map(); this.homes = new Map(); this.saved = saved; this.frame = 0;
     this.well = law === 'mixed' && landing ? new Well(this) : null;      // the one place with a bottom (descent.js)
@@ -37,16 +39,19 @@ export class World {
   game(type) { return type === 'well' ? WELL : GAMES[type]; }
   level(addr) { const p = parse(addr); return p.n - p.path.length; }
   /** Another world just like this one, with these boards in it: to look at, and to try things in. */
-  twin(saved) { return new World({ seed: this.seed, law: this.law, intro: this.intro, landing: this.landing, saved }); }
+  twin(saved) { return new World({ seed: this.seed, law: this.law, intro: this.intro, landing: this.landing, saved, stay: this.stay }); }
 
   pickType(addr, parent) {
     if (this.law !== 'mixed') return this.law;
     const r = new Rng(hash(this.seed + '/' + addr + '/type'));
     if (parent && r.chance(.14)) return parent;
-    let x = r.f() * WEIGHTS.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < IDS.length; i++) if ((x -= WEIGHTS[i]) < 0) return IDS[i];
-    return IDS[0];
+    if (this.isNew(addr) && !this.stay.has(addr)) return draw(LATER, LATER_WEIGHTS, new Rng(hash(this.seed + '/' + addr + '/new')).f());
+    return draw(FIRST, WEIGHTS, r.f());
   }
+  /** Does one of the games that came later lie here? The first boards out of the opening stay what they always were. */
+  isNew(addr) { return LATER.length > 0 && !(+addr <= this.land + 3) && new Rng(hash(this.seed + '/' + addr + '/late')).chance(SHARE); }
+  /** A labyrinth from before the newcomers came. Every board on the way to one that was played stays the game it was: those are the addresses that have to be remembered. */
+  old(addrs) { const out = new Set(); for (let a of addrs) for (; !out.has(a); a = parentAddr(a)) { if (this.isNew(a) && !this.well?.has(a)) out.add(a); if (!a.includes('-')) break; } return [...out]; }
 
   typeOf(addr) {
     const { n, path } = parse(addr);

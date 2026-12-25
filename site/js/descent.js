@@ -7,7 +7,7 @@
 //
 // Everything about a descent is kept in the board of the well itself (hub.s), and everything else is derived from it and from the address.
 import { Rng, hash, clamp, lerp, palette, scaleOf, M } from './lib.js';
-import { GAMES, IDS, WEIGHTS } from './games/index.js';
+import { GAMES, FIRST, WEIGHTS } from './games/index.js';
 
 const PAL = palette(M.slate), B = 1000;
 const up = a => a.slice(0, a.lastIndexOf('-')), last = a => a.slice(a.lastIndexOf('-') + 1);
@@ -58,7 +58,7 @@ export class Well {
     const all = path.split('-'); return { shaft: all[0], d: all.length, top: `${this.addr}-${all[0]}` };
   }
   of(core) { return core.deep !== undefined ? core.deep : (core.deep = this.where(core.addr)); }
-  get size() { return IDS.length; }
+  get size() { return FIRST.length; }
   get home() { return Object.keys(this.hub.s.tablets).length; }      // how many tablets are up
 
   /* ---------- a descent ---------- */
@@ -103,7 +103,7 @@ export class Well {
     const { shaft, d } = at, r = this.run(shaft), k = `${this.try(shaft)}/${r.floors}/${addr}`, was = this.memo.get(k); if (was) return was;
     const above = d > 1 ? this.types(up(addr)) : [], own = shaft === 'deep' ? null : gameOf(shaft); let type = own;
     if (!own || d > 1 && d !== r.floors) {
-      const not = new Set(above.slice(-8)); if (d < r.floors) not.add(own); const rng = new Rng(hash(`${this.world.seed}/${k}/type`)), ids = IDS.filter(id => !not.has(id)), w = id => WEIGHTS[IDS.indexOf(id)];
+      const not = new Set(above.slice(-8)); if (d < r.floors) not.add(own); const rng = new Rng(hash(`${this.world.seed}/${k}/type`)), ids = FIRST.filter(id => !not.has(id)), w = id => WEIGHTS[FIRST.indexOf(id)];
       let x = rng.f() * ids.reduce((a, id) => a + w(id), 0); type = ids[ids.length - 1]; for (const id of ids) if ((x -= w(id)) < 0) { type = id; break; }
     }
     const all = [...above, type]; if (this.memo.size > 6000) this.memo.clear(); this.memo.set(k, all); return all;
@@ -119,7 +119,7 @@ export class Well {
   hard(type, addr, at = this.where(addr)) {
     const { shaft, d } = at, r = this.run(shaft), q = Math.min(1, r.T / 17), g = this.gifts(addr, at), low = .02 + .2 * q, high = .3 + .45 * q;
     let h = shaft === 'deep' ? Math.min(.8, .04 + .055 * (d - 1)) : d > r.floors ? high - .15 * (d - r.floors) : lerp(low, high, r.floors > 1 ? (d - 1) / (r.floors - 1) : 1);
-    if (g.includes(AGAINST.has(type) ? 'wine' : 'sand')) h -= .28; if (this.rescue(addr, at)) h -= g.includes('thread') ? 1 : .22; return clamp(h, 0, CAP[type] ?? .85);
+    if (g.includes(AGAINST.has(type) || GAMES[type].against ? 'wine' : 'sand')) h -= .28; if (this.rescue(addr, at)) h -= g.includes('thread') ? 1 : .22; return clamp(h, 0, CAP[type] ?? GAMES[type].cap ?? .85);
   }
   /** Deals a board of the well. */
   deal(core) {
@@ -227,7 +227,7 @@ export class Well {
   deliver(slot) {
     const h = this.hub, s = h.s, r = s.runs[slot], T = this.home, first = !s.tablets[slot], was = s.tablets[slot]; s.tablets[slot] = { lamps: Math.max(this.lit(r), was?.lamps || 0), floors: Math.max(r.floors, was?.floors || 0), at: was?.at ?? T };
     this.end(slot); const n = this.home, deeper = this.floors(n) > this.floors(T), less = this.lamps(n) < this.lamps(T), news = first && Object.values(GIFTS).find(g => g.at === n);
-    return [`The tablet of ${CALLED[gameOf(slot)]} is home.`, news ? `${news.name} lies in the well from now on.` : '', first && n === DEEP ? 'And in the middle of the well a lid has moved. That shaft has no bottom.' : '', first && deeper ? `Every other shaft is ${floorsOf(this.floors(n))} deep now.` : '', first && less ? `The oil is running low. From now on you go down with ${this.lamps(n) === 1 ? 'one lamp' : 'two lamps'}.` : '', first && n === IDS.length ? 'It was the last one.' : ''].filter(Boolean).join(' ');
+    return [`The tablet of ${CALLED[gameOf(slot)]} is home.`, news ? `${news.name} lies in the well from now on.` : '', first && n === DEEP ? 'And in the middle of the well a lid has moved. That shaft has no bottom.' : '', first && deeper ? `Every other shaft is ${floorsOf(this.floors(n))} deep now.` : '', first && less ? `The oil is running low. From now on you go down with ${this.lamps(n) === 1 ? 'one lamp' : 'two lamps'}.` : '', first && n === FIRST.length ? 'It was the last one.' : ''].filter(Boolean).join(' ');
   }
 
   /* ---------- the last tablet ---------- */
@@ -327,10 +327,10 @@ export class Well {
   /* ---------- words ---------- */
   /** What there is to see of a descent: null outside of one. */
   tally(core) {
-    const at = this.of(core); if (!at) return null; const s = this.hub.s; if (at.hub) return { hub: true, home: this.home, of: IDS.length, deep: s.deep };
+    const at = this.of(core); if (!at) return null; const s = this.hub.s; if (at.hub) return { hub: true, home: this.home, of: FIRST.length, deep: s.deep };
     const r = this.run(at.shaft); return { shaft: at.shaft, game: at.shaft === 'deep' ? null : gameOf(at.shaft), called: CALLED[gameOf(at.shaft)] || '', d: at.d, floors: r.floors, lit: this.lit(r), ember: r.dead.length, out: r.out, cap: r.cap, hints: r.hints, knife: r.knife, gifts: r.gifts, tablet: r.tablet, dark: !this.lit(r) };
   }
-  get score() { const n = this.home, w = NUM[n]; return n === IDS.length ? 'Every tablet is home.' : n ? `${w[0].toUpperCase()}${w.slice(1)} of ${NUM[IDS.length]} tablets ${n === 1 ? 'is' : 'are'} home.` : ''; }
+  get score() { const n = this.home, w = NUM[n]; return n === FIRST.length ? 'Every tablet is home.' : n ? `${w[0].toUpperCase()}${w.slice(1)} of ${NUM[FIRST.length]} tablets ${n === 1 ? 'is' : 'are'} home.` : ''; }
   /** The gold line under a board of the well. */
   stake(e, p) {
     const core = p.core, at = this.of(core), s = this.hub.s; if (!at) return null;

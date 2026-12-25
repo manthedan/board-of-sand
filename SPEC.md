@@ -44,6 +44,15 @@ export default {
 }
 ```
 
+Games that came after the first eighteen also have:
+```js
+  against: true,            // somebody sits on the other side (the gifts of a descent ask)
+  cap: .7,                  // optional: how hard it may get in a descent, if people find it harder than `auto` does
+  types: true,              // optional: letters are typed on this board. a to z come as {type:'key', key}, before the page takes E, H, R and M; with Shift they are the page's
+  sign(g, ink, gap)         // the mark of the game in a square of 1000, like those in signs.js: few strong shapes in one colour, legible at 24 px
+```
+They stand in the list `NEW` of `games/index.js`. Which game lies at an address never changes for a board that has been played (`World.pickType`, `World.old`).
+
 ### slot
 `{ id, x, y, s, tint, label }`: square of side `s`, top-left at x, y. Optional: `m` (an affine
 `[a,b,c,d,e,f]` mapping slot-local 1000-space to board space, instead of x, y, s; determinant
