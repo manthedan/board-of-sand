@@ -154,13 +154,10 @@ const CLAY = mix(M.jasper, M.shell, .22), ROCK = mix(M.slate, M.shell, .42), CED
 const HUE = { b: CLAY, s: ROCK, w: CEDAR, l: CEDAR, r: ROCK, i: GOLD, o: ROCK }, NAME = { b: 'a brick', s: 'a heavy stone', w: 'a block of wood', l: 'a beam of wood', r: 'a beam of stone', i: 'an idol' }, MODEL = { b: 'brick', s: 'rock', w: 'wood', l: 'beam', r: 'lintel', i: 'idol' };
 const EYE = { b: [C, 0], s: [C, 0], w: [C, 0], l: [56, 0], r: [56, 0], i: [52, 11] };      // how large its board is, and how far below the middle
 const hue = (n, k) => (k === 'b' ? shade(CLAY, ((n * 7) % 5 - 2) * .016) : HUE[k]), sky = pal => mix(mix(mix(M.slate, M.lapis, .3), pal.tint, .04), M.bitumen, .42);
-/** The moon and the evening star stand over it. */
 function lights(g, c) { g.fillStyle = c; g.beginPath(); g.arc(160, 176, 44, -.56, PI + .56); g.arc(160, 160, 38, PI + .196, -.196, true); g.closePath(); g.fill(); rosette(g, 268, 158, 26, c, c); }
 let seed = 0; const h = q => { const e = sin(seed * 12.9898 + q * 78.233) * 43758.5453; return e - Math.floor(e); };
-/** Crumbs, and a cloud of dust. */
 function fling(v, t0, n, x, y, c, k, size, spread = 8, hot = 0) { const L = v.bits ||= []; if (L.length > 150) L.splice(0, 70); for (let i = 0; i < n; i++) { seed = v.luck = (v.luck || 0) + 1; L.push({ t0, x: x + (h(1) - .5) * 2 * spread, y: y + (h(2) - .5) * 2 * spread, z: 14 + 26 * h(9), dx: (h(3) - .5) * 1.1 * k, dy: -(.15 + .85 * h(4)) * k * .8, up: .08 * h(5), a: h(6) * 6, w: (h(7) - .5) * .024, s: size * (.55 + .9 * h(8)), c, hot }); } }
 function puff(v, t0, x, y, size, long = 900) { const L = v.puffs ||= []; if (L.length > 36) L.splice(0, 12); L.push({ t0, x, y, s: size, long, a: (v.luck = (v.luck || 0) + 1) % 7 }); }
-/** A piece goes to dust. */
 function dust(v, t0, b) { const c = hue(b.e?.[0] || 0, b.k), I = b.k === 'i'; for (const u of b.W > 90 ? [-84, 0, 84] : [0]) { const x = b.x + b.c * u, y = b.y + b.n * u; fling(v, t0, I ? 16 : 10, x, y, c, I ? .55 : .34, I ? 13 : 19, 28, I ? 1.6 : 0); puff(v, t0, x, y, I ? 120 : 170, 1100); } if (I) v.fell = { t0, x: b.x, y: b.y }; v.busy = max(v.busy || 0, t0 + 1100); }
 /** What the page sees and hears of it. Without ctx it only sees: that fall has been decided already. */
 const witness = (v, t0, ctx) => ({

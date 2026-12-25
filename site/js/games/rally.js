@@ -61,7 +61,6 @@ function beat(s, see, key) {
   const up = s.dy < 0, met = one(s, see); if (s.on < 0 && s.dy < 0 && (!up || met === 8)) look(s); return met;
 }
 const rest = (s, v = {}) => { serve(s, 0, -1); s.v = s.r = 0; s.u = [0, 0]; s.to = s.p[0]; v.tk = undefined; };
-/** Their gate that is nearest to x. */
 const closest = (s, x) => { let g = -1; for (let j = 0; j < 5; j++) if (s.g[1][j] > 0 && (g < 0 || abs(gateX(j) - x) < abs(gateX(g) - x))) g = j; return g; };
 
 /* ---------- looks ---------- */
@@ -99,7 +98,6 @@ export default {
     posts(s).forEach(([X, Y], i) => { const c = cos(s.a[i]) * HALF * 2, n = sin(s.a[i]) * HALF * 2; out.push({ id: 'p' + i, m: [c / 1000, n / 1000, -n / 1000, c / 1000, X - (c - n) / 2, Y - (n + c) / 2], tint: STONE, enter: 'none', label: 'a turning pillar', k: 2, i, h: 1 }); }); return out;
   },
   relief: { inset: .78 },
-  /** A gate shakes when it is struck. */
   slot3(THREE, k, m, s, v, now) {
     const X = place(THREE, m, raised(v, k.id) * (k.k === 2 ? 92 : GATE) / 1000), b = k.k === 2 ? v.jolt : v.blow, t = b && b.i === k.i && (k.k === 2 || b.k === k.k) ? now - b.t0 : -1; if (t >= 0 && t < 300 && !v.calm) { X.elements[13] += (k.k === 1 ? 1 : -1) * .008 * Math.exp(-t / 70) * cos(t / 22); X.elements[12] += .003 * Math.exp(-t / 70) * sin(t / 17); } return X;
   },
@@ -141,7 +139,8 @@ export default {
   tick(s, dt, ctx) {
     const v = ctx.v; if (over(s)) return false; if (ctx.now - (v.tk ?? ctx.now) > 600) { v.tk = ctx.now; v.tail = []; if (s.on || s.wait >= 0) { rest(s); return true; } return false; }      // you have been away: it waits on your shield
     if (!s.on && s.wait < 0 && !ctx.hands?.fingers?.length && abs(s.to - s.p[0]) < 1 && ctx.now - (v.still ??= ctx.now) > 1500) return false; v.tk = ctx.now; if (s.on || s.wait >= 0) v.still = undefined;
-    const f = ctx.hands?.fingers?.at(-1), K = ctx.hands?.keys || {}, key = (K.right || K.d ? 1 : 0) - (K.left || K.a ? 1 : 0), see = witness(ctx); if (f) s.to = reach(s, 0, 500 + (f.x - 500) * 1.05); let did = false; s.r += min(dt, 100);
+    const F = ctx.hands?.fingers || [], L = v.at || {}; v.at = {}; for (const { id, x } of F) { const go = !(abs(x - L[id]) < 6); if (go) v.lead = id; v.at[id] = go ? x : L[id]; }      // of two thumbs the one that moves
+    const f = F.find(h => h.id === v.lead), K = ctx.hands?.keys || {}, key = (K.right || K.d ? 1 : 0) - (K.left || K.a ? 1 : 0), see = witness(ctx); if (f) s.to = reach(s, 0, 500 + (f.x - 500) * 1.05); let did = false; s.r += min(dt, 100);
     while (s.r >= DT && !over(s)) { s.r -= DT; if (beat(s, see, key) === 4) did = true; } if (s.on < 0) { const l = v.tail ||= []; l.push([s.x, s.y]); if (l.length > 11) l.shift(); } if (did && over(s)) ctx.sound(standing(s.g[1]) ? 'no' : 'clear'); return did;
   },
   status: s => (!standing(s.g[1]) ? 'won' : !standing(s.g[0]) ? 'lost' : null),
