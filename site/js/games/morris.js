@@ -124,7 +124,11 @@ function shift(s, who, from, to, ctx) {
   const id = s.b[from], fly = !(BOARD[s.r].A[from] >> to & 1), was = quiet(s); leave(s, from); s.b[to] = id; s.sel = null; if (was) s.q++;
   if (ctx) (ctx.v.go ||= {})[id] = { t0: ctx.now, fly };
   arrive(s, who, to, ctx);
-  if (ctx && !s.take && !game.status(s)) { const l = Math.ceil((QUIET - s.q) / 2); if (who === 2 && l === 3) ctx.say('Three lights left. When the last goes out it is a draw.'); else if (who === 2 && l === 1) ctx.say('The last light. Only three in a line can save this board.'); }
+  if (ctx && who === 2 && !s.take && !game.status(s)) {
+    const l = Math.ceil((QUIET - s.q) / 2), d = left(s, 1) - left(s, 2);
+    if (l === 3) ctx.say(`Three lights left. When the last goes out, more men win. ${d > 0 ? 'You have more.' : d < 0 ? 'They have more.' : 'You have the same.'}`);
+    else if (l === 1) ctx.say(`The last light. ${d > 0 ? 'Hold on, and the board is yours.' : d < 0 ? 'Only three in a line can save this board.' : 'Only three in a line can win it now.'}`);
+  }
 }
 function bring(s, who, i, ctx) {
   const k = --s.hand[who - 1], id = putDown(s, who, i); if (ctx) { const [x, y] = seat(who, k, rack(s)); (ctx.v.from ||= {})[id] = { x: x - 28, y: y - 28, s: 56 }; (ctx.v.go ||= {})[id] = { t0: ctx.now, fly: true }; }
@@ -302,7 +306,7 @@ const game = {
   },
   status(s) {
     if (left(s, 2) < 3) return 'won'; if (left(s, 1) < 3) return 'lost'; if (s.take) return null;
-    if (stuck(s, s.turn)) return s.turn === 1 ? 'lost' : 'won'; return s.q >= QUIET ? 'draw' : null;
+    if (stuck(s, s.turn)) return s.turn === 1 ? 'lost' : 'won'; if (s.q < QUIET) return null; const d = left(s, 1) - left(s, 2); return d > 0 ? 'won' : d < 0 ? 'lost' : 'draw';      // the lights are out: whoever has more men
   },
 
   boon(s, id, ctx) {

@@ -29,7 +29,7 @@ const FILES = {
   "js/games/maze.js": '01b8eb40e4975fb8',
   "js/games/mines.js": '532e670a89ff3530',
   "js/games/month.js": 'ad636bf2be4dc991',
-  "js/games/morris.js": '2c66edbf8f3335ba',
+  "js/games/morris.js": '0fc84769b1e84e34',
   "js/games/nonogram.js": 'ca044f8054226228',
   "js/games/patience.js": 'e958f8ade44cf92e',
   "js/games/pegs.js": 'c7765f6c671d5ba5',
@@ -92,7 +92,7 @@ const FILES = {
   "js/world.js": '1549b959221e428e',
   "share/icon-48.png": 'cea2ae2408af39fd'
 };
-const SEAL = '67bf600908';
+const SEAL = '0af68618ed';
 const CACHE = 'board-of-sand', at = f => new URL(f, registration.scope).href, key = f => at(f) + '?' + FILES[f];
 const digest = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
 /** A page that comes from here asks for its files under the name of its version, ~seal/js/main.js. Safari keeps the scripts it has seen in this window, whatever it is told, and under one name for two versions it would go on with the old ones among the new. */
