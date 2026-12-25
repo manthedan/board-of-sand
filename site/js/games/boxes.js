@@ -162,7 +162,7 @@ const PEG = G => Math.min(66, G.P * .31), HIGH = G => PEG(G) * .4, DECK = 20;   
 const ROWS = { 3: [2, 1, 2], 4: [2, 2, 2, 2], 5: [3, 2, 3, 2, 3] }, hollows = G => ROWS[G.n].flatMap((k, c) => Array.from({ length: k }, (_, i) => G.X(c + .5) + (i - (k - 1) / 2) * Math.min(56, G.P * .24)));
 
 const game = {
-  id: 'boxes', name: 'Dots and boxes', age: 'Paris, 1889', against: true, cap: .8, press: true, keys: ['left', 'right', 'up', 'down', 'space', 'enter'],
+  id: 'boxes', name: 'Dots and boxes', age: 'Paris, 1889', against: true, press: true, keys: ['left', 'right', 'up', 'down', 'space', 'enter'],
   rule: 'Pull a cord between two pegs, in turns. Close a box and it is yours, and you go again: first to fill their row of hollows wins.',
   boonRule: 'Win inside a box and it is yours with all its sides, and so is every box beside it that they close.',
   relief: { tile: 30, piece: 40, pieceStep: 16, bevel: 7, few: true },

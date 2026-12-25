@@ -170,7 +170,7 @@ function stone(g, p, x, y, r, turn = 0) {
 }
 
 const game = {
-  id: 'go', name: 'First capture', age: 'China, before 300 BC', against: true, cap: .8,
+  id: 'go', name: 'First capture', age: 'China, before 300 BC', against: true,
   rule: 'Lay stones in turn, and close in on theirs. Whoever first fills the last free point beside a stone of the other, or a group of them, wins.',
   boonRule: 'Win inside a point and a stone of yours lies there for good, whatever lay there before: it and its group can never be taken.',
   relief: { tile: 60, piece: 60, pieceStep: 20, bevel: 8, few: true },
