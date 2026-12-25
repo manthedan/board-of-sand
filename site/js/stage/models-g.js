@@ -44,6 +44,17 @@ function tile(k) {
   return { color: body.geo(), rim: back.geo() };
 }
 
+/* ---------- patience ---------- */
+/** A card: a thick tablet of bone with a field of coloured stone let into it. */
+function card(k) {
+  const body = new Cut(), field = new Cut(), o = square(.5, .1, k), h = .215, b = .05, s = square(.436, .066, k), e = .01;
+  wall(body, o, [[.02, 0, 1, 0, .3], [0, .02, .9, -.3, .7], ...edge(h, b, k)]); floor(body, inset(o, b), h, 1, s);
+  wall(body, s, [[0, h, 0, 1, 1], [-e * .5, h - e * .3, .7, .7, .85], [-e, h - e, 1, .2, .45]].map(([q, ...r]) => [-q, ...r]), -1);
+  const f = inset(s, .013); wall(field, f, [[-.002, h - .014, .8, .5, .4], [.004, h - .007, .5, .85, .9], [.009, h - .005, 0, 1, 1]]); floor(field, inset(f, .009), h - .005);
+  return { color: field.geo(), rim: body.geo() };
+}
+
 export function sculpt(pool) {
+  pool.model('pt card', card(6), card(2));
   pool.model('mj tile', tile(6), tile(2));
 }

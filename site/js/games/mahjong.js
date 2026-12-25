@@ -13,12 +13,12 @@ import { place, raised, settle } from '../stage/place.js';
 
 // how many tiles lie on each cell. No tile is more than one layer lower than the one in front of it, or it could not be read.
 const SHAPES = [
-  ['1221/1221/1111', '1111/2222/1111', '1121/2222/1211'],                               // 16
-  ['11211/12221/11211', '11211/12321/11111'],                                           // 20
-  ['01210/12321/12321/01210', '11211/12321/11211/01110', '12021/12221/12221/12021'],     // 24 to 28
-  ['11211/12321/12321/11211', '012210/123321/112211/011110', '112211/122221/122221/011110'],   // 30 and 32
-  ['112211/123321/123321/112211', '112211/123321/122221/111111', '012210/123321/123321/012210'],// 36 and 40
-  ['112211/123321/124421/112211/111111', '012210/123321/134431/123321/001100'],          // 48
+  ['1221/1221/1111', '1111/2222/1111', '1121/2222/1211'],                                       // 16
+  ['11211/12221/11211', '11211/12321/11111'],                                                   // 20
+  ['01210/12321/12321/01210', '11211/12321/11211/01110', '12221/12321/12221/01110'],             // 24 to 28
+  ['11211/12321/12321/11211', '012210/123321/112211/011110', '122221/122221/111111/011110'],     // 30
+  ['112211/123321/123321/112211', '122221/123321/122221/011110', '222222/222222/122221/011110'], // 36 to 40
+  ['122221/123321/134431/122221', '111111/122221/233332/122221/111111', '012210/123321/134431/123321/001100'],   // 48
 ];
 const LAYER = 6;                                                // seen from above, each layer lies this much further to the upper left
 const field = s => { const P = Math.min(900 / s.w, 846 / s.h, 190); return { P, T: P - 3 * LAYER - 3, ox: 500 - s.w * P / 2, oy: 524 - s.h * P / 2 }; };
@@ -102,6 +102,17 @@ function order(rng, w, h0, keep = []) {
 }
 /** One of these cells, more often a high one, so that no single pile is left at the end. */
 function pull(rng, f, h) { let x = rng.f() * f.reduce((a, c) => a + h[c] ** 2, 0), i = 0; while (i < f.length - 1 && (x -= h[f[i]] ** 2) > 0) i++; return f.splice(i, 1)[0]; }
+/** How often a hand that takes any pair it sees gets stuck, in n tries. */
+function risk(s, rng, n) {
+  const up = piles(s), cells = up.map((_, c) => c).filter(c => up[c]), w = s.w, sign = up.map(u => u.map(i => s.g[i])); let lost = 0;
+  for (let t = 0; t < n; t++) {
+    const h = up.map(u => u.length); let rest = left(s);
+    while (rest) { const seen = {}, p = []; for (const c of cells) if (opens(h, w, c)) { const g = sign[c][h[c] - 1], l = seen[g] ||= []; for (const o of l) p.push(o, c); l.push(c); } if (!p.length) { lost++; break; } const k = rng.int(p.length / 2) * 2; h[p[k]]--; h[p[k + 1]]--; rest -= 2; }
+  }
+  return lost / n;
+}
+/** Of a few deals the one that is about as unforgiving as it should be. */
+function best(rng, hard) { const want = hard < .12 ? 0 : lerp(.12, .97, hard); let s = null, off = 9; for (let k = 0; k < 9 && off > .07; k++) { const t = deal(rng, hard); if (!t) continue; const d = Math.abs(risk(t, rng, 8) - want); if (d < off) { off = d; s = t; } } return s; }
 const LETTERS = 'drfmsehbozwkp';
 function deal(rng, hard, lock) {
   const n = hard < .12 ? 0 : hard < .25 ? 1 : hard < .45 ? 2 : hard < .65 ? 3 : hard < .85 ? 4 : 5, rows = rng.pick(lock ? SHAPES[n].filter(x => /(^|\/)1[1-4]{3,}/.test(x)) : SHAPES[n]).split('/'), w = rows[0].length;
@@ -210,9 +221,9 @@ export default {
   boonRule: 'Win inside a tile and it goes with its twin, wherever the twin lies.',
   tween: FLY, relief: { inset: .84, piece: 78, pieceStep: 30, bevel: 26 },
 
-  init(rng, { hard }) { for (;;) { const s = deal(rng, hard); if (s) return s; } },
+  init(rng, { hard }) { for (;;) { const s = best(rng, hard); if (s) return s; } },
   near(rng, o) {
-    const s = this.init(rng, o), by = {}, low = s.p.map((_, i) => i).filter(i => !layerOf(s.p[i])); rng.shuffle(low);
+    let s = null; while (!(s = deal(rng, o.hard))); const by = {}, low = s.p.map((_, i) => i).filter(i => !layerOf(s.p[i])); rng.shuffle(low);
     let i = low[0], j = -1; for (const k of low) { const m = low.find(q => q !== k && s.g[q] === s.g[k]); if (m !== undefined) { i = k; j = m; break; } }
     if (j < 0) { j = s.p.findIndex((_, q) => q !== i && s.g[q] === s.g[i]); s.p[j] = cellOf(s.p[low.find(q => q !== i)]) * 8; }      // no two alike on the ground: bring one down
     s.p.forEach((_, q) => { if (q !== i && q !== j) { const g = s.g[q]; if (by[g] === undefined) by[g] = q; else { s.off.push(by[g], q); delete by[g]; } } });
