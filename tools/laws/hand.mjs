@@ -1,6 +1,6 @@
 // A hand that plays like auto, and now and then (chance q) at random: used by fair.mjs and odds.mjs.
-import { palette, M } from '../../site/js/lib.js';
-const J = JSON.stringify, pal = palette(M.lapis), DIRS = ['left', 'right', 'up', 'down'];
+import { palette, M } from '../../site/js/lib.js'; import { ANSWERS } from '../../site/js/games/words.js';
+export const WORDS = ANSWERS.flat(); const J = JSON.stringify, pal = palette(M.lapis), DIRS = ['left', 'right', 'up', 'down'];
 let T = 0; export const quiet = (rng, v) => ({ rng, v, now: T += 200, level: 0, say() {}, sound() {} });
 /** What changes when a move has been made, and not when something is only picked up. */
 const mark = (id, s) => (id === 'tetris' ? s.id + '/' + s.m.length : id === 'snake' ? J([s.b[0], s.dead]) : id === 'bricks' ? J([s.w, s.balls, s.c]) : J({ ...s, sel: 0, top: 0, mode: 0, t: id === 'chess' || id === 'mancala' ? s.t : 0 }));
@@ -15,6 +15,7 @@ function move(G, s, q, r, v) {
       if (!s.go) press(G, s, { type: 'tap', slot: null, x: 50 + r.f() * 900, y: 300 }, r, v); press(G, s, { type: 'tap', slot: null, x: 50 + r.f() * 900, y: 890 }, r, v); const { c, balls } = s;
       for (let k = 0; k < 900 && !G.status(s) && s.c === c && s.balls === balls; k++) G.tick(s, 30, quiet(r, v)); return true;
     }
+    if (id === 'word') for (let k = 0; k < 40; k++) { for (const key of [...Array(s.sel.length).fill('Backspace'), ...r.pick(WORDS), 'enter']) press(G, s, { type: 'key', key }, r, v); if (over()) return true; }
     if (id === 'mines') { const c = r.pick(G.slots(s, pal, v, 0).filter(k => k.label === 'a covered cell')); if (c) press(G, s, { type: 'tap', slot: c.id, x: c.x, y: c.y }, r, v); if (over()) return true; }
     for (let k = 0; k < 500; k++) { const c = r.pick(G.slots(s, pal, v, 0)), dir = r.pick(DIRS); press(G, s, id === 'snake' ? { type: 'key', key: dir } : id === '2048' ? { type: 'swipe', dir } : { type: 'tap', slot: c.id, x: c.x ?? 500, y: c.y ?? 500 }, r, v); if (over()) return true; }
   }

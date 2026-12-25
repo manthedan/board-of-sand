@@ -4,7 +4,7 @@
 //   the stake     a stake is told for a win here: the board around changes when you win. One is told from outside: so does it from there;
 //   the way       "One of its cells holds the way": it does, and after enough wins inside the board can be finished from its own floor. A hint there leads into a cell that helps;
 //   the loss      a lost board has a cell that brings it back, any win inside is received, and after it the board can be played on.
-import { Page, GAMES } from './laws/page.mjs';
+import { Page, GAMES } from './laws/page.mjs'; import { WORDS } from './laws/hand.mjs';
 const long = process.argv.includes('long'), J = JSON.stringify, ids = Object.keys(GAMES), bad = new Map(), n = { chain: 0, longest: 0, stake: 0, way: 0, loss: 0, back: 0 }, t0 = Date.now();
 const no = (law, what, how) => { const k = law + ': ' + what; bad.set(k, [...(bad.get(k) || []), how]); }, lit = p => p.until(() => !p.doc.body.classList.contains('dark'));
 /** The board you stand in is won, now, by whatever means. */
@@ -33,7 +33,7 @@ for (const g of ids) { const G = GAMES[g]; if (!G.shut) continue; const w0 = awa
 
 /* ---------- a lost board ---------- */
 for (const g of ids) { const G = GAMES[g]; if (!G.wound) continue; let got = 0; for (let i = 3; i < 90 && got < (long ? 8 : 3); i++) { const p = await Page.open({ hash: `#${g}-${i}`, random: i + 5 }); await lit(p); await p.run(200); const e = p.e, c = p.at, here = p.location.hash; let r = i * 7907 + 1; const rnd = k => (r = (r * 48271) % 2147483647) % k;
-    for (let j = 0; j < (g === 'pegs' ? 6000 : 500) && !c.over && p.at === c; j++) { const s = p.slots(c); if (g === 'tetris') p.key(' '); else if (g === '2048') p.key(['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'][rnd(4)]); else if (g === 'snake') { if (!c.v.run && j < 3) p.key('ArrowUp'); } else p.tap(s[rnd(s.length)]); await p.run(60, 30); if (c.game.pending?.(c.s)) await p.run(400, 40); }
+    for (let j = 0; j < (g === 'pegs' ? 6000 : 500) && !c.over && p.at === c; j++) { const s = p.slots(c); if (g === 'tetris') p.key(' '); else if (g === '2048') p.key(['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'][rnd(4)]); else if (g === 'word') for (const k of [...Array(c.s.sel.length).fill('Backspace'), ...WORDS[rnd(WORDS.length)], 'Enter']) p.key(k); else if (g === 'snake') { if (!c.v.run && j < 3) p.key('ArrowUp'); } else p.tap(s[rnd(s.length)]); await p.run(60, 30); if (c.game.pending?.(c.s)) await p.run(400, 40); }
     if (!c.over || c.over === 'won' || p.at !== c) { p.close(); continue; } got++; n.loss++; await p.run(900); const w = e.wound(c); if (!w) { no('loss', 'nothing in it can bring it back', here); p.close(); continue; } if (!p.slots(c).includes(w)) { no('loss', 'the cell that beat you is not on the board', `${here} ${w}`); }
     if (!/Win inside .+/.test(p.el('say').textContent)) no('loss', 'the page does not say how to go on', `${here}: ${p.el('say').textContent}`);
     const others = p.slots(c).filter(s => !p.world.loopAt(c, s) && p.world.child(c, s).over !== 'won'), slot = got % 2 ? w : others[rnd(others.length)], ver = c.ver; if (slot === w) p.tap(w); else p.call(() => e.dive(slot)); await p.until(() => p.quiet && p.at !== c, 6000); if (p.at === c) { no('loss', 'could not go in', `${here} ${slot}`); p.close(); continue; }

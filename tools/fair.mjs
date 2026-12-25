@@ -7,7 +7,8 @@
 import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import os from 'node:os';
 import { Rng, hash, palette, M } from '../site/js/lib.js'; import { play, quiet, settle } from './laws/hand.mjs';
 const SEED = (process.argv.find(a => a.startsWith('seed=')) || process.env.FAIR_SEED || '').replace('seed=', '');
-const GAMES = ['tictactoe', 'four', 'reversi', 'mancala', 'ur', 'chess', '2048', 'tetris', 'snake', 'mines', 'pegs', 'morris', 'hex', 'bricks', 'gems', 'mahjong', 'patience'], J = JSON.stringify, pal = palette(M.lapis);
+// not the word: after a loss it is one more try with all that is known already, so it is short and mostly won, and that is as it should be
+const GAMES = ['tictactoe', 'four', 'reversi', 'mancala', 'ur', 'chess', '2048', 'tetris', 'snake', 'mines', 'pegs', 'morris', 'hex', 'bricks', 'gems', 'mahjong', 'patience', 'kin'], J = JSON.stringify, pal = palette(M.lapis);
 
 /* ---------- one game ---------- */
 const rate = (a, f) => (a.length ? Math.round(100 * a.filter(f).length / a.length) : 0), mid = a => a.slice().sort((x, y) => x - y)[a.length >> 1] ?? 0, copy = s => JSON.parse(J(s)), HARD = [.15, .4, .7, 1];
@@ -28,7 +29,7 @@ async function look(id, n) {
 /* ---------- all of them, side by side ---------- */
 if (process.env.FAIR) { const [id, n] = process.env.FAIR.split(' '); process.send(await look(id, +n), () => process.exit(0)); }
 else {
-  const args = process.argv.slice(2), n = +(args.find(a => /^\d+$/.test(a) && a !== '2048') || 120), ids = args.filter(a => GAMES.includes(a)), show = args.includes('show'), todo = (ids.length ? ids : GAMES).slice(), out = {}; let bad = 0;
+  const args = process.argv.slice(2), n = +(args.find(a => /^\d+$/.test(a) && a !== '2048') || 120), ids = args.filter(a => GAMES.includes(a) || a === 'word'), show = args.includes('show'), todo = (ids.length ? ids : GAMES).slice(), out = {}; let bad = 0;
   const one = async () => { for (let id; (id = todo.shift());) out[id] = await new Promise(ok => { const c = fork(fileURLToPath(import.meta.url), { env: { ...process.env, FAIR: `${id} ${n}`, FAIR_SEED: SEED } }); let got = null; c.on('message', m => { got = m; }); c.on('exit', () => ok(got)); }); };
   await Promise.all(Array.from({ length: Math.min(6, os.cpus().length >> 1) || 1 }, one));
   const row = (a, w = 7) => a.map((x, i) => String(x).padStart(i ? w : 24)).join(''), line = (name, x) => row([name, x.gift, x.one, x.dead, x.win, x.strong, x.doom, x.len]);

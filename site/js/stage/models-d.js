@@ -166,7 +166,7 @@ function kin(pool) {
   later('kin tray', tray); pool.model('kin stone', bedded(.538, .5, .06, 5, BED).geo(), bedded(.538, .5, .06, 2, BED).geo()); for (const q of 'lmr') later('kin row ' + q, () => joint(q).geo(), () => joint(q, 2).geo());
   pool.model('kin plaque', plaque(), plaque(1)); later('kin band', () => { const c = new Cut(), p = [[.5593, -.214, 0, -1], [.5593, .214, 0, 1], [-.5593, .214, 0, 1], [-.5593, -.214, 0, -1]]; wall(c, p, [[0, -.03, 1, 0, .5], [0, .03, .8, .6], [.006, .038, 0, 1]]); floor(c, p, .006, .038); return c.geo(); });
   later('kin tie', () => bond(false), () => bond(true));
-  later('kin lamp', () => turned([[.3, 0], [.32, .06], [.46, .2], [.5, .34], [.47, .38], [.42, .34], [.36, .22], [.2, .16], [.001, .15]], 28, 32, u => (u > .62 ? .45 : 1)).geo()); later('kin flame', () => turned([[.001, 0], [.13, .03], [.22, .14], [.24, .3], [.19, .5], [.11, .76], [.05, 1.02], [.001, 1.25]], 16, 21).geo());
+  later('kin lamp', () => turned([[.3, 0], [.32, .06], [.46, .2], [.5, .34], [.47, .38], [.42, .34], [.36, .22], [.2, .16], [.001, .15]], 28, 32, u => (u > .62 ? .45 : 1)).geo());
 }
 
 export function sculpt(pool) { theWord(pool); kin(pool); }

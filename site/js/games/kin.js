@@ -296,7 +296,7 @@ export default {
     }
     for (let i = 0; i < s.max; i++) {                                 // the lamps: a mistake puts one out
       const x = lampX(i), out = s.max - i <= s.bad, q = v.bad && !v.calm && s.max - i === s.bad ? clamp((now - v.bad.t) / 480) : 1, f = out ? 1 - q : 1;
-      if (g.carve) { g.solid(made('kin lamp'), { x, y: LAMP, s: 64, z: 20, color: L.peg }); if (f > .02) for (const [k, c, q] of [[1, M.jasper, .7], [.5, M.gold, 1.8]]) g.solid(made('kin flame'), { x, y: LAMP + 5 + 4 * (1 - k), s: 48 * k * (.4 + .6 * f), z: 34 + 9 * (1 - k), tilt: -.85, turn: (i - 1.5) * .08, color: c, glow: q * f }); continue; }
+      if (g.carve) { g.solid(made('kin lamp'), { x, y: LAMP, s: 64, z: 20, color: L.peg }); if (f > .02) g.solid('flame', { x, y: LAMP + 4, z: 32, s: 104 * (.3 + .7 * f), glow: 0 }); continue; }
       disc(g, x, LAMP + 3, 27, mix(L.peg, M.bitumen, .3)); disc(g, x, LAMP, 25, L.peg); disc(g, x, LAMP, 17, M.bitumen);
       if (f > .02) { g.fillStyle = M.jasper; g.beginPath(); g.moveTo(x, LAMP - 36 * f); g.bezierCurveTo(x + 6, LAMP - 18, x + 17, LAMP - 6, x + 12, LAMP + 6); g.bezierCurveTo(x + 8, LAMP + 14, x - 8, LAMP + 14, x - 12, LAMP + 6); g.bezierCurveTo(x - 17, LAMP - 6, x - 4, LAMP - 18, x, LAMP - 36 * f); g.fill(); disc(g, x, LAMP + 2, 6.5, M.shell); }
     }
@@ -356,6 +356,7 @@ export default {
     if (found(s, t)) { const g = s.k[t]; s.no = s.no % 9 + 1; ctx.v.no = null; ctx.say(this.told(s, g)); ctx.sound('tick'); return true; }
     const l = bound(s, t);
     if (s.sel.includes(t)) { s.sel = s.sel.filter(u => !l.includes(u)); this.touch(s, l, ctx); ctx.sound('tick'); return true; }
+    if (s.sel.length === 4) return this.refuse(s, s.sel, ctx, 'Lay one of the four back first.');      // a wrong four stays in your hand: mostly only one of them is a stranger
     if (s.sel.length + l.length > 4) return this.refuse(s, l, ctx, `${and(l.map(u => word(s, u)))} go together, and there is room for one. Lay one back first.`);
     if (s.sel.length + l.length === 4 && s.tried.includes(bits([...s.sel, ...l]))) return this.refuse(s, [...s.sel, ...l], ctx, 'You have tried these four.');
     s.sel.push(...l); this.touch(s, l, ctx); ctx.sound('tick'); if (s.sel.length === 4) { s.wait = 1; this.till(ctx, JUDGE + 60); } return true;
@@ -367,7 +368,7 @@ export default {
     const was = s.wait; s.wait = 0; if (was === 2) { const g = last(s); home(s, g); this.trek(s, ctx, { g, home: of(s, g) }); ctx.sound('clear'); ctx.say(this.told(s, g)); s.wait = 3; return; } if (was !== 1) return;
     const l = s.sel, n = [0, 0, 0, 0]; for (const t of l) n[s.k[t]]++; const g = n.indexOf(Math.max(...n));
     if (n[g] === 4) { home(s, g); this.trek(s, ctx, { g, home: of(s, g) }); ctx.sound('clear'); ctx.say(this.told(s, g)); if (s.done.length === 3) s.wait = 2; return; }
-    s.tried.push(bits(l)); s.bad++; s.sel = []; ctx.v.bad = { t: ctx.now, l }; ctx.v.at = {}; ctx.v.trek = null; this.till(ctx, 620); ctx.sound('no'); const left = s.max - s.bad;
+    s.tried.push(bits(l)); s.bad++; if (s.bad >= s.max) s.sel = []; ctx.v.bad = { t: ctx.now, l }; ctx.v.at = {}; ctx.v.trek = null; this.till(ctx, 620); ctx.sound('no'); const left = s.max - s.bad;
     if (left) ctx.say(`${n[g] === 3 ? 'Three of these belong together.' : 'These are not one family.'} ${['', 'The last lamp burns', 'Two lamps burn', 'Three lamps burn'][left]}.`); else s.wait = 4;
   },
   status: s => (s.wait ? null : s.done.length > 3 ? 'won' : s.bad >= s.max ? 'lost' : null),
