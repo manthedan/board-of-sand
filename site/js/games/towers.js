@@ -59,7 +59,7 @@ function lift(tint) { const q = lab(tint); if (q[0] > .4) return tint; const alo
 function look(pal, hue) {
   const key = pal.tint + hue; let o = looks.get(key); if (o) return o;
   const p = palette(lift(pal.tint)), brick = mix(mix('#a8683f', p.tint, .3), M.bitumen, .14), glaze = ['#d08a55', M.malachite, mix(M.shell, '#c9a877', .3), M.lapis, M.turquoise].map(c => mix(c, p.tint, .1));
-  o = { p, brick, glaze: [mix(p.tint, M.bitumen, p.dark ? .3 : .42), ...glaze], pave: mix(mix(p.tint, '#9a7a55', .4), M.bitumen, .5), wall: mix(brick, M.bitumen, .42), clue: mix(M.shell, p.tint, .16), dim: mix(brick, M.shell, .3), ink: mix(M.bitumen, p.tint, .12) };
+  o = { p, brick, glaze: [mix(p.tint, M.bitumen, p.dark ? .3 : .42), ...glaze], pave: mix(mix(p.tint, '#9a7a55', .4), M.bitumen, .5), field: mix(mix(p.tint, '#b89668', .5), M.bitumen, .2), wall: mix(brick, M.bitumen, .42), clue: mix(M.shell, p.tint, .16), dim: mix(brick, M.shell, .3), ink: mix(M.bitumen, p.tint, .12) };
   looks.set(key, o); return o;
 }
 
@@ -67,16 +67,16 @@ function look(pal, hue) {
 const RISE = 340, BACK = 108;
 /** How high a tower stands at this moment, in storeys. */
 function height(s, i, v, now) { const a = v && v.up && v.up[i], h = s.h[i]; if (!a || v.calm) return h; const t = clamp((now - a.t0) / RISE); if (t >= 1) return h; const e = h > a.from ? 1 - (1 - t) ** 3 * Math.cos(t * 7) : 1 - (1 - t) ** 2; return a.from + (h - a.from) * e; }
-const wide = k => .93 - .075 * k;      // each storey a little narrower than the one below
+const wide = k => .94 - .064 * k;      // each storey a little narrower than the one below
 /** When the city is whole its windows light up, from the plot that finished it. */
 const lamps = (s, i, v, now) => { if (!solved(s)) return 0; const d = v && v.done; if (!d || v.calm) return 1; const n = s.n; return clamp((now - d.t0 - 130 * Math.hypot(i % n - d.i % n, (i / n | 0) - (d.i / n | 0))) / 400); };
 
 export default {
-  id: 'towers', name: 'Towers', age: 'Japan, about 1990',
+  id: 'towers', name: 'Towers', age: 'Japan, 1992',
   rule: 'Every row and every column holds each height once, and a number says how many towers can be seen from there. Tap a plot to build.',
   boonRule: 'Win inside a plot and its tower stands at its true height for good.',
   keys: ['0', '1', '2', '3', '4', '5', 'Backspace', 'Delete'],
-  relief: { inset: .54, bevel: 8 },
+  relief: { inset: .595, bevel: 8 },
   live(s, v, now) { return !!(v.done && now - v.done.t0 < 1600); },
 
   init(rng, { hard }) { return deal(rng, hard); },
@@ -97,8 +97,11 @@ export default {
       // the wall is highest at the back, or the towers would hide its numbers
       const T = 26, bar = (x, y, w, h, z, k = 12) => { g.at(k > 9 ? 0 : z - 1, k > 9 ? z : 15); g.fillStyle = k > 9 ? K.wall : K.brick; rr(g, x, y, w, h, k); g.fill(); }, m = 15, step = (a + 28 - 34) / (m - 1);
       bar(G.x - 14, T, a + 28, G.y - T - 12, BACK); bar(T, G.y - 14, G.x - T - 12, a + 28, 34); bar(G.x + a + 12, G.y - 14, G.x - T - 12, a + 28, 34); bar(G.x - 14, G.y + a + 12, a + 28, B - G.y - a - 12 - T, 20);
-      for (let k = 0; k < m; k++) { const at = G.x - 14 + k * step, up = G.y - 14 + k * step; bar(at, T - 4, 34, 17, BACK, 4); bar(T - 4, up, 17, 34, 34, 4); bar(B - T - 13, up, 17, 34, 34, 4); bar(at, B - T - 13, 34, 17, 20, 4); } g.at();
-    } else { g.fillStyle = K.wall; rr(g, 26, 26, B - 52, B - 52, 26); g.fill(); g.fillStyle = K.pave; g.fillRect(G.x - 6, G.y - 6, a + 12, a + 12); }
+      for (let k = 0; k < m; k++) {      // battlements, but not where a number stands
+        const u = k * step, at = G.x - 14 + u, up = G.y - 14 + u, j = Math.floor((u + 3) / p), free = side => !s.c[side * n + j] || Math.abs(u + 3 - (j + .5) * p) > 63;
+        if (free(0)) bar(at, T - 4, 34, 17, BACK, 4); if (free(3)) bar(T - 4, up, 17, 34, 34, 4); if (free(1)) bar(B - T - 13, up, 17, 34, 34, 4); if (free(2)) bar(at, B - T - 13, 34, 17, 20, 4);
+      } g.at();
+    } else { g.fillStyle = K.wall; rr(g, 26, 26, B - 52, B - 52, 26); g.fill(); g.fillStyle = K.field; g.fillRect(G.x - 8, G.y - 8, a + 16, a + 16); }
     for (let side = 0; side < 4; side++) for (let j = 0; j < n; j++) {
       const c = s.c[side * n + j]; if (!c) continue; const is = verdict(s, side, j), m = G.x + (j + .5) * p, my = G.y + (j + .5) * p;
       const [x, y, z] = side === 0 ? [m, 68, BACK] : side === 1 ? [B - 62, my, 34] : side === 2 ? [m, (G.y + a + 12 + B - 26) / 2, 20] : [62, my, 34];
@@ -113,7 +116,7 @@ export default {
 
   cell(g, s, k, pal, v, now) {
     const K = look(pal, s.hue), i = idx(k.id), G = GEO[s.n], h = height(s, i, v, now), q = G.q, up = Math.ceil(h - .001);
-    if (!g.carve) { tile(g, 0, 0, B, B, K.pave, i, 30); if (!s.h[i] && fine(g, 40, 1.4)) { g.strokeStyle = mix(K.pave, K.p.ink, .22); g.lineWidth = 14; rr(g, 90, 90, 820, 820, 20); g.stroke(); } return; }
+    if (!g.carve) { if (!fine(g, B, 34)) { g.fillStyle = K.pave; g.fillRect(45, 45, 910, 910); return; } tile(g, 20, 20, 960, 960, K.pave, i, 30); if (!s.h[i] && fine(g, 40, 1.4)) { g.strokeStyle = mix(K.pave, K.p.ink, .22); g.lineWidth = 14; rr(g, 90, 90, 820, 820, 20); g.stroke(); } return; }
     g.solid('towers plot', { color: mix(K.pave, K.brick, .35), rim: K.brick, z: 0 }); if (!up) { g.top = g.brim = 26; return; }
     const bad = twin(s, i), lit = lamps(s, i, v, now);
     for (let j = 0; j < up; j++) {      // the topmost comes up out of the one below
@@ -126,6 +129,7 @@ export default {
   },
   face(g, s, k, pal, v, now) {
     if (g.carve) return; const K = look(pal, s.hue), i = idx(k.id), h = height(s, i, v, now), up = Math.ceil(h - .001), bad = twin(s, i); if (!up) return;
+    if (!fine(g, B, 34)) { for (let j = 0; j < up; j++) { const o = 30 + j * 95; g.fillStyle = bad && j === up - 1 ? HOT : K.glaze[j + 1]; g.fillRect(o, o, B - 2 * o, B - 2 * o); } return; }      // far away: no board on the roof
     // from above: one terrace for each storey, lighter the higher it lies, with a rim of its glaze and in the shadow of the next
     const O = 34, W = 74, top = O + up * W; g.fillStyle = mix(M.bitumen, K.pave, .25); g.fillRect(O + 30, B - O, B - 2 * O - 8, 22); g.fillRect(B - O, O + 30, 22, B - 2 * O - 8);
     for (let j = 0; j < up; j++) {
