@@ -1,7 +1,7 @@
 // The vessels. Jars of alabaster and rock crystal in the niches of a storehouse, and somebody has poured wine, oil and dyes into them one upon
 // the other. They do not mix. Pour like onto like until every jar holds one thing.
 import { M, clamp, lerp, mix, shade, lab, tray, tile, disc, ring, line, poly, rr, fine, fade } from '../lib.js';
-import { made, raised } from '../stage/place.js';
+import { made, settle } from '../stage/place.js';
 
 const CAP = 4;
 /** What is in the jars: its colour, its name, and by its place in the list the mark it bears for those who do not tell red from green. */
@@ -85,6 +85,8 @@ function deal(rng, hard) {
 /* ---------- where things stand ----------
    One shelf for five or six jars, two for more. A jar is measured in the height H of its four layers: R is its half width, and its outline goes from the foot (below 0) over the shoulder (1) to the lip. */
 const LIP = 1.23, NECK = .52, FOOT = .09, DISC = [500, 84, 38];
+/** In the round: how deep the niches are, where the wall ends, where the middle of a jar stands, how much flatter than round it is, and how high drops jump. */
+const DEEP = -50, FRONT = -8, MID = 6, THIN = .74, H4 = .07, HIGH = 44, RAISE = .16, NEAR = .42;
 export const outline = R => [[-FOOT, .60 * R], [-.068, .66 * R], [-.05, .50 * R], [-.032, .56 * R], [-.012, .84 * R], [.03, .97 * R], [.08, R], [.96, R], [1.03, .95 * R], [1.085, .76 * R], [1.12, .60 * R], [1.165, .57 * R], [1.20, .72 * R], [LIP, .74 * R]];
 export const inside = R => [[0, 0], [.004, .70 * R], [.03, .86 * R], [.075, .92 * R], [.965, .92 * R], [1.03, .86 * R], [1.08, .68 * R], [1.12, NECK * R], [LIP, NECK * R]];
 const shelves = new Map();
@@ -124,11 +126,11 @@ function seen(s, i, v, now) {
 function pose(s, i, v, now) {
   const G = geom(s.j.length), [cx] = G.at[i], y0 = G.foot(i), up = v?.up?.[i]?.x || 0, x = v?.no?.i === i && !v.calm ? Math.sin(clamp((now - v.no.t0) / 320) * 19) * 7 * (1 - clamp((now - v.no.t0) / 320)) : 0, home = { x: cx + x, y: y0 - up * G.H * (G.two ? .16 : .08), f: 0, z: up * .55 }; let r = null; if (v?.go) for (const q of v.go) if (q.a === i) r = q; if (!r) return home;
   const t = now - r.t0; if (t >= COME + r.flow + HOME) return home;
-  const { R, H } = G, sg = r.side, lip = (o, f = o.f) => { const lx = sg * NECK * R * H, ly = LIP * H; return [o.x + lx * Math.cos(f) + ly * Math.sin(f), o.y + lx * Math.sin(f) - ly * Math.cos(f)]; }, [bx] = G.at[r.b], over = [bx - sg * NECK * R * H * .34, G.foot(r.b) - (LIP + .075) * H - 5];
+  const { R, H } = G, sg = r.side, lip = (o, f = o.f) => { const lx = sg * NECK * R * H, ly = LIP * H; return [o.x + lx * Math.cos(f) + ly * Math.sin(f), o.y + lx * Math.sin(f) - ly * Math.cos(f)]; }, [bx] = G.at[r.b], over = [bx - sg * NECK * R * H * .34, G.foot(r.b) - (LIP + RAISE) * H];
   const f0 = lean(R, Math.min(CAP, r.v)), pt = clamp((t - COME) / r.flow), f1 = lean(R, Math.max(.02, r.v - r.n * pt)); let L, f, z;
-  if (t < COME) { const p = clamp(t / COME), a = lip(r.from), px = smooth(p), py = 1 - (1 - p) ** 2.4; L = [lerp(a[0], over[0], px), lerp(a[1], over[1], py)]; f = lerp(r.from.f, sg * f0, smooth(p * 1.02 - .02)); z = lerp(r.from.z, 1, 1 - (1 - p) ** 2); }
-  else if (pt < 1) { L = over; f = sg * f1; z = 1; }
-  else { const p = clamp((t - COME - r.flow) / HOME), a = lip(home), px = smooth(p), py = p ** 2; L = [lerp(over[0], a[0], px), lerp(over[1], a[1], py)]; f = lerp(sg * f1, 0, smooth(p * 1.15)); z = lerp(1, home.z, p ** 2); }
+  if (t < COME) { const p = clamp(t / COME), a = lip(r.from), px = smooth(p), py = 1 - (1 - p) ** 2.4; L = [lerp(a[0], over[0], px), lerp(a[1], over[1], py)]; f = lerp(r.from.f, sg * f0, smooth(p * 1.02 - .02)); z = lerp(r.from.z, NEAR, p) + .55 * Math.sin(Math.PI * p); }
+  else if (pt < 1) { L = over; f = sg * f1; z = NEAR; }
+  else { const p = clamp((t - COME - r.flow) / HOME), a = lip(home), px = smooth(p), py = p ** 2; L = [lerp(over[0], a[0], px), lerp(over[1], a[1], py)]; f = lerp(sg * f1, 0, smooth(p * 1.15)); z = lerp(NEAR, home.z, p) + .5 * Math.sin(Math.PI * p); }
   const lx = sg * NECK * R * H, ly = LIP * H; return { x: L[0] - lx * Math.cos(f) - ly * Math.sin(f), y: L[1] - lx * Math.sin(f) + ly * Math.cos(f), f, z };
 }
 /** How rough the surface is, 0 to 1. */
@@ -136,7 +138,7 @@ function rough(i, v, now) { let a = 0; if (v?.calm) return 0; for (const r of v?
 const s0 = (v, i) => v.mix.to[i];
 /** What falls from the lip of one jar into another: x, from y to y, how thick. */
 function streams(s, v, now) {
-  const out = []; for (const r of v?.go || []) { const t = now - r.t0 - COME; if (t <= 0 || t >= r.flow + FALL * 1.6) continue; const G = geom(s.j.length), { R, H } = G, [bx] = G.at[r.b], y0 = G.foot(r.b) - (LIP + .075) * H - 5, held = seen(s, r.b, v, now).reduce((n, l) => n + l[1], 0), y1 = G.foot(r.b) - Math.max(.02, held / CAP) * H + 3, a = lerp(y0, y1, clamp((t - r.flow) / (FALL * 1.6)) ** 1.5), b = lerp(y0, y1, clamp(t / FALL) ** 1.4); if (b - a > 4) out.push({ r, x: bx - r.side * NECK * R * H * .34, y0: a, y1: b, w: .5 + .5 * clamp(Math.min(t / 30, (r.flow + FALL - t) / 40)), side: r.side, c: r.c, end: y1 }); } return out;
+  const out = []; for (const r of v?.go || []) { const t = now - r.t0 - COME; if (t <= 0 || t >= r.flow + FALL * 1.6) continue; const G = geom(s.j.length), { R, H } = G, [bx] = G.at[r.b], y0 = G.foot(r.b) - (LIP + RAISE) * H, held = seen(s, r.b, v, now).reduce((n, l) => n + l[1], 0), y1 = G.foot(r.b) - Math.max(.02, held / CAP) * H + 3, a = lerp(y0, y1, clamp((t - r.flow) / (FALL * 1.6)) ** 1.5), b = lerp(y0, y1, clamp(t / FALL) ** 1.4); if (b - a > 4) out.push({ r, x: bx - r.side * NECK * R * H * .34, y0: a, y1: b, w: .5 + .5 * clamp(Math.min(t / 30, (r.flow + FALL - t) / 40)), c: r.c, top: y0, end: y1 }); } return out;
 }
 const until = (v, t) => { v.till = Math.max(v.till || 0, t); };
 /** Set a pour going that the board has already made. */
@@ -149,7 +151,8 @@ function send(s, v, now, a, b, n, before) {
 const looks = new Map();
 function look(pal) {
   let o = looks.get(pal.tint); if (o) return o; const d = pal.dark;
-  o = { niche: mix(pal.bg, pal.tint, .20), niche2: mix(pal.bg, pal.tint, .42), stone: mix(M.shell, pal.tint, .10), stone2: mix(M.shell, M.bitumen, .34), glass: mix(mix(pal.bg, pal.tint, .3), M.shell, .42), edge: mix(M.shell, M.bitumen, .12), clay: mix(M.jasper, M.bitumen, .32), clay2: mix(M.jasper, M.bitumen, .62), ink: d ? M.shell : M.bitumen };
+  o = { niche: mix(pal.bg, pal.tint, .20), niche2: mix(pal.bg, pal.tint, .42), stone: mix(M.shell, pal.tint, .10), stone2: mix(M.shell, M.bitumen, .34), glass: mix(mix(pal.bg, pal.tint, .3), M.shell, .42), edge: mix(M.shell, M.bitumen, .12), clay: mix(M.jasper, M.bitumen, .32), clay2: mix(M.jasper, M.bitumen, .62), ink: d ? M.shell : M.bitumen,
+    wall: mix(mix(pal.tint, M.shell, d ? .16 : .30), M.bitumen, d ? .30 : .16), back: mix(pal.bg, pal.tint, .30), back2: mix(pal.bg, pal.tint, .72), band: mix(M.gold, M.bitumen, .45), bronze: mix(M.jasper, M.bitumen, .22) };
   looks.set(pal.tint, o); return o;
 }
 const inkOn = c => { const h = LIQUIDS[c][0]; return lab(h)[0] > .66 ? mix(h, M.bitumen, .62) : mix(h, M.shell, .72); };
@@ -215,18 +218,49 @@ export default {
   /** The disc that takes a pour back: a bent arrow, dull while there is nothing to take back. */
   disc(g, s, pal, L) {
     const [x, y, r] = DISC, on = !!s.u; disc(g, x, y, r, mix(pal.bg, M.bitumen, .3)); disc(g, x, y, r * .88, on ? mix(pal.tint, M.shell, .3) : L.niche2); const c = on ? M.bitumen : mix(L.niche2, M.bitumen, .35);
-    g.strokeStyle = c; g.lineWidth = r * .2; g.lineCap = 'butt'; g.beginPath(); g.arc(x, y + r * .04, r * .44, -2.2, 2.3); g.stroke(); const a = -2.2, X = x + Math.cos(a) * r * .44, Y = y + r * .04 + Math.sin(a) * r * .44; poly(g, [[X - r * .40, Y + r * .10], [X + r * .18, Y - r * .34], [X + r * .14, Y + r * .36]], c);
+    this.arrow(g, x, y, r, c);
   },
-  cell(g, s, slot) { tile(g, 0, 0, 1000, 1000, slot.tint, +slot.id.slice(1), 50); },
+  arrow(g, x, y, r, c) { g.strokeStyle = c; g.lineWidth = r * .2; g.lineCap = 'butt'; g.beginPath(); g.arc(x, y + r * .04, r * .44, -2.2, 2.3); g.stroke(); const a = -2.2, X = x + Math.cos(a) * r * .44, Y = y + r * .04 + Math.sin(a) * r * .44; poly(g, [[X - r * .40, Y + r * .10], [X + r * .18, Y - r * .34], [X + r * .14, Y + r * .36]], c); },
+  cell(g, s, slot) { if (g.carve) { const k = 1000 / slot.s; g.solid('sliding tile', { z: 0, kz: HIGH * k / 200, color: slot.tint }); g.top = HIGH * .8 * k; return; } tile(g, 0, 0, 1000, 1000, slot.tint, +slot.id.slice(1), 50); },
   face(g, s, slot, pal) {
-    const i = +slot.id.slice(1) - 1, t = slot.tint, c = mix(t, pal.ink, .5); if (g.carve) return; if (full(s.j[i])) { disc(g, 500, 500, 300, mix(t, M.bitumen, .5)); disc(g, 500, 500, 240, LIQUIDS[+s.j[i][0]][0]); return; }
+    const i = +slot.id.slice(1) - 1, t = slot.tint, c = mix(t, pal.ink, .5); if (g.carve) { const k = 1000 / slot.s; g.top = HIGH * k; if (full(s.j[i])) { g.at(HIGH * k * .86, 24); disc(g, 500, 500, 280, mix(t, M.bitumen, .5)); g.at(HIGH * k * .86 + 24, 30); disc(g, 500, 500, 225, LIQUIDS[+s.j[i][0]][0]); g.at(); } return; } if (full(s.j[i])) { disc(g, 500, 500, 300, mix(t, M.bitumen, .5)); disc(g, 500, 500, 240, LIQUIDS[+s.j[i][0]][0]); return; }
     g.strokeStyle = c; g.lineWidth = 34; if (fine(g, 200, 4)) for (const q of [330, 250]) { rr(g, 500 - q, 500 - q, 2 * q, 2 * q, 22); g.stroke(); }
   },
   over(g, s, pal, v, now = 0) {
     if (g.carve) return this.over3(g, s, pal, v, now); const G = geom(s.j.length); for (const q of streams(s, v, now)) { g.lineCap = 'round'; line(g, [[q.x, q.y0], [q.x, q.y1]], G.r * .24 * q.w, LIQUIDS[q.c][0]); }
     for (let i = 0; i < s.j.length; i++) if (away(s, i, v, now)) jarFlat(g, s, i, pal, v, now);
   },
-  base3() {}, over3() {},
+  /** A wall of white plaster with a niche for every jar, a lamp in each. */
+  base3(g, s, pal, v, now) {
+    const G = geom(s.j.length), L = look(pal), N = s.j.length, half = Math.min(G.col / 2 - 7, G.r * 1.5);
+    g.fillStyle = mix(pal.bg, M.bitumen, .45); g.at(-60, 60 + DEEP - 8); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
+    const arch = i => { const [x, y, r] = G.at[i], top = r ? G.floors[0] + 26 : G.two ? 142 : 150, q = half * .62; g.lineTo(x + half, y); g.lineTo(x + half, top + q); g.quadraticCurveTo(x + half, top, x, top); g.quadraticCurveTo(x - half, top, x - half, top + q); g.lineTo(x - half, y); };
+    for (let i = 0; i < N; i++) { const [x, y, r] = G.at[i], on = s.sel >= 0 && pours(s, s.sel, i); g.fillStyle = on ? L.back2 : L.back; g.at(DEEP - 8, 8); g.fillRect(x - half - 4, r ? G.floors[0] + 12 : 134, 2 * half + 8, y - (r ? G.floors[0] + 12 : 134)); }
+    g.fillStyle = L.wall; for (const [r, y] of G.floors.entries()) { const top = r ? G.floors[0] + 4 : 40; g.at(DEEP, FRONT - DEEP); g.beginPath(); g.moveTo(40, top); g.lineTo(960, top); g.lineTo(960, y); for (let i = N; i--;) if (G.at[i][2] === r) arch(i); g.lineTo(40, y); g.closePath(); g.fill(); }
+    for (const x of [172, 356, 644, 828]) g.solid(made('vessels pegs'), { x, y: G.two ? 88 : 92, s: 46, z: FRONT + 2, kz: 2.4 });
+    g.fillStyle = mix(pal.tint, M.shell, .2); g.at(DEEP, FRONT - DEEP + 14); if (G.two) g.fillRect(40, G.floors[0], 920, 12);
+    for (let i = 0; i < N; i++) {      // the block under a jar, what lies on the wall behind it, and the jar
+      const [x, y] = G.at[i]; g.fillStyle = mix(pal.bg, pal.tint, .55); g.at(DEEP, -DEEP - 1); g.fillRect(x - G.P / 2 + 3, y - G.P + 3, G.P - 6, G.P - 6); g.at();
+      if (s.sel >= 0 && pours(s, s.sel, i)) g.solid(made('vessels halo'), { x, y: y - G.P - G.H * .6, s: G.H * .9, z: DEEP + 3, color: mix(pal.tint, M.shell, .35), glow: .55 }); if (!away(s, i, v, now)) this.jar3(g, s, i, pal, L, v, now);
+    }
+    this.disc3(g, s, pal, L);
+  },
+  jar3(g, s, i, pal, L, v, now) {
+    const G = geom(s.j.length), { R, H } = G, p = pose(s, i, v, now), z = MID + p.z * 92, o = { x: p.x, y: p.y, z, s: H, kz: THIN, turn: -p.f }, up = Math.cos(p.f), at = (x, y) => [p.x + (x * Math.cos(p.f) + y * Math.sin(p.f)) * H, p.y + (x * Math.sin(p.f) - y * Math.cos(p.f)) * H], n = ' ' + G.name, l = seen(s, i, v, now), w = Math.round(rough(i, v, now) * 7);
+    if (Math.abs(p.f) < .5) g.solid(made('vessels shade'), { x: p.x + 14 + p.z * 26, y: p.y - H * .5 + 10 + p.z * 20, s: H * (1.12 + p.z * .2), z: DEEP + 2, color: M.bitumen });
+    g.solid(made('vessels jar' + n), { ...o, color: L.stone, rim: s.sel === i ? M.gold : L.band }); g.solid(made('vessels glass' + n), { ...o, color: L.glass, rim: L.glass }); let sum = 0, lo = -9; const q = h => Math.round(clamp((h - .6 * up + .8) / 1.6) * 1023);
+    l.forEach(([c, m], k) => { sum += m; const h = level(R, p.f, sum), top = k === l.length - 1 ? 1 : 0; g.solid(made('vessels brew' + n), { ...o, color: LIQUIDS[c][0], glow: ((q(lo) * 1024 + q(h)) * 8 + w) * 2 + top }); if (up > .5) g.solid(made('vessels halo'), { x: p.x + 6, y: p.y - (sum - m / 2) / CAP * H, s: H * (.24 + .12 * m), z: DEEP + 3 + k * .2, color: LIQUIDS[c][0], glow: 1 - p.z * .6 }); lo = h; });
+    const full4 = full(s.j[i]), last = (v?.go || []).filter(r => r.b === i).pop(), t = last && !v.calm ? now - last.t0 - COME - last.flow - 40 : 1e4; if (full4 && t > 0 || s.f === i) { const e = full4 ? settle(clamp(t / 260)) : 1, [x, y] = at(0, LIP + (1 - e) * .22); g.solid(made(full4 ? 'vessels lid' : 'vessels clay'), { x, y, z: z + (1 - e) * 40, s: R * H, kz: THIN, turn: -p.f, color: full4 ? M.gold : L.clay, rim: full4 ? M.lapis : L.clay2 }); }
+  },
+  /** The bronze disc that takes a pour back. */
+  disc3(g, s, pal, L) { const [x, y, r] = DISC, on = !!s.u; g.fillStyle = L.wall; g.at(FRONT, 10); disc(g, x, y, r + 8, mix(pal.tint, M.bitumen, .35)); g.at(FRONT + 10, 12); disc(g, x, y, r, on ? L.bronze : mix(L.bronze, M.bitumen, .55)); g.at(FRONT + 22, 7); this.arrow(g, x, y, r, on ? mix(M.gold, M.shell, .2) : mix(L.bronze, M.bitumen, .25)); g.at(); },
+  over3(g, s, pal, v, now) {
+    const G = geom(s.j.length), L = look(pal), D = G.r * .30; for (let i = 0; i < s.j.length; i++) if (away(s, i, v, now)) this.jar3(g, s, i, pal, L, v, now);
+    for (const q of streams(s, v, now)) {
+      const z0 = MID + NEAR * 92, z1 = MID, all = q.end - q.top, zz = y => lerp(z0, z1, clamp((y - q.top) / all)), dy = q.y1 - q.y0, dz = zz(q.y1) - zz(q.y0), len = Math.hypot(dy, dz), w = D * q.w; g.solid(made('vessels stream'), { x: q.x, y: q.y0, z: zz(q.y0), s: w, kz: len / w, tilt: Math.atan2(dy, dz), color: LIQUIDS[q.c][0], glow: len / w });
+      if (q.y1 > q.end - 6) for (let k = 0; k < 3; k++) { const t = ((now - q.r.t0) / 170 + k / 3) % 1, a = k * 2.4 + Math.floor((now - q.r.t0) / 170 + k / 3) * 1.9; g.solid('bead', { x: q.x + Math.cos(a) * t * G.r * .55, y: q.end - (t * (1 - t)) * 4 * H4 * G.H, z: MID + 14 + Math.sin(a) * t * G.r * .3, s: G.r * .16 * (1 - t * .5), color: LIQUIDS[q.c][0] }); }
+    }
+  },
 
   act(s, a, ctx) {
     const { v, now } = ctx, no = i => { if (i >= 0) { v.no = { i, t0: now }; until(v, now + 340); } ctx.sound('no'); return false; };
