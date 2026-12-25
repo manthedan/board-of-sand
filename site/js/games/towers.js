@@ -58,7 +58,7 @@ const looks = new Map(), HOT = '#e8502a', STONES = [M.lapis, M.carnelian, M.mala
 function lift(tint) { const q = lab(tint); if (q[0] > .4) return tint; const along = c => { const p = lab(c); return -(q[1] * p[1] + q[2] * p[2]) / (Math.hypot(p[1], p[2]) || 1); }; return mix(tint, STONES.reduce((a, b) => (along(b) < along(a) ? b : a)), .85); }
 function look(pal, hue) {
   const key = pal.tint + hue; let o = looks.get(key); if (o) return o;
-  const p = palette(lift(pal.tint)), brick = mix(mix('#a8683f', p.tint, .3), M.bitumen, .14), glaze = ['#5a4a42', M.malachite, mix(M.shell, '#c9a877', .3), M.lapis, M.turquoise].map(c => mix(c, p.tint, .1));
+  const p = palette(lift(pal.tint)), brick = mix(mix('#a8683f', p.tint, .3), M.bitumen, .14), glaze = ['#d08a55', M.malachite, mix(M.shell, '#c9a877', .3), M.lapis, M.turquoise].map(c => mix(c, p.tint, .1));
   o = { p, brick, glaze: [mix(p.tint, M.bitumen, p.dark ? .3 : .42), ...glaze], pave: mix(mix(p.tint, '#9a7a55', .4), M.bitumen, .5), wall: mix(brick, M.bitumen, .42), clue: mix(M.shell, p.tint, .16), dim: mix(brick, M.shell, .3), ink: mix(M.bitumen, p.tint, .12) };
   looks.set(key, o); return o;
 }
@@ -113,7 +113,7 @@ export default {
 
   cell(g, s, k, pal, v, now) {
     const K = look(pal, s.hue), i = idx(k.id), G = GEO[s.n], h = height(s, i, v, now), q = G.q, up = Math.ceil(h - .001);
-    if (!g.carve) { tile(g, 0, 0, B, B, up ? mix(K.brick, M.bitumen, .3) : K.pave, i, 30); if (!s.h[i] && fine(g, 40, 1.4)) { g.strokeStyle = mix(K.pave, K.p.ink, .22); g.lineWidth = 14; rr(g, 90, 90, 820, 820, 20); g.stroke(); } return; }
+    if (!g.carve) { tile(g, 0, 0, B, B, K.pave, i, 30); if (!s.h[i] && fine(g, 40, 1.4)) { g.strokeStyle = mix(K.pave, K.p.ink, .22); g.lineWidth = 14; rr(g, 90, 90, 820, 820, 20); g.stroke(); } return; }
     g.solid('towers plot', { color: mix(K.pave, K.brick, .35), rim: K.brick, z: 0 }); if (!up) { g.top = g.brim = 26; return; }
     const bad = twin(s, i), lit = lamps(s, i, v, now);
     for (let j = 0; j < up; j++) {      // the topmost comes up out of the one below
@@ -125,18 +125,19 @@ export default {
     g.top = g.brim = 20 + q * h + 8;
   },
   face(g, s, k, pal, v, now) {
-    if (g.carve) return; const K = look(pal, s.hue), i = idx(k.id), h = height(s, i, v, now), up = Math.ceil(h - .001), bad = twin(s, i), w = 58; if (!up) return;
-    // from above: one terrace for each storey, each lying in the shadow of the next
+    if (g.carve) return; const K = look(pal, s.hue), i = idx(k.id), h = height(s, i, v, now), up = Math.ceil(h - .001), bad = twin(s, i); if (!up) return;
+    // from above: one terrace for each storey, lighter the higher it lies, with a rim of its glaze and in the shadow of the next
+    const O = 34, W = 74, top = O + up * W; g.fillStyle = mix(M.bitumen, K.pave, .25); g.fillRect(O + 30, B - O, B - 2 * O - 8, 22); g.fillRect(B - O, O + 30, 22, B - 2 * O - 8);
     for (let j = 0; j < up; j++) {
-      const o = 40 + j * (w + 12), t = j === up - 1 ? h - j : 1, z = B - 2 * o; fade(g, t, () => {
-        g.lineWidth = w; g.strokeStyle = shade(K.brick, .035 * j); g.strokeRect(o + w / 2, o + w / 2, z - w, z - w);
-        if (fine(g, w, 3)) { g.fillStyle = M.bitumen; fade(g, .34, () => { g.fillRect(o, o + z - 20, z, 20); g.fillRect(o + z - 20, o, 20, z); }); }
-        g.lineWidth = 16; g.strokeStyle = j === up - 1 && bad ? HOT : K.glaze[j + 1]; g.strokeRect(o + 8, o + 8, z - 16, z - 16);
+      const o = O + j * W, t = j === up - 1 ? h - j : 1, z = B - 2 * o; fade(g, t, () => {
+        g.lineWidth = W; g.strokeStyle = shade(K.brick, -.06 + .055 * j); g.strokeRect(o + W / 2, o + W / 2, z - W, z - W);
+        if (fine(g, W, 3)) { g.fillStyle = shade(K.brick, -.2 + .04 * j); g.fillRect(o, o + z - 16, z, 16); g.fillRect(o + z - 16, o, 16, z); if (j < up - 1) { const a = o + W - 8; g.fillRect(a + 26, B - a - 8, B - 2 * a - 18, 18); g.fillRect(B - a - 8, a + 26, 18, B - 2 * a - 18); } }
+        g.lineWidth = 20; g.strokeStyle = bad && j === up - 1 ? HOT : K.glaze[j + 1]; g.strokeRect(o + 14, o + 14, z - 28, z - 28);
       });
     }
-    const o = 40 + up * (w + 12) - 12; g.lineWidth = 26; g.strokeStyle = bad ? HOT : K.glaze[up]; g.strokeRect(o, o, B - 2 * o, B - 2 * o); if (bad) line(g, [[o, o], [o + 130, o + 130]], 26, HOT);
-    if (s.f[i]) { g.fillStyle = s.f[i] > 1 ? M.gold : K.clue; for (const [x, y] of [[20, 20], [B - 130, 20], [20, B - 130], [B - 130, B - 130]]) { rr(g, x, y, 110, 110, 20); g.fill(); } }
-    if (lamps(s, i, v, now) > .5) { g.strokeStyle = M.gold; g.lineWidth = 14; g.strokeRect(o + 20, o + 20, B - 2 * o - 40, B - 2 * o - 40); }
+    const o = top - 6; g.lineWidth = 22; g.strokeStyle = bad ? HOT : K.glaze[up]; g.strokeRect(o, o, B - 2 * o, B - 2 * o); if (bad) for (const [x, y] of [[O, O], [B - O, O], [O, B - O], [B - O, B - O]]) line(g, [[x, y], [x + Math.sign(B / 2 - x) * (top - O), y + Math.sign(B / 2 - y) * (top - O)]], 30, HOT);
+    if (s.f[i]) { g.fillStyle = s.f[i] > 1 ? M.gold : K.clue; for (const [x, y] of [[14, 14], [B - 124, 14], [14, B - 124], [B - 124, B - 124]]) { rr(g, x, y, 110, 110, 20); g.fill(); } }
+    if (lamps(s, i, v, now) > .5) { g.strokeStyle = M.gold; g.lineWidth = 16; g.strokeRect(top + 14, top + 14, B - 2 * top - 28, B - 2 * top - 28); }
   },
 
   /** In the round a wall belongs to its tower as much as the roof does. */
