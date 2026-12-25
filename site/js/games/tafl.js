@@ -105,7 +105,7 @@ const CAMP = [[3, 10], [22, 21], [26, 27], [38, 45]];
 function opening(rng, hard) {
   const s = blank(hard), out = hard < .12 ? [1, 3] : hard < .25 ? [1] : [], turnBy = rng.int(4); s.p.push(['k', MID]); for (const i of [17, 23, 25, 31]) stand(s, 'm', i);
   CAMP.forEach((c, k) => c.forEach((i, j) => { if (!(j && out.includes((k + turnBy) % 4))) stand(s, 'f', i); }));
-  for (let k = hard < .25 ? 1 : 3; k--;) { const m = best(s, s.t, 2, 420, () => rng.f() * 46); go(s, m.from, m.to); if (s.due) fall(s); } return Object.assign(s, { born: {}, last: [], q: 0, by: null, warn: 0 });
+  for (let k = hard < .25 ? 1 : 3; k--;) { const m = best(s, s.t, 2, 160, () => rng.f() * 46); go(s, m.from, m.to); if (s.due) fall(s); } return Object.assign(s, { born: {}, last: [], q: 0, by: null, warn: 0 });
 }
 const outlook = (s, limit = 900) => (gate(s) >= 0 ? WIN : best(s, 1, 4, limit)?.score ?? -WIN);
 
@@ -139,7 +139,7 @@ const game = {
   boonRule: 'Win inside one of theirs and it is gone, inside your own man and nobody can take him, inside the king and the ring around him opens, inside an empty cell and a man of yours stands there.',
   tween: 260, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },
 
-  init(rng, { hard }) { let keep = null, miss = 1e9; const want = lerp(70, 0, hard); for (let k = 0; k < 4 && miss > 40; k++) { const s = opening(rng, hard), o = outlook(s, 260), d = Math.abs(o - want) + (danger(s) ? 200 : 0); if (d < miss || !keep) { miss = d; keep = s; } } return keep; },
+  init(rng, { hard }) { let keep = null, miss = 1e9; const want = lerp(70, 0, hard); for (let k = 0; k < 4 && miss > 40; k++) { const s = opening(rng, hard), o = outlook(s, 160), d = Math.abs(o - want) + (danger(s) ? 200 : 0); if (d < miss || !keep) { miss = d; keep = s; } } return keep; },
   near(rng, { hard }) {      // one of theirs stands in the king's way to a corner, somebody else between him and the other
     for (let k = 0; k < 60; k++) {
       const s = blank(hard), full = new Set(), put = (kind, i) => { full.add(i); return kind === 'k' ? s.p.push(['k', i]) && 'k' : stand(s, kind, i); }, C = rng.pick(CORNERS), way = RAY[C][C % 7 ? (rng.chance(.5) ? 0 : C < 7 ? 3 : 2) : rng.chance(.5) ? 1 : C < 7 ? 3 : 2], n = rng.range(2, 3); s.t = 1;
@@ -252,7 +252,7 @@ const game = {
       if (pick >= 0) { stand(s, kind, pick); back[+foe]++; }
     };
     // it is a fight again when he can neither be away in two moves nor be taken at once, and stands about as well as on a fresh board
-    while (men().length < 3) give('m', 60); while (foes(s).length < 6) give('f', 20);
+    while (men().length < 4) give('m', 60); while (foes(s).length < 6) give('f', 20);
     for (let n = 0; n < 12; n++) { const o = this.status(s) === 'lost' ? -WIN : outlook(s, 700); if (o > 120 || roads(board(s), MID)[0] < 3) give('f', 0); else if (o < -60 || danger(s) && o < 40) { if (n & 1) give('m', 90); else this.strike(s); } else break; }
     for (let n = 0; n < 12 && (this.status(s) || gate(s) >= 0); n++) if (gate(s) >= 0 || this.status(s) === 'won') { const g = gate(s), r = g >= 0 ? RAY[MID].find(r => r.at(-1) === g) : null, i = r ? r.find(open) : -1; if (i >= 0) { stand(s, 'f', i); back[1]++; } else give('f', 0); } else this.strike(s);
     return say + (back[0] && back[1] ? '. Men that were taken come back to you both.' : back[0] ? '. Some of your men come back.' : back[1] ? '. Some of theirs come back too.' : '.');
