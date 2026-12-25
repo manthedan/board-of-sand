@@ -1,3 +1,0 @@
-# The site is plain files: nothing to build.
-[build]
-  publish = "site"

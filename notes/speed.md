@@ -69,7 +69,7 @@ Ten findings. Eight fixed; `node tools/edges.mjs` asks for them and fails on the
 - The sixth fix gives some small pictures another place to be kept, and with it another grain: up to 53 of 255 in single pixels, the picture itself is the same. Without that one line 0 of 5106 frames differ.
 
 ## Where it is served
-- Since the evening of 2026-12-24: Cloudflare Pages, https://board-of-sand.pages.dev (`npx wrangler pages deploy --branch main`, settings in `wrangler.toml`). A push does not deploy. The Netlify page before it (`netlify.toml`) still stands, because a labyrinth is kept in the browser under the address it was played at.
+- Since the evening of 2026-12-24: Cloudflare Pages, https://board-of-sand.pages.dev (`npx wrangler pages deploy --branch main`, settings in `wrangler.toml`). A push does not deploy. The Netlify page before it was taken down the same evening. A labyrinth is kept in the browser under the address it was played at, so keep this address.
 - Netlify (before that) adds a badge to pages on its free plan. On a phone it lay over the Atlas and Sound buttons. The page now sees it (`badge()` in `main.js`) and keeps 50 px free under the buttons; without a badge nothing moves. `BADGE=1 node tools/fit.mjs`: 1848 faults before, 2 now, both on the smallest phone held sideways (568 x 320), where it touches a line of text and no button.
 
 ## Not tried
