@@ -100,7 +100,7 @@ const lines = (s, c) => { const n = s.n, out = []; for (let k = 0; k < n; k++) o
 const need = (n, k) => (n < 6 ? 7 + 3.7 * Math.log(k) : n < 7 ? 7 + 4.3 * Math.log(k) : 12 + 7.3 * Math.log(k));
 
 /* ---------- looks ---------- */
-const CLAY = mix(mix(M.jasper, M.shell, .42), M.bitumen, .30);
+const CLAY = mix(mix(M.jasper, M.shell, .50), M.bitumen, .16);
 /** Where a gem is to be seen: column, row, size, and how far off the ground. */
 function seat(s, c, v, now) {
   const n = s.n, x = c % n, y = c / n | 0, m = v.mv, f = m?.from[s.i[c]], t = m ? now - m.t0 : 0; if (!f || !(t >= 0)) return [x, y, 1, 0];
@@ -174,7 +174,7 @@ export default {
     this.strip(g, s, pal);
   },
   cell(g, s, k, pal, v, now) {
-    if (g.carve) { g.solid('gems ' + k.g, { z: 0, color: k.tint, rim: k.gold ? M.gold : M.bitumen, glow: k.on ? 1.6 : k.sel ? .5 : 0 }); if (k.gold) g.solid('gems gold', { z: 0, color: M.gold, rim: M.shell }); g.top = 262; g.brim = 330; return; }
+    if (g.carve) { g.solid('gems ' + k.g, { z: 0, color: k.tint, rim: k.gold ? M.gold : M.bitumen, glow: k.on ? 1.6 : k.sel ? .5 : 0 }); g.solid('gems fire ' + k.g, { z: 0, color: k.tint, glow: (k.on ? 1.6 : k.sel ? .6 : 0) - (k.g === 4 ? .45 : 0) }); if (k.gold) g.solid('gems gold ' + k.g, { z: 0, color: M.gold }); g.top = 300; g.brim = 330; return; }
     g.fillStyle = k.tint; rr(g, 0, 0, 1000, 1000, 40); g.fill();
   },
   face(g, s, k, pal, v, now) {
