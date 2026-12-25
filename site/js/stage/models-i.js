@@ -107,6 +107,7 @@ void main() {
 function kindle(pool, name, paint, how, order) {
   if (!pool.alone) return; const { uTime, uEye, uClear, uKey } = pool.mat.uniforms, m = new THREE.ShaderMaterial({ vertexShader: HEAD, fragmentShader: PAINT[paint], uniforms: { uTime, uEye, uClear, uKey }, transparent: true, depthWrite: false, toneMapped: false, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, ...how });
   for (const p of pool.models.get(name)) for (const b of [p.hi, p.lo]) if (b) pool.alone(b, m, order);
+  const r = pool.r3, was = r?.getRenderTarget?.(); if (!r?.compile) return; r.setRenderTarget(pool.ahead ||= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })); r.compile(pool.apart.at(-1).mesh, new THREE.PerspectiveCamera(), pool.scene); r.setRenderTarget(was);      // the driver has it before the first stone bursts, not in the middle of it
 }
 
 /* ---------- bricks ---------- */
