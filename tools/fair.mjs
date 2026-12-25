@@ -7,7 +7,7 @@
 import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import os from 'node:os';
 import { Rng, hash, palette, M } from '../site/js/lib.js'; import { play, quiet, settle } from './laws/hand.mjs';
 const SEED = (process.argv.find(a => a.startsWith('seed=')) || process.env.FAIR_SEED || '').replace('seed=', '');
-const GAMES = ['tictactoe', 'four', 'reversi', 'mancala', 'ur', 'chess', '2048', 'tetris', 'snake', 'mines', 'pegs'], J = JSON.stringify, pal = palette(M.lapis);
+const GAMES = ['tictactoe', 'four', 'reversi', 'mancala', 'ur', 'chess', '2048', 'tetris', 'snake', 'mines', 'pegs', 'morris', 'hex'], J = JSON.stringify, pal = palette(M.lapis);
 
 /* ---------- one game ---------- */
 const rate = (a, f) => (a.length ? Math.round(100 * a.filter(f).length / a.length) : 0), mid = a => a.slice().sort((x, y) => x - y)[a.length >> 1] ?? 0, copy = s => JSON.parse(J(s)), HARD = [.15, .4, .7, 1];
