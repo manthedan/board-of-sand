@@ -177,7 +177,7 @@ const crown = (g, pal, r = 390) => { for (let i = 0; i < 8; i++) { const a = (i 
 const since = (v, t0, now, T) => (v.calm || t0 === undefined || now < t0 ? 1 : clamp((now - t0) / T));
 
 const game = {
-  id: 'morris', name: 'Morris', age: 'Spain, 1283, and far older', against: true,
+  id: 'morris', name: 'Morris', age: 'Spain, 1283, and far older', against: true, cap: .8,
   rule: 'Put your men down in turn, then slide them along the lines. Three in a line take one of theirs; leave them two, or no way to move, and you have won.',
   boonRule: 'Win inside one of their men and it is gone, inside an empty point and a man of yours stands there, inside your own man and nobody can ever take it.',
   tween: 260, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },
@@ -322,7 +322,7 @@ const game = {
     if (id === at && id[0] === 'f') { leave(s, where(s, id)); say = 'Their man was never there'; } else { say = this.boon(s, id, ctx).slice(0, -1); if (was === 'lost' && s.b.includes(at) && at[0] === 'f') { leave(s, where(s, at)); say += ', and the one that beat you was never there'; } }
     Object.assign(s, { take: 0, due: 0, then: 0, turn: 1, sel: null, q: 0 });
     // the men that were taken come back to both sides, until it is a fight again
-    const want = s.r === 2 ? 5 : 7, a = Math.max(0, want + (id === at ? 1 : 0) - left(s, 1)), f = Math.max(0, want - left(s, 2)); s.hand[0] += a; s.hand[1] += f; if (stuck(s, 1)) s.hand[0]++;
+    const want = s.r === 2 ? 5 : 7, a = Math.max(0, want + 1 - left(s, 1)), f = Math.max(0, want - left(s, 2)); s.hand[0] += a; s.hand[1] += f; if (stuck(s, 1)) s.hand[0]++;
     return say + (a || f ? `. ${a && f ? 'Men that were taken come back to you both' : a ? (a === 1 ? 'One of your men comes back' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][a] || 'Many'} of your men come back`) : 'Some of theirs come back too'}.` : '.');
   },
   stake(s, id) {
