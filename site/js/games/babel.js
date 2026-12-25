@@ -8,7 +8,7 @@ const N = 10, BASE = 3, H = 74, GROUND = 916, HANG = 46, GATE = 54, SLICE = 30, 
 const FALL = 115, REST = 150, GROW = 28;      // how long it falls, ms; until the next one swings; how much three in a row give back
 const top = i => GROUND - (i + 1) * H, tip = s => s.t[s.t.length - 1], over = s => !s.l || !!s.won, r1 = x => Math.round(x * 10) / 10;
 /** How wide storey i is in the drawing. */
-const plan = (s, i) => (i < BASE ? s.P + [230, 140, 60][i] : s.P - (i - BASE) * 2 * s.b);
+const plan = (s, i) => (i < BASE ? s.P + [250, 156, 70][i] : s.P - (i - BASE) * 2 * s.b);
 const reach = w => Math.min(330, 450 - w / 2), hx = s => (s.e ? tip(s)[0] : 500 + reach(s.w) * Math.sin(s.p)), pace = s => s.v * (1 + .07 * Math.max(0, s.t.length - BASE - 1)), idOf = s => 's' + s.t.length + (s.m ? 'x' + s.m : '');
 /** Hang the next storey: at one side, about to swing; or still, right over its place. */
 function hang(s, still = 0) { const i = s.t.length; s.w = r1(Math.max(44, Math.min(plan(s, i), tip(s)[1] - (i > BASE ? 2 * s.b : 0)))); s.p = i & 1 ? Math.PI / 2 : -Math.PI / 2; s.e = still; }
@@ -28,9 +28,9 @@ function mend(s, i) {
 }
 
 /* ---------- looks ---------- */
-const DARK = mix(M.bitumen, M.slate, .5), FIRE = mix(M.jasper, M.shell, .45), BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), WOOD = mix(M.jasper, M.bitumen, .45);
+const DEEP = mix(M.bitumen, M.jasper, .18), DARK = mix(M.bitumen, M.slate, .5), FIRE = mix(M.jasper, M.shell, .45), BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), WOOD = mix(M.jasper, M.bitumen, .45);
 const HUES = [mix(M.jasper, M.bitumen, .38), mix(M.jasper, M.bitumen, .24), mix(M.jasper, M.shell, .18), DARK, mix(M.jasper, M.gold, .22), mix(M.carnelian, M.bitumen, .16), mix(M.malachite, M.bitumen, .1), M.turquoise, M.lapis, M.shell];      // clay below, and then a colour for each of the seven wanderers of the sky
-const deep = i => [104, 86, 70][i] ?? 56, sky = pal => mix(mix(pal.bg, M.carnelian, .16), M.slate, .34), LAMP = i => [76 + i * 54, i === 1 ? 136 : 118], LAST = 640;
+const deep = i => [104, 86, 70][i] ?? 58, sky = pal => mix(mix(pal.bg, M.carnelian, .16), M.slate, .34), LAMP = i => [76 + i * 54, i === 1 ? 136 : 118], LAST = 640;
 const FOLK = [[62, 0], [98, 1], [150, 2], [842, 1], [884, 0], [938, 2]];
 const parse = (s, id) => s.t.findIndex(t => t[3] === id);
 /** The tower gives a little when something lands on it, and the storeys under it a moment later. */
@@ -45,7 +45,7 @@ function storey(g, s, x, y, w, i, o, lit, now) {
   const c = HUES[i], D = deep(i), F = g.carve || fine(g, 34, 5), G = gate(w);
   if (g.carve) { g.at(0, D); g.fillStyle = c; g.fillRect(x - w / 2, y + 1, w, H - 1); g.at(D - 10, 17); g.fillStyle = shade(c, i === 9 ? -.06 : .07); g.fillRect(x - w / 2 - 4, y, w + 8, 11); g.at(D - 10, 13); g.fillStyle = shade(c, -.05); g.fillRect(x - w / 2 - 2, y + H - 8, w + 4, 8); g.at(); }
   else { g.fillStyle = c; g.fillRect(x - w / 2, y, w, H + .5); g.fillStyle = shade(c, .08); g.fillRect(x - w / 2 - 4, y, w + 8, 10); g.fillStyle = shade(c, -.07); g.fillRect(x - w / 2 - 2, y + H - 7, w + 4, 7); }
-  if (F) for (const d of [-1, 1]) for (let u = G / 2 + 22; ; u += 34) { const X = x + o + d * u; if (Math.abs(X - x) > w / 2 - 13) break; if (g.carve) g.solid('babel window', { x: X, y: y + H - 14, s: 100, z: D, color: lit ? FIRE : mix(c, M.bitumen, .62), rim: shade(c, i === 9 ? -.08 : .05), glow: lit ? .9 + .25 * Math.sin(now / 260 + X) * (s.won ? 1 : 0) : 0 }); else { g.fillStyle = lit ? FIRE : mix(c, M.bitumen, .6); rr(g, X - 6, y + 24, 12, 32, 6); g.fill(); } }
+  if (F) for (const d of [-1, 1]) for (let u = G / 2 + 22; ; u += 34) { const X = x + o + d * u; if (Math.abs(X - x) > w / 2 - 13) break; if (g.carve) g.solid('babel window', { x: X, y: y + H - 14, s: 100, z: D, color: lit ? FIRE : DEEP, rim: shade(c, i === 9 ? -.08 : .05), glow: lit ? 2.4 : 0 }); else { g.fillStyle = lit ? FIRE : mix(c, M.bitumen, .6); rr(g, X - 6, y + 24, 12, 32, 6); g.fill(); } }
 }
 /** What broke off: it tips over the edge, turns, and falls until it meets a terrace or the ground. */
 function shard(s, v, now, a, b, y, i, dir, wait) {
@@ -61,7 +61,7 @@ export default {
   boonRule: 'Win inside a gate and its storey sits square on the one below, and everything above it is as wide as it again.',
   keys: ['space', 'enter', 'down'], press: true, noTween: true, cap: .8,
 
-  init(rng, { hard }) { const s = { P: Math.round(400 - 80 * hard), b: Math.round(14 - 6 * hard), v: Math.round(250 + 260 * hard), t: [], p: 0, w: 0, e: 1, c: 0, L: hard < .35 ? 3 : 2, l: 0, m: 0, won: 0 }; s.l = s.L; for (let i = 0; i < BASE; i++) s.t.push([500, plan(s, i), 0, 's' + i, 0]); hang(s, 1); return s; },
+  init(rng, { hard }) { const s = { P: Math.round(346 - 90 * hard), b: Math.round(14 - 6 * hard), v: Math.round(250 + 260 * hard), t: [], p: 0, w: 0, e: 1, c: 0, L: hard < .35 ? 3 : 2, l: 0, m: 0, won: 0 }; s.l = s.L; for (let i = 0; i < BASE; i++) s.t.push([500, plan(s, i), 0, 's' + i, 0]); hang(s, 1); return s; },
   near(rng, o) { const s = this.init(rng, o); while (s.t.length < N - 1) { drop(s, tip(s)[0] + (rng.chance(.5) ? 0 : (rng.chance(.5) ? 1 : -1) * (s.b + 2 + rng.int(9)))); } s.c = 0; s.l = s.L; hang(s, 1); return { s, home: idOf(s) }; },
 
   slots(s, pal, v, now) {
@@ -74,12 +74,13 @@ export default {
 
   base(g, s, pal, v, now) {
     const night = sky(pal), F = g.carve || fine(g, 60, 6); if (g.carve) { g.fillStyle = night; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint }); g.at(-10, 5); } else { tray(g, pal); g.fillStyle = night; g.fillRect(38, 38, 924, 924); }
-    g.fillStyle = mix(night, FIRE, .42); disc(g, 742, 560, 112, g.fillStyle); if (F) for (const [x, y, k] of [[190, 372, 1], [842, 300, .8], [268, 214, .7]]) { if (g.carve) g.at(-10, 12); g.fillStyle = mix(night, M.shell, .24); for (const [a, b, r] of [[-52, 0, 20], [-18, -12, 30], [24, -6, 25], [58, 2, 17]]) { g.beginPath(); g.ellipse(x + a * k, y + b * k, r * 1.5 * k, r * k, 0, 0, 7); g.fill(); } }
-    if (!over(s) || s.won === 0) { if (g.carve) g.at(-10, 7); g.strokeStyle = mix(night, M.shell, .34); g.lineWidth = 4; for (let i = s.t.length; i < N; i++) { const w = plan(s, i); g.strokeRect(500 - w / 2, top(i) + 2, w, H); } }      // the drawing it is built from
+    for (const [r, k] of [[318, .07], [242, .12]]) { if (g.carve) g.at(-10 + k * 40, 5); disc(g, 500, 520, r, shade(night, k)); }      // the sky goes up in rings behind it
+    if (!s.won) { if (g.carve) g.at(-1, 6); g.strokeStyle = mix(night, M.shell, .5); g.lineWidth = 4; for (let i = s.t.length; i < N; i++) { const w = plan(s, i); g.strokeRect(500 - w / 2, top(i) + 2, w, H); } }      // the drawing it is built from
     if (g.carve) g.at(0, 26); g.fillStyle = mix(M.jasper, M.bitumen, .5); g.fillRect(40, GROUND, 920, 44); if (g.carve) g.at();
     const star = top(N - 1) - 36; if (g.carve) { g.solid('babel star', { x: 500, y: star, s: 100, z: s.won ? 60 : 4, color: M.gold, glow: s.won ? 1 : .35 }); if (s.won) g.solid('pool', { x: 500, y: star, s: 220, z: 70, glow: 0 }); } else rays(g, 500, star, 34, s.won ? M.gold : mix(M.gold, night, .25));
     this.town(g, v, now, night);
     for (let i = 0; i < s.t.length; i++) { const [x, y] = seen(s, v, now, i); storey(g, s, x, y, s.t[i][1], i, s.t[i][2], s.t[i][4] || s.won, now); }
+    const f = v.seam && now - v.seam.t0; if (f >= 0 && f < 420) { const { x, w, i } = v.seam; if (g.carve) { g.at(deep(i) - 4, 12); g.glow = 3 * (1 - f / 420); g.fillStyle = FIRE; g.fillRect(x - w / 2 - 6, top(i) + H - 4, w + 12, 6); g.glow = 0; g.at(); } else fade(g, 1 - f / 420, () => { g.fillStyle = FIRE; g.fillRect(x - w / 2 - 6, top(i) + H - 4, w + 12, 6); }); }
     if (!over(s)) this.crane(g, s, v, now);
     for (let i = 0; i < s.L; i++) { const [x, y] = LAMP(i), on = i < s.l; if (g.carve) { g.solid('ziggurat lamp', { x, y, s: 100, z: 0, color: BRONZE }); if (on) { g.solid('flame', { x, y: y - 6, s: 62, z: 22, color: FIRE }); g.solid('pool', { x, y: y - 10, s: 120, z: 8, glow: 0 }); } } else { line(g, [[x, 44], [x, y - 14]], 2, mix(BRONZE, night, .4)); g.fillStyle = BRONZE; g.beginPath(); g.arc(x, y, 16, 0, Math.PI); g.fill(); if (on) poly(g, [[x - 8, y - 2], [x, y - 29], [x + 8, y - 2]], FIRE); } }
   },
@@ -114,13 +115,13 @@ export default {
   fall(s, x, ctx, slow) {
     const v = ctx.v, now = ctx.now, from = swung(s, v, now), i = s.t.length, o = drop(s, x), wait = v.calm ? 0 : slow ? 330 : FALL, t1 = now + wait; v.fall = { id: o.id, x: from[0], t0: now, t1, slow }; v.hung = t1 + 20; v.busy = t1; const y = top(i) + H, c = HUES[i], dust = mix(M.shell, M.jasper, .5), z = deep(i) + 16;
     if (o.how === 'miss') { ctx.sound('no'); shard(s, v, now, x - o.w / 2, x + o.w / 2, top(i) - HANG, i, x < tip(s)[0] ? -1 : 1, 0); return o; }
-    v.jolt = { t0: t1, i, k: o.how === 'exact' ? 3 : 7 }; for (const d of [-1, 1]) fling(v, t1, 4, s.t[i][0] + d * s.t[i][1] / 2, y - 3, dust, { z, wide: 70, up: 40, size: 8 });
-    if (o.how === 'exact') { ctx.sound('place', { k: o.n }); v.joy = t1; fling(v, t1, 6 + 2 * Math.min(6, o.n), s.t[i][0], y - 2, FIRE, { z, wide: 60 + o.n * 14, up: 40 + o.n * 12, size: 6, spread: s.t[i][1] / 2 }); } else ctx.sound('drop');
-    if (o.how === 'cut') { const d = o.a > s.t[i][0] ? 1 : -1; shard(s, v, now, o.a, o.b, top(i), i, d, wait); fling(v, t1, 7, d > 0 ? o.a : o.b, y - H / 2, c, { z: z + 10, wide: 60, up: 60, size: 8, spread: 6 }); } return o;
+    v.jolt = { t0: t1, i, k: o.how === 'exact' ? 3 : 7 }; for (const d of [-1, 1]) fling(v, t1, 4, s.t[i][0] + d * s.t[i][1] / 2, y - 3, dust, { z, wide: 70, up: 40, size: 13 });
+    if (o.how === 'exact') { ctx.sound('place', { k: o.n }); v.joy = t1; v.seam = { t0: t1, x: s.t[i][0], w: s.t[i][1], i }; fling(v, t1, 6 + 2 * Math.min(6, o.n), s.t[i][0], y - 2, FIRE, { z, wide: 60 + o.n * 14, up: 40 + o.n * 12, size: 9, spread: s.t[i][1] / 2 }); } else ctx.sound('drop');
+    if (o.how === 'cut') { const d = o.a > s.t[i][0] ? 1 : -1; shard(s, v, now, o.a, o.b, top(i), i, d, wait); fling(v, t1, 7, d > 0 ? o.a : o.b, y - H / 2, c, { z: z + 10, wide: 60, up: 60, size: 14, spread: 8 }); } return o;
   },
   tick(s, dt, ctx) {
     const v = ctx.v, now = ctx.now; if (over(s)) return false; v.idle = (v.idle || 0) + dt; if (v.idle > 25000) return false; v.tk = now; if (!s.e && now >= (v.hung ?? -1e9) + REST) s.p = (s.p + pace(s) / reach(s.w) * Math.min(dt, 100) / 1000) % (Math.PI * 2);
-    for (const f of v.falls || []) if (!f.said && now - f.t0 > f.T * 1000) { f.said = true; const [x, y] = whereto(f, f.T); ctx.sound('drop'); fling(v, now, 8 + Math.min(20, f.w / 7 | 0), x, y + 14, f.c, { z: f.z, wide: 150, up: 150, size: 15, spread: f.w * .4 }); fling(v, now, 6, x, y + 18, mix(M.shell, M.jasper, .5), { z: f.z, wide: 120, up: 50, size: 11, spread: f.w * .5 }); }
+    for (const f of v.falls || []) if (!f.said && now - f.t0 > f.T * 1000) { f.said = true; const [x, y] = whereto(f, f.T); ctx.sound('drop'); fling(v, now, 8 + Math.min(20, f.w / 7 | 0), x, y + 14, f.c, { z: f.z, wide: 150, up: 150, size: 24, spread: f.w * .4 }); fling(v, now, 6, x, y + 18, mix(M.shell, M.jasper, .5), { z: f.z, wide: 120, up: 50, size: 17, spread: f.w * .5 }); }
     return false;
   },
   status: s => (s.won ? 'won' : !s.l ? 'lost' : null),
