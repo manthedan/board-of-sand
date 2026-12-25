@@ -29,18 +29,18 @@ function box(w, h = w, r = .05, x = 0, y = 0, k = 4) {
   const o = []; for (let q = 0; q < 4; q++) for (let j = 0; j <= k; j++) { const a = (q - 1 + j / (k || 1)) * PI / 2, c = cos(a), s = sin(a); o.push([x + ((q === 0 || q === 1) ? w - r : r - w) + c * r, y + (q === 1 || q === 2 ? h - r : r - h) + s * r, c, s]); } return o;
 }
 const circle = (r, n, x = 0, y = 0) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, c = cos(a), s = sin(a); return [x + r * c, y + r * s, c, s]; });
-/** Walls round a path. rows: [inset, z, how level the normal is, how steep, ao]; dir -1 for the inside of a hole, where the inset goes outward. */
+/** Walls round a path. rows: [inset, z, how level the normal is, how steep, ao]; dir -1 for the inside of a hole, where the inset goes outward. A point of a path may have a fifth and a sixth number: where the inset takes it, if not along its normal. */
 function wall(c, path, rows, dir = 1) {
   const n = path.length; let was = null, wr = null;
   for (const r of rows) {
-    const now = path.map(([x, y, nx, ny]) => c.v(x - dir * nx * r[0], y - dir * ny * r[0], r[1], dir * nx * r[2], dir * ny * r[2], r[3], r[4] ?? 1));
-    if (was && abs(wr[0] - r[0]) + abs(wr[1] - r[1]) > 1e-6) for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (dir > 0) { c.tri(was[i], was[j], now[j]); c.tri(was[i], now[j], now[i]); } else { c.tri(was[i], now[j], was[j]); c.tri(was[i], now[i], now[j]); } }
+    const now = path.map(([x, y, nx, ny, ix = nx, iy = ny]) => c.v(x - dir * ix * r[0], y - dir * iy * r[0], r[1], dir * nx * r[2], dir * ny * r[2], r[3], r[4] ?? 1));
+    if (was && abs(wr[0] - r[0]) + abs(wr[1] - r[1]) > 1e-6) for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (path[i][0] === path[j][0] && path[i][1] === path[j][1]) continue; if (dir > 0) { c.tri(was[i], was[j], now[j]); c.tri(was[i], now[j], now[i]); } else { c.tri(was[i], now[j], was[j]); c.tri(was[i], now[i], now[j]); } }
     was = now; wr = r;
   }
 }
 /** A flat floor inside a path, with holes left open. */
 function floor(c, path, inset, z, holes = [], ao = 1) {
-  const P = path.map(([x, y, nx, ny]) => new THREE.Vector2(x - nx * inset, y - ny * inset)), H = holes.map(([h, i]) => h.map(([x, y, nx, ny]) => new THREE.Vector2(x + nx * i, y + ny * i)).reverse());
+  const P = path.map(([x, y, nx, ny, ix = nx, iy = ny]) => new THREE.Vector2(x - ix * inset, y - iy * inset)), H = holes.map(([h, i]) => h.map(([x, y, nx, ny, ix = nx, iy = ny]) => new THREE.Vector2(x + ix * i, y + iy * i)).reverse());
   const k = c.a.length; for (const q of [P, ...H]) for (const p of q) c.v(p.x, p.y, z, 0, 0, 1, ao);
   for (const f of THREE.ShapeUtils.triangulateShape(P, H)) c.tri(k + f[0], k + f[1], k + f[2]);
 }
@@ -126,8 +126,11 @@ function theWord(pool) {
 const turned = (prof, n, nu = 24, ao) => sheet((u, v) => { const t = clamp(u) * (prof.length - 1), i = min(prof.length - 2, Math.floor(t)), f = t - i, r = prof[i][0] + (prof[i + 1][0] - prof[i][0]) * f, a = -v * TAU; return [r * cos(a), r * sin(a), prof[i][1] + (prof[i + 1][1] - prof[i][1]) * f]; }, nu, n, ao);
 /** A rope along a path that runs mostly along x: at(u) -> [x, y, z], r(u) how thick. */
 const rope = (at, r, nu, nv = 7) => sheet((u, v) => { const [x, y, z] = at(u), q = at(u + .004), dx = q[0] - x, dy = q[1] - y, l = hypot(dx, dy) || 1, a = -v * TAU, k = r(u); return [x - dy / l * cos(a) * k, y + dx / l * cos(a) * k, z + sin(a) * k]; }, nu, nv, (u, v) => .5 + .5 * clamp(.6 - sin(v * TAU)));
-/** A label with hollow corners, [x, y, nx, ny] all the way round. */
-function label(w, h, r, k = 4) { const o = []; for (let q = 0; q < 4; q++) { const X = q < 2 ? w : -w, Y = q === 1 || q === 2 ? h : -h; for (let j = 0; j <= k; j++) { const a = (q + 2 - j / k) * PI / 2, c = cos(a), s = sin(a); o.push([X + r * c, Y + r * s, -c, -s]); } } return o; }
+/** A label with hollow corners, [x, y, nx, ny] all the way round. Where a corner meets an edge there are two points, one for each side of the arris. */
+function label(w, h, r, k = 4) {
+  const o = []; for (let q = 0; q < 4; q++) { const X = q < 2 ? 1 : -1, Y = q === 1 || q === 2 ? 1 : -1, arc = []; for (let j = 0; j <= k; j++) { const a = (q + 2 - j / k) * PI / 2, c = cos(a), s = sin(a); arc.push([X * w + r * c, Y * h + r * s, -c, -s]); }
+    for (const j of [0, k]) arc[j].push(X, Y); const side = p => (abs(p[2]) > .5 ? [p[0], p[1], 0, Y, X, Y] : [p[0], p[1], X, 0, X, Y]); o.push(side(arc[0]), ...arc, side(arc[k])); } return o;
+}
 /** The tray: a bed for each row, and below them sockets for the lamps between two cords let into the stone. kin.js has the same numbers. */
 function tray() {
   const c = new Cut(), z = .02, e = .002, X = x => (x - 500) / 1000, Y = y => (500 - y) / 1000, lamps = [374, 458, 542, 626];
