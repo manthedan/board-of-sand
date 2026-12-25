@@ -65,7 +65,7 @@ function one(s, d, j, see) {
   // what stings
   for (const z of s.z) if (z[5]) { const Y = floor(z[0]); if (s.y > Y + 1 || s.y < Y - 30) continue; const [zx] = crawl(z, s.n); if (Math.abs(s.x - zx) > 34) continue; if (!s.g && s.dy > 0 && s.y - s.dy * STEP * 2 < Y - 6) { z[5] = 0; s.dy = j ? -HOPS : -HOP; s.h = j ? 1 : 0; s.a = 999; see?.stomp(s, zx, Y); } else if (s.i <= 0) return hurt(s, 'sting', see); }
   if (s.i <= 0) for (let k = 0; k <= TOP; k++) { const Y = floor(k); if (s.y <= Y + 1 && s.y > Y - 27) for (const c of [col(s.x - 22), col(s.x + 22)]) if (kind(s, k, c) === 'p' && Math.abs(s.x - mid(c)) < 36) return hurt(s, 'point', see); }
-  if (s.g && s.y === floor(TOP) && Math.abs(s.x - DOOR) < 22) { s.won = 1; see?.won(s); }
+  if (s.g && s.y === floor(TOP) && Math.abs(s.x - DOOR) < 30) { s.won = 1; see?.won(s); }
 }
 /** Standing on something: brittle floor begins to go, and a safe place is remembered. */
 function stand(s, [Y, k, c, step], see) {
@@ -273,8 +273,8 @@ export default {
     if (over(s)) return false; const v = ctx.v, key = a.type === 'key' ? a.key : a.type === 'swipe' ? a.dir : '', F = v.f ||= {}; if (a.step) return this.whole(s, a, ctx);
     const wish = key === 'left' || key === 'a' ? -1 : key === 'right' || key === 'd' ? 1 : key === 'up' || key === 'w' || key === 'space' ? 0 : a.type === 'press' || a.type === 'tap' && a.x != null ? 2 : null; if (wish === null) return false;
     if (v.tk === undefined && !(s.g && !s.dx && !s.wt)) rest(s); v.show = null; v.idle = 0; if (wish === 0) s.b = EARLY; else if (wish !== 2) v.nudge = { d: wish, t: 110 }; else if (a.type === 'tap') this.hop(s, v, a.x);      // rest: saved in the middle of a leap, and opened again
-    else {      // the first finger leads, wherever it lands; another one, or one that lands far from where you lead, leaps
-      const other = ctx.hands?.fingers?.some(h => h.id !== a.id && F[h.id]?.lead), away = v.home !== undefined && Math.abs(a.x - v.home) > 330; F[a.id] = { lead: !other && !away, ox: a.x, oy: a.y, x: a.x, t: 0 }; if (other || away) s.b = EARLY;
+    else {      // a finger that slides leads, wherever it lands; one that joins it, or lands far from where you lead, leaps
+      const leap = ctx.hands?.fingers?.some(h => h.id !== a.id && F[h.id]) || v.home !== undefined && Math.abs(a.x - v.home) > 330; F[a.id] = { leap, ox: a.x, oy: a.y, x: a.x, t: 0 }; if (leap) s.b = EARLY;
     }
     return true;
   },
@@ -286,13 +286,14 @@ export default {
   hands(s, v, H, dt) {
     const K = H?.keys || {}, L = K.left ?? K.a, R = K.right ?? K.d, F = v.f ||= {}; let d = L !== undefined && (R === undefined || L > R) ? -1 : R !== undefined ? 1 : 0, j = K.up !== undefined || K.w !== undefined || K.space !== undefined;
     if (v.nudge) { if (!d) d = v.nudge.d; if ((v.nudge.t -= dt) <= 0) v.nudge = null; }
-    for (const h of H?.fingers || []) {
-      const f = F[h.id]; if (!f) continue; f.t += dt; f.on = v.beat; if (!f.lead) { j = true; continue; }
-      const u = h.x - f.ox; if (Math.abs(u) > 62) f.ox = h.x - Math.sign(u) * 62; if (Math.abs(u) > 20) { f.slid = true; v.home = h.x; d = Math.sign(u) * clamp(.5 + (Math.abs(u) - 20) / 60); }
-      const up = f.oy - h.y; f.oy += (h.y - f.oy) * (1 - Math.exp(-dt / 95)); if (up < 10) f.set = true; if (up > 40 && f.set !== false) { f.set = false; f.up = h.y; f.slid = true; s.b = EARLY; } if (f.up !== undefined) { f.up = Math.min(f.up, h.y); if (h.y > f.up + 24) f.up = undefined; else j = true; }
+    const all = (H?.fingers || []).filter(h => F[h.id]); let lead = all.find(h => F[h.id].slid);
+    for (const h of all) {
+      const f = F[h.id], u = h.x - f.ox; f.t += dt; f.on = v.beat; if (!lead && Math.abs(u) > (f.leap ? 45 : 20)) { lead = h; f.slid = true; f.leap = false; } if (f.leap) j = true; if (f.leap || lead && lead !== h) continue;
+      if (Math.abs(u) > 62) f.ox = h.x - Math.sign(u) * 62; if (f.slid && Math.abs(u) > 20) { v.home = h.x; d = f.d = Math.sign(u) * clamp(.5 + (Math.abs(u) - 20) / 60); }
+      const up = f.oy - h.y; f.oy += (h.y - f.oy) * (1 - Math.exp(-dt / 95)); if (up < 10) f.set = true; if (up > 40 && f.set !== false) { f.set = false; f.up = h.y; f.used = true; s.b = EARLY; } if (f.up !== undefined) { f.up = Math.min(f.up, h.y); if (h.y > f.up + 24) f.up = undefined; else j = true; }
     }
-    for (const id in F) if (F[id].on !== v.beat) { const f = F[id]; delete F[id]; if (f.lead && !f.slid && f.t < 260 && H) this.hop(s, v, f.x); }      // it is up again, and was only a tap
-    const h = v.hop; if (h) { h.t += dt; if (d || h.t > 80 && s.g || h.t > 1200) v.hop = null; else { d = h.d; j ||= h.t < 190; } }
+    for (const id in F) if (F[id].on !== v.beat) { const f = F[id]; delete F[id]; if (!H) continue; if (f.up !== undefined) v.hop = { d: f.t < 240 ? f.d || 0 : 0, t: 0, all: true }; else if (!f.leap && !f.slid && !f.used && f.t < 260) this.hop(s, v, f.x); }      // it is up again: a flick off the glass is a whole leap, and a touch without a slide a small one
+    const h = v.hop; if (h) { h.t += dt; if (h.t > 80 && s.g || h.t > 1200) v.hop = null; else { d ||= h.d; j ||= h.all ? s.dy < 0 : h.t < 190; } }
     return [d, j];
   },
   /** What is heard and seen of it. */
