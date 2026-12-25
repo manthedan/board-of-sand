@@ -65,7 +65,7 @@ class Run {
     if (m > .03 || q[0] > .5 || q[1] > .5 || this.y > 780) this.slow = 0; else if (++this.slow > 700) { this.slow = 0; this.v -= .55 * F; this.u += (this.x < 500 ? .3 : -.3) * F; see?.help(); }
     return this.y < 1000 - BR + 6;
   }
-  lit(i, see, h, body) { const was = this.on[i]; this.on[i] = 1; if (see && (body || !was)) see.lamp(i, !was, h); if (!was) this.got = (this.got || 0) + 1; }
+  lit(i, see, h, body) { const was = this.on[i]; if (!was) this.on[i] = 1; if (see && (body || !was)) see.lamp(i, !was, h); if (!was) this.got = (this.got || 0) + 1; }
 }
 const full = on => { for (let i = 0; i < N; i++) if (!on[i]) return false; return true; }, dark = s => s.on.reduce((n, x) => n + !x, 0);
 
@@ -169,7 +169,7 @@ export default {
   ball(g, x, y, z, q, glow) { g.solid('pinball ball', { x, y, s: 2 * BR, z: z + BR, turn: q.turn, tilt: q.tilt, color: BRONZE, glow: Math.floor(((q.spin / TAU) % 1 + 1) % 1 * 500) + glow * .5 }); },
   cell(g, s, k, pal, v, now) {
     const i = k.i, on = s.on[i], w = WHAT[i], q = flash(v, now, i), c = on ? FIRE : mix(k.tint, M.bitumen, .5);
-    if (g.carve) { const h = TALL[w === 'lane' ? 'lamp' : w] / k.s * 1000; const c = on ? mix(k.tint, M.shell, .1 + .4 * q) : mix(k.tint, M.bitumen, .36 * (1 - q)), low = w === 'lamp' || w === 'lane'; g.solid(w === 'drum' ? 'pinball drum' : w === 'brick' ? 'bricks brick' : 'pinball lamp', { z: 0, kz: w === 'brick' ? .8 : 1, color: c, rim: w === 'brick' ? mix(M.shell, c, .3) : on ? FIRE : BRONZE, glow: on ? .12 : 0 });
+    if (g.carve) { const h = TALL[w === 'lane' ? 'lamp' : w] / k.s * 1000; const c = on ? mix(k.tint, M.shell, .1 + .4 * q) : mix(k.tint, M.bitumen, .36 * (1 - q)); g.solid(w === 'drum' ? 'pinball drum' : w === 'brick' ? 'bricks brick' : 'pinball lamp', { z: 0, kz: w === 'brick' ? .8 : 1, color: c, rim: w === 'brick' ? mix(M.shell, c, .3) : on ? FIRE : BRONZE, glow: on ? .12 : 0 });
       g.solid(w === 'drum' ? 'pinball halo' : 'pinball rim', { z: h + (w === 'drum' ? 6 : w === 'brick' ? 10 : 20), color: on ? FIRE : mix(BRONZE, M.bitumen, .5), glow: on ? 2.2 + 2 * q : 2 * q }); if (on) g.solid('pool', { z: w === 'drum' ? 24 : h + 60, s: w === 'drum' ? 1150 : 900, glow: 0 }); g.top = h; g.brim = h + 40; return; }
     const own = on ? mix(k.tint, M.shell, .15) : mix(k.tint, M.bitumen, .34); if (w === 'drum') { disc(g, 500, 500, 500, BRONZE); disc(g, 500, 500, 450, own); ring(g, 500, 500, 408, 44, on ? mix(FIRE, M.shell, q) : c); } else { const e = w === 'brick' && !on ? 40 : 90; g.fillStyle = own; rr(g, e - 30, e - 30, 1060 - 2 * e, 1060 - 2 * e, 110); g.fill(); g.strokeStyle = on ? mix(FIRE, M.shell, q) : c; g.lineWidth = 48; rr(g, 120, 120, 760, 760, 80); g.stroke(); }
   },
@@ -216,14 +216,17 @@ export default {
   status: s => (full(s.on) ? 'won' : s.n < 1 ? 'lost' : null),
 
   boon(s, id, ctx) {
-    const i = IDS.indexOf(id), v = ctx.v, was = dark(s), light = j => { if (!s.on[j]) { s.on[j] = 1; (v.hit ||= {})[j] = { t0: ctx.now, first: true }; } }; let list = [i, ...NEXT[i]].filter(j => !s.on[j]); const shuts = i > 9 && !s.shut[i - 10]; if (shuts) s.shut[i - 10] = 1;
-    if (!list.length) list = s.on.map((x, j) => [x, hypot(AT[j][0] - AT[i][0], AT[j][1] - AT[i][1]), j]).filter(q => !q[0]).sort((p, q) => p[1] - q[1]).slice(0, shuts ? 1 : 2).map(q => q[2]); list.forEach(light);
+    const i = IDS.indexOf(id), v = ctx.v, was = dark(s), light = j => { if (!s.on[j]) (v.hit ||= {})[j] = { t0: ctx.now, first: true }; s.on[j] = 2; }; let list = [i, ...NEXT[i]].filter(j => !s.on[j]); const shuts = i > 9 && !s.shut[i - 10]; if (shuts) s.shut[i - 10] = 1;
+    if (!list.length) list = s.on.map((x, j) => [x, hypot(AT[j][0] - AT[i][0], AT[j][1] - AT[i][1]), j]).filter(q => !q[0]).sort((p, q) => p[1] - q[1]).slice(0, shuts ? 1 : 2).map(q => q[2]); list.forEach(light); [i, ...NEXT[i]].forEach(light);
     const n = was - dark(s), name = `The ${WHERE[i]}${WHAT[i]}`; return `${n === 1 ? list[0] === i ? name + ' is lit for good' : 'One more board is lit for good' : list[0] === i ? `${name} is lit for good, and ${COUNT[n - 1]} beside it` : `${COUNT[n][0].toUpperCase() + COUNT[n].slice(1)} more boards are lit for good`}${shuts ? ', and the way out below it is shut' : ''}.`;
   },
   /** Where the last ball went down: the lamp over that way out, or the drum in the middle. */
   wound: s => IDS[[10, 11, 5][s.side]],
+  /** A new round: three balls again, and what was only struck, not won, goes out until there is enough to do. */
   revive(s, id = this.wound(s), ctx) {
-    const was = s.on.slice(); let said = this.boon(s, id, ctx); if (full(s.on)) { const j = was.lastIndexOf(0); s.on[j] = 0; if (ctx.v.hit) delete ctx.v.hit[j]; said = ''; } s.n = 3; s.sv = 0; wait(s); return `${said ? said.slice(0, -1) + ', and' : ''} ${said ? 'you have' : 'You have'} three new balls.`.trim();
+    const i = IDS.indexOf(id), was = s.on.slice(); let said = this.boon(s, id, ctx), out = 0; const far = j => hypot(AT[j][0] - AT[i][0], AT[j][1] - AT[i][1]), put = j => { s.on[j] = 0; if (j > 9) s.shut[j - 10] = 0; if (ctx.v.hit) delete ctx.v.hit[j]; };
+    for (const j of s.on.map((x, j) => j).filter(j => s.on[j] === 1).sort((a, b) => far(b) - far(a))) if (dark(s) < 6) { put(j); out++; } if (full(s.on)) { put(was.lastIndexOf(0)); said = ''; }
+    s.n = BALLS; s.sv = 0; s.run = 0; wait(s); return `${said} ${out ? `${COUNT[out][0].toUpperCase() + COUNT[out].slice(1)} ${out === 1 ? 'other goes' : 'others go'} out, and you` : 'You'} have three new balls.`.trim();
   },
   stake(s, id) { const i = IDS.indexOf(id), w = WHAT[i], n = [i, ...NEXT[i]].filter(j => !s.on[j]).length; return !n ? 'more boards are lit for good' : s.on[i] ? `what lies beside this ${w} is lit for good` : `this ${w} is lit for good${n > 1 ? `, and ${COUNT[n - 1]} beside it` : ''}${i > 9 && !s.shut[i - 10] ? ', and the way out below it is shut' : ''}`; },
 
