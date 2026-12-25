@@ -148,12 +148,12 @@ function lane(rng, k, n, v, sg, air, jig, N = 0) {
   for (let i = 0; i < n; i++) l.o.push(Math.round(i * L / n + (rng.f() - .5) * room)); return l;
 }
 function fresh(rng, hard) {
-  const n = hard < .25 ? 3 : hard < .75 ? 4 : 5, c = n === 3 ? [1, 4, 7] : n === 4 ? [1, 3, 5, 7] : [.4, 2.2, 4, 5.8, 7.6]; let s, best = 1e9;
+  const n = hard < .25 ? 3 : hard < .75 ? 4 : 5, c = n === 3 ? [1.6, 4, 6.4] : n === 4 ? [1.3, 3.1, 4.9, 6.7] : [.4, 2.2, 4, 5.8, 7.6]; let s, best = 1e9;
   for (let k = 0; k < 14; k++) {
     const f = rng.chance(.5) ? 1 : -1, h = hard, l = [0, 0, 0, 0, 0, 0, 0, 0];
-    l[7] = lane(rng, 'donkey', 2 + Math.round(h * 2), 70 + 95 * h, f, 190, .9); l[6] = lane(rng, 'ox', h < .5 ? 2 : 3, 55 + 80 * h, -f, 170, .8); l[5] = lane(rng, 'war', h < .3 ? 1 : h < .8 ? 2 : 3, 160 + 220 * h, f, 270, .8);
-    l[3] = lane(rng, 'boat', 2, 46 + 62 * h, -f, 120, .7, h < .2 ? 4 : 3); l[2] = lane(rng, 'quffa', h < .3 ? 3 : 4, 54 + 80 * h, f, 80, .7, h < .75 ? 2 : 1); l[1] = lane(rng, 'raft', h < .7 ? 2 : 3, 58 + 105 * h, -f, 130, .7, h < .3 ? 4 : h < .7 ? 3 : 2);
-    if (h >= .75) l[2] = lane(rng, 'quffa', 6, 54 + 80 * h, f, 60, .5, 1);
+    l[7] = lane(rng, 'donkey', 2 + Math.round(h * 2), 70 + 95 * h, f, 190, .9); l[6] = lane(rng, 'ox', h < .5 ? 2 : 3, 55 + 65 * h, -f, 170, .8); l[5] = lane(rng, 'war', h < .3 ? 1 : 2, 160 + 200 * h, f, 270, .8);
+    l[3] = lane(rng, 'boat', 2, 46 + 62 * h, -f, 120, .7, h < .2 ? 4 : 3); l[2] = lane(rng, 'quffa', 4, 54 + 80 * h, f, 80, .7, 2); l[1] = lane(rng, 'raft', 2, 58 + 72 * h, -f, 130, .7, h < .3 ? 4 : 3);
+    if (h >= .85) l[2] = lane(rng, 'quffa', 6, 54 + 80 * h, f, 60, .5, 1);
     const swim = h < .25 ? 0 : h < .6 ? 1 : 2; l[2].w = l[2].o.map((_, i) => (i % Math.ceil(l[2].o.length / Math.max(1, swim)) === 0 && i < l[2].o.length && swim ? rng.int(SPAN / 100) * 100 : -1));
     const q = { t: 0, go: 0, lives: 3, z: 0, why: null, q: -1, n: c.map(() => 0), c, m: start(), l }, [a, b] = waits(q), bad = Math.max(0, a - 2600) + Math.max(0, b - 6500);
     if (bad < best) { best = bad; s = q; } if (!bad) break;
