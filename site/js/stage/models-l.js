@@ -143,4 +143,33 @@ function clouds(pool) {
   for (const p of pool.models.get('siege dust')) for (const b of [p.hi, p.lo]) if (b) pool.alone(b, m, 5); pool.brew?.();
 }
 
-export const sculpt = pool => { blocks(pool); engine(pool); land(pool); clouds(pool); };
+/* ---------- rally: gates of glazed brick, two shields, a pillar that turns ---------- */
+function rally(pool) {
+  const O = .492, hole = low => box(.405, .405, .025, 0, 0, low ? .8 : .5), u = luck(31);
+  // a gate: courses of glazed brick, a row of teeth towards the field, daisies on the other three sides
+  const course = (x, y, z) => { const a = max(abs(x), abs(y)) > .40 ? 1 : 0, along = abs(x) > abs(y) ? y : x, low = z < .30 ? abs(sin(z * 34)) : 1; return -.010 * a * (1 - ss(.0, .16, abs(sin(along * 22.5)))) - .012 * (1 - ss(0, .3, low)); };
+  const gate = low => hollow(box(O, O, .04, 0, 0, low ? .8 : .35), .33, .032, hole(low), low), deco = () => { const c = new Cut(); for (let i = 0; i < 9; i++) { const x = -.40 + i * .1; c.facet([[x - .044, .418, .331], [x + .044, .418, .331], [x, .474, .340]]); c.facet([[x - .044, .418, .331], [x, .474, .340], [x - .05, .474, .331]], .5); } for (let i = 0; i < 6; i++) for (const s of [-1, 1]) daisy(c, s * .447, -.42 + i * .15, .328, .034, 7, .018); for (let i = 1; i < 6; i++) daisy(c, -.42 + i * .14, -.447, .328, .034, 7, .018); return c; };
+  put(pool, 'rally gate', { color: gate().knead(course), rim: deco() }, { color: gate(1), rim: bead(box(.455, .455, .03, 0, 0, .9), 0, .012, .328, 2) });
+  // struck once: a corner is gone, and there are cracks to the edge
+  const torn = low => { const c = hollow(round([[-O, -O], [O, -O], [O, .20], [.45, .27], [.46, .36], [.35, .43], [.27, O], [-.10, O], [-.14, .455], [-.20, O], [-O, O]], .02, low ? .8 : .4), .33, .018, hole(low), low); return low ? c : c.knead(course); }, rift = new Cut();
+  for (const P of [[[.40, .08], [.43, .05], [.45, .09], [.492, .06]], [[-.17, .40], [-.14, .43], [-.18, .455]], [[-.40, -.12], [-.44, -.16], [-.46, -.11], [-.492, -.15]], [[.10, -.40], [.13, -.44], [.08, -.46], [.11, -.492]], [[.38, .40], [.40, .37], [.44, .35]]]) for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], [c, d] = P[i], l = hypot(c - a, d - b), n = [-(d - b) / l * .009, (c - a) / l * .009]; rift.facet([[a - n[0], b - n[1], .333], [c - n[0], d - n[1], .333], [c + n[0], d + n[1], .333], [a + n[0], b + n[1], .333]]); }
+  put(pool, 'rally cracked', { color: torn(), [INK]: rift }, { color: torn(1), [INK]: rift });
+  // a gate that stops one more: bound in gold, with a clasp at each corner
+  const bars = bead(box(.448, .448, .03, 0, 0, .7), 0, .022, .328, 3); for (const x of [-1, 1]) for (const y of [-1, 1]) { bars.add(slab(box(.075, .075, .02, x * .44, y * .44, .7), .26, .358, .018)); daisy(bars, x * .44, y * .44, .356, .055, 8, .03); } put(pool, 'rally bars', { color: bars });
+  // and what is left of one
+  const ruin = hollow(box(.47, .47, .10, 0, 0, .8), .135, .02, hole(1), 1); for (let i = 0; i < 26; i++) { const s = i & 3, a = -.45 + .9 * u(), b = .43 + .05 * u(), e = .035 + .035 * u(); ruin.add(lump(() => .8 + .3 * u(), [e * 1.4, e * .8, e * .8]), T(s < 2 ? (s ? b : -b) : a, s < 2 ? a : (s & 1 ? b : -b), .12 + .03 * u(), u() * 6)); } put(pool, 'rally ruin', { color: ruin });
+  // a tower between two gates, with four horns
+  const pier = slab(box(.096, .496, .02, 0, 0, .7), 0, .40, .02), horn = new Cut(); pier.knead((x, y, z) => -.008 * (1 - ss(0, .2, abs(sin(y * 19)))) * (z > .2 ? 1 : .4)); for (const y of [-.42, -.14, .14, .42]) { pier.add(slab(box(.086, .085, .012, 0, y, .8), .39, .455, .012)); pier.add(slab(box(.056, .052, .010, 0, y, .8), .45, .505, .012)); horn.add(lathe([[.034, 0, .5], [.030, .014], [0, .022]], 10), T(0, y, .504)); } put(pool, 'rally pier', { color: pier, rim: horn });
+  // the pillar: four sides, bronze at the head and the foot, a stud on every corner
+  const post = low => hollow(box(O, O, .07, 0, 0, low ? .8 : .4), .74, .05, hole(low), low, .05), hoops = new Cut(); for (const z of [.16, .56]) hoops.add(slab(box(.512, .512, .08, 0, 0, .5), z, z + .07, .015)); hoops.add(bead(box(.447, .447, .04, 0, 0, .5), 0, .014, .737)); for (const x of [-1, 1]) for (const y of [-1, 1]) blob(hoops, x * .435, y * .435, .745, .034, .034, .03, 0, 10); put(pool, 'rally post', { color: post().knead(worn(19, .005)), rim: hoops }, { color: post(1), rim: hoops });
+  // a shield from above: a crescent of hammered bronze, thin at the horns, with a boss of glaze
+  const brow = x => .082 - .25 * x * x, back = x => -.062 - .02 * x * x, N = 22, out = [], X = i => -.5 + i / N; for (let i = 0; i <= N; i++) out.push([X(i), back(X(i)) - .012]); for (let i = N; i >= 0; i--) out.push([X(i), brow(X(i)) + .006]);
+  const path = round(out, .012, .9), sh = slab(path, 0, .150, .012, 3), gem = new Cut(); sh.knead((x, y, z) => (z > .13 ? .0035 * sin(x * 150) * ss(.09, .14, abs(x)) : .003 * sin(x * 75))); for (const s of [-1, 1]) { rod(sh, Array.from({ length: 9 }, (_, i) => { const x = s * (.10 + i * .046); return [x, brow(x) - .012, .150, .0095]; }), 6); for (let i = 0; i < 4; i++) { const x = s * (.155 + i * .085); blob(gem, x, (brow(x) + back(x)) / 2, .150, .017 - i * .002, .017 - i * .002, .012, 0, 10); } sh.add(lathe([[.030, 0, .4], [.032, .15], [.022, .172], [0, .178]], 14), T(s * .487, -.008 + back(.487) * .3 + brow(.487) * .5, 0)); }
+  sh.add(lathe([[.078, .10, .4], [.080, .160], [.066, .172], [.058, .160, .6], [0, .160, .5]], 26), T(0, .018, 0)); gem.add(lathe([[.056, .15, .5], [.046, .182], [.024, .196], [0, .200]], 22), T(0, .018, 0)); put(pool, 'rally shield', { color: sh, rim: gem });
+  // the field: a sun in the middle, with its waves, and a cord from wall to wall
+  const f = new Cut(), g = new Cut(), R0 = .19; for (const [r, w] of [[R0, .0065], [R0 - .018, .0025], [.072, .0035]]) f.add(lathe([[r - w, 0, .5], [r - w * .5, .0036], [r + w * .5, .0036], [r + w, 0, .5]], 56)); for (let i = 0; i < 8; i++) { const a = i * PI / 4, P = (r, d, z) => [cos(a + d) * r, sin(a + d) * r, z]; if (!(i & 1)) { f.facet([P(.074, -.36, 0), P(R0 - .022, 0, .0005), P(.085, 0, .007)], .7); f.facet([P(.085, 0, .007), P(R0 - .022, 0, .0005), P(.074, .36, 0)]); } else for (const o of [-.16, 0, .16]) rod(f, [0, 1, 2, 3, 4, 5].map(k => { const r = .084 + k * .0155; return [...P(r, o * (1.2 - k * .1) + .05 * sin(k * 2.1), .0004), .0024]; }), 4); }
+  daisy(g, 0, 0, 0, .06, 12, .008); for (const s of [-1, 1]) { for (const d of [-1, 1]) rod(f, Array.from({ length: 37 }, (_, i) => { const x = R0 + .008 + i * .0081; return [s * x, d * .0072 * sin(i * PI / 4), .0004 + .0010 * (1 + d * cos(i * PI / 4)), .0028]; }), 5); for (let i = 0; i < 9; i++) g.add(ball(7), T(s * (R0 + .008 + .0162 + i * .0324), 0, .001, 0, .0036)); }
+  put(pool, 'rally field', { color: f, rim: g });
+}
+
+export const sculpt = pool => { blocks(pool); engine(pool); land(pool); clouds(pool); rally(pool); };
