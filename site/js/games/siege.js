@@ -1,6 +1,6 @@
 // The siege. An engine with a long beam, a castle of loose blocks, and three idols on and in it.
 // The blocks are real: squares with weight and friction that lean on each other, tip, slide and come to rest. What nobody touches sleeps, and does not stir by a hair.
-// Time goes in steps of five milliseconds, and the numbers are rounded after each, so a slow screen, a fast one and a saved game see the same fall.
+// Time goes in steps of five milliseconds, and the numbers are rounded after each, so a slow screen and a fast one see the same fall.
 import { M, clamp, lerp, ss, tray, tile, rosette, disc, line, poly, mix, shade, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
 

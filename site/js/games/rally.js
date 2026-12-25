@@ -1,6 +1,6 @@
 // Rally. Two shields, a ball of fire between them, and behind each shield five gates with a world in each.
 // The one at the far end is a person: they look late, aim for the gate you are far from, tire, and cannot reach a sharp angle.
-// Time goes in steps of four milliseconds and what is left over is kept, so a slow screen and a fast one see the same rally.
+// Time goes in steps of four milliseconds, so a slow screen and a fast one see the same rally.
 import { M, Rng, clamp, lerp, ss, tray, tile, disc, line, poly, mix, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
 
@@ -119,7 +119,7 @@ export default {
   },
   over(g, s, pal, v, now) {
     const stone = g.carve, [x, y] = seen(s), done = over(s);
-    for (const k of [0, 1]) { const Y = LINE[k] + dipped(v, k, now), W = half(s, k) * 2; if (stone) g.solid('rally shield', { x: s.p[k], y: Y, s: W, z: -6, turn: (k ? PI : 0) - clamp(s.u[k] * .05, -.07, .07), color: metal(k), rim: k ? M.carnelian : M.lapis }); else { const t = k ? 1 : -1; g.fillStyle = metal(k); g.beginPath(); g.moveTo(s.p[k] - W / 2, Y - t * 11); g.quadraticCurveTo(s.p[k], Y + t * 33, s.p[k] + W / 2, Y - t * 11); g.quadraticCurveTo(s.p[k], Y + t * 2, s.p[k] - W / 2, Y - t * 11); g.fill(); if (fine(g, THICK, 6)) disc(g, s.p[k], Y + t * 5, 8, HUE[k]); } }
+    for (const k of [0, 1]) { const Y = LINE[k] + dipped(v, k, now), W = half(s, k) * 2; if (stone) g.solid('rally shield', { x: s.p[k], y: Y, s: W, z: -6, turn: (k ? PI : 0) - clamp(s.u[k] * .05, -.07, .07), color: metal(k), rim: HUE[k], glow: .18 }); else { const t = k ? 1 : -1; g.fillStyle = metal(k); g.beginPath(); g.moveTo(s.p[k] - W / 2, Y - t * 11); g.quadraticCurveTo(s.p[k], Y + t * 33, s.p[k] + W / 2, Y - t * 11); g.quadraticCurveTo(s.p[k], Y + t * 2, s.p[k] - W / 2, Y - t * 11); g.fill(); if (fine(g, THICK, 6)) disc(g, s.p[k], Y + t * 5, 8, HUE[k]); } }
     if (stone) for (const k of [0, 1]) for (const e of [WALL + 14, 1000 - WALL - 14]) g.solid('flame', { x: e, y: (k ? FAR + 16 : NEAR - 14), s: 46, z: 34, color: FIRE });
     for (const b of v.bits || []) if (now >= b.t0 && now - b.t0 < LAST) { const p = flown(b, now); if (stone) g.solid('bricks shard', { x: p.x, y: p.y, s: p.s, z: p.z * 1.3 + 4, color: b.c, turn: p.a, tilt: p.a * 1.7, glow: b.hot * Math.exp(-(now - b.t0) / 260) }); else { const q = p.s * .5; poly(g, [0, 1, 2, 3].map(i => [p.x + cos(p.a + i * 1.6) * q, p.y - p.z * .25 + sin(p.a + i * 1.6) * q]), b.c); } }
     for (const f of v.dust || []) { const e = (now - f.t0) / LAST; if (e < 0 || e >= 1) continue; if (stone) g.solid('siege dust', { x: f.x, y: f.y - 20 * e, s: f.s * (.5 + .9 * sqrt(e)), z: 50 + 20 * e, glow: e + f.a, color: DUST }); else fade(g, .3 * (1 - e), () => disc(g, f.x, f.y, f.s * .5 * sqrt(e), DUST)); }
