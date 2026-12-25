@@ -77,7 +77,7 @@ const free = (s, x, y, but = 0) => s.b.every((b, i) => i === but || !here(s, i) 
 function home(s) { for (let k = 0; k < 60; k++) { const x = HOME[0] + (k % 2 ? -1 : 1) * Math.ceil(k / 2) % 9 * 38, y = HOME[1] - (k / 18 | 0) * 40; if (free(s, x, y)) { s.b[0] = [x, y, 0, 0]; break; } } s.w = 0; }
 function still(s) { for (const b of s.b) b[2] = b[3] = 0; s.go = s.t = 0; }
 /** Everything has come to rest: what the shot was worth. */
-function ended(s, v, now) { still(s); s.p = 0; if (s.w) { s.left = max(0, s.left - 1); home(s); if (v) { v.back = now; if (v.q) v.q[0] = UP; } } s.run = 0; }
+function ended(s, v, now) { still(s); s.p = 0; if (s.w) { s.left = max(0, s.left - 1); home(s); if (v) { v.back = now; if (v.q) v.q[0] = UP; } } s.run = 0; let to = 0, d = 1e9; for (let i = 1; i < s.b.length; i++) if (here(s, i)) { const q = hypot(s.b[i][0] - s.b[0][0], s.b[i][1] - s.b[0][1]); if (q < d) { d = q; to = i; } } if (to) s.a = atan2(s.b[to][0] - s.b[0][0], s.b[0][1] - s.b[to][1]); }
 /** The nearest mouth to a ball, by way of nothing in particular. */
 const mouth = (s, i) => { const [x, y] = s.b[i]; let at = 0, d = 1e9; HOLES.forEach(([a, b], k) => { const q = hypot(a - x, b - y); if (q < d) { d = q; at = k; } }); return at; };
 
