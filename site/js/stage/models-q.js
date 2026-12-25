@@ -82,6 +82,65 @@ function die(faces, low) {
   return { color: c, rim: g };
 }
 
+/* ---------- the fleet: paint for water ---------- */
+const FADE = /* glsl */`uniform vec3 uEye, uKey; uniform float uClear, uTime; varying vec3 vW, vU; varying vec4 vFx; varying vec3 vCol; varying float vS;
+float seen() { vec3 w = vW; float z = min(w.z, uEye.z * .93); vec3 e = uEye + (vec3(w.xy, z) - uEye) * uEye.z / (uEye.z - z); float cut = (1. - smoothstep(.5, .6, max(abs(e.x), abs(e.y)))) * smoothstep(.004, .02, w.z) * (1. - vFx.w) * uClear; cut = max(cut, 1. - smoothstep(.12, .42, distance(w, uEye))); return 1. - max(vFx.x, cut); }`;
+const HEAD = /* glsl */`attribute vec4 iR0, iR1, iR2, iCol, iFx; attribute float ao; uniform float uTime, uClear; uniform vec3 uEye, uKey; varying vec3 vW, vU, vCol; varying vec4 vFx; varying float vS;
+void put(vec3 q) { vec4 p = vec4(q, 1.); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vFx = iFx; vCol = iCol.rgb; vU = normal; vS = ao; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
+const PAINT = {
+  /** The sea: what lies under it is seen through it, darker and bluer, the lamp breaks on slow waves, and a net of light wanders over the ground. The normal carries where on the sea we are. glow: how large the waves are, for the small sea is nearer to a toy. */
+  sea: [HEAD + 'void main() { put(position); }', FADE + /* glsl */`
+void main() {
+  float k = seen(); if (k < .01) discard; vec2 p = vU.xy * mix(26., 62., step(vFx.y, .6)), g = vec2(0.); float t = uTime * .55;
+  for (int i = 0; i < 5; i++) { float a = float(i) * 2.4 + .4, f = .55 + float(i) * .37; vec2 d = vec2(cos(a), sin(a)); g += d * f * cos(dot(p, d) * f + t * (1.2 + f * .5) + a * 3. + .8 * sin(dot(p, d.yx) * .31 + t * .4)) * (.42 / f); }
+  vec3 N = normalize(vec3(-g * .15, 1.)), V = normalize(uEye - vW), L = normalize(uKey), H = normalize(L + V); float s = max(dot(N, H), 0.), up = 1. - max(dot(N, V), 0.), c = 1. - abs(sin(p.x * .52 + g.x * 1.1 + t * .3) + sin(p.y * .60 + g.y * 1.1 - t * .24) + sin((p.x + p.y) * .37 + t * .2 + g.x)) / 3.;
+  vec3 deep = mix(vec3(.004, .026, .095), vec3(.012, .095, .17), smoothstep(-.6, 1.3, g.x + g.y * .6)); float al = clamp(.50 + up * up * .9, 0., .92); vec3 lit = vec3(1., .86, .62) * (pow(s, 260.) * 1.5 + pow(s, 26.) * .085) + vec3(.10, .34, .42) * pow(c, 14.) * .16;
+  gl_FragColor = vec4((deep * al + lit) * k, al * k); }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, 3],
+  /** What a stone throws up. glow: how much of it is still in the air. */
+  spray: [HEAD + 'void main() { put(position); }', FADE + /* glsl */`
+void main() { float a = vU.x * 6.2832, v = vU.y, f = .55 + .45 * sin(a * 11. + 3. * sin(a * 3.)) * sin(a * 7. + 1.), k = seen() * vFx.y * smoothstep(1., .25, v + (1. - f) * .45) * (.35 + .65 * f) * .55; if (k < .004) discard; gl_FragColor = vec4(mix(vec3(.45, .66, .78), vCol, v) * k, k * .35); }`, { side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, 5],
+};
+/** Give a model its own paint. It borrows the clock, the eye and the lamp from the stone. The alpha of the picture says how sharp it is (post.js): light leaves it alone. */
+function kindle(pool, name, paint) {
+  if (!pool.alone) return; const { uTime, uEye, uClear, uKey } = pool.mat.uniforms, [vertexShader, fragmentShader, how, order] = PAINT[paint], m = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { uTime, uEye, uClear, uKey }, transparent: true, depthWrite: false, toneMapped: false, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, ...how });
+  for (const p of pool.models.get(name)) for (const b of [p.hi, p.lo]) if (b) pool.alone(b, m, order);
+  pool.brew?.();
+}
+
+
+/* ---------- the fleet: boats of reed ---------- */
+/** A net of points becomes a skin. P[i][j]: [x, y, z]; it is seen from the side where i, j and the outside make a right hand. */
+function skin(c, P, ao) {
+  const n = P.length, m = P[0].length, k = c.a.length, sub = (a, b) => a.map((x, i) => x - b[i]); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = sub(P[min(n - 1, i + 1)][j], P[max(0, i - 1)][j]), w = sub(P[i][min(m - 1, j + 1)], P[i][max(0, j - 1)]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = hypot(...N) || 1; c.v(...P[i][j], N[0] / l, N[1] / l, N[2] / l, ao(i, j)); }
+  for (let i = 0; i + 1 < n; i++) for (let j = 0; j + 1 < m; j++) { const a = k + i * m + j; c.tri(a, a + m, a + m + 1); c.tri(a, a + m + 1, a + 1); }
+}
+/** A boat n cells long: bundles of reed bound with cord, both ends drawn up high and curled in, as the crescent lies on its back. */
+function boat(n, low) {
+  const c = new Cut(), g = new Cut(), L = n * .5 - .05, B = n === 1 ? .25 : .29, D = .17, H = .34 + .05 * n, N = low ? 8 + n * 2 : 16 + n * 6, M = low ? 5 : 21, at = t => { const e = abs(t), q = e ** (2 + n * .55); return { x: Math.sign(t) * L * (e - .10 * ss(.8, 1, e) * e / n), z: D + H * q, b: max(.018, B * (1 - e ** 2.6) ** .75), d: max(.022, D * (1 - e ** 3.4) ** .6) }; };
+  const out = [], deck = []; for (let i = 0; i <= N; i++) { const t = -1 + 2 * i / N, s = at(t), row = [], top = []; for (let j = 0; j <= M; j++) { const a = PI * j / M, r = low ? 1 : 1 + .05 * abs(sin(a * 7)); row.push([s.x, -s.b * cos(a) * r, s.z - s.d * sin(a) * r]); } for (let j = 0, m = low ? 2 : 6; j <= m; j++) { const a = -1 + 2 * j / m; top.push([s.x, -a * s.b * .99, s.z - s.d * .42 * (1 - a * a)]); } out.push(row); deck.push(top); }
+  skin(c, out, (i, j) => .45 + .55 * (1 - sin(PI * j / M)) ** .7); skin(c, deck, (i, j) => (low ? .7 : .45 + .5 * abs(j / 3 - 1)));
+  if (!low) for (const y of [-1, 1]) c.add(tube(Array.from({ length: 11 }, (_, i) => { const s = at(-.96 + 1.92 * i / 10); return [s.x, y * s.b, s.z + .008]; }), t => .026 - .013 * abs(2 * t - 1) ** 3, 6, 10 + n * 5));      // the edge is a thinner bundle of its own
+  for (const e of [-1, 1]) { const s = at(e), l = low ? 4 : 7; c.add(tube([[s.x * .985, 0, s.z - .03], [s.x - e * .005, 0, s.z + .03], [s.x - e * .055, 0, s.z + .065], [s.x - e * .10, 0, s.z + .045]], t => .030 - .012 * t, l, low ? 3 : 8)); }
+  const ties = low ? 0 : 3 + n * 2; for (let i = 0; i < ties; i++) { const s = at(-.86 + 1.72 * i / (ties - 1)), P = []; for (let j = 0; j <= 10; j++) { const a = PI * j / 10; P.push([s.x, -(s.b * 1.05 + .006) * cos(a), s.z + .012 - (s.d * 1.06 + .014) * sin(a)]); } g.add(tube(P, () => .009, 4, 12)); }
+  if (n > 2) {      // a hut of mats amidships
+    const l = n === 3 ? .20 : .27, h = .17, w = .135, hut = [], k = low ? 5 : 12, m = low ? 1 : 10; for (let i = 0; i <= m; i++) { const x = -l + 2 * l * i / m, r = low ? 1 : 1 + .035 * (i & 1); hut.push(Array.from({ length: k + 1 }, (_, j) => { const a = PI * j / k; return [x, w * cos(a) * r, .115 + h * sin(a) ** .8 * r]; })); } skin(c, hut, (i, j) => .55 + .45 * sin(PI * j / k));
+    for (const e of [-1, 1]) { const q = c.a.length; for (let j = 0; j <= k; j++) { const a = PI * j / k; c.v(e * l * .99, w * cos(a), .115 + h * sin(a) ** .8, e, 0, 0, .35); } for (let j = 1; j < k; j++) e > 0 ? c.tri(q, q + j, q + j + 1) : c.tri(q, q + j + 1, q + j); if (!low) { const d = new Cut(), o = Array.from({ length: 9 }, (_, j) => { const a = PI * j / 8; return [e * l * 1.02, .055 * cos(a), .12 + .10 * sin(a)]; }); d.facet(e > 0 ? o : o.reverse(), .5); g.add(d); } }
+  }
+  if (n > 1) { const x = n === 2 ? 0 : n === 3 ? -.42 : .62; g.add(tube([[x, 0, .10], [x + .01, 0, .32], [x, 0, .56]], t => .017 - .006 * t, low ? 3 : 6, 3)); if (!low) { g.add(tube([[x, -.15, .47], [x, 0, .485], [x, .15, .47]], () => .010, 5, 4)); c.add(tube([[x + .012, -.14, .445], [x + .02, 0, .452], [x + .012, .14, .445]], t => .024 + .006 * sin(t * PI * 9), 7, 18)); } }      // a mast with its sail rolled up
+  if (!low && n > 1) for (let i = 0; i < n * 2 - 1; i++) for (const y of [-1, 1]) { const x = (i - n + 1) * .34, s = at(x / L); if (abs(x / L) > .78) continue; g.add(tube([[x, y * (s.b - .07), s.z + .05], [x + .03, y * (s.b + .05), s.z - .02], [x + .06, y * (s.b + .17), s.z - .13]], t => .009 + .012 * ss(.72, .95, t), 4, 5)); }
+  return { color: c, rim: g };
+}
+/** What floats where a boat has been struck: broken bundles, a torn mat. */
+function flotsam(low) {
+  const c = new Cut(), g = new Cut(), r = luck(5), q = low ? 4 : 7; for (let i = 0; i < (low ? 4 : 9); i++) { const a = r() * TAU, l = .10 + r() * .17, x = (r() - .5) * .34, y = (r() - .5) * .30, z = .05 + r() * .06, w = .016 + r() * .022, e = (r() - .5) * .16; (i % 3 ? c : g).add(tube([[x - cos(a) * l, y - sin(a) * l, z - e], [x, y, z + .02], [x + cos(a) * l, y + sin(a) * l, z + e]], t => w * (.75 + .25 * sin(t * PI)), q, low ? 2 : 5)); } return { color: c, rim: g };
+}
+function sling(low) { const c = new Cut().add(ball(low ? 7 : 16), T(0, 0, .33, 0, [.48, .35, .33])); for (let i = 0; i < c.p.length; i += 3) { const k = 1 + .05 * sin(c.p[i] * 9 + 1) * sin(c.p[i + 1] * 11) * sin(c.p[i + 2] * 8 + 2); c.p[i] *= k; c.p[i + 1] *= k; } return { color: c }; }
+function seas(pool) {
+  const s = new Cut(), k = 1; for (const [x, y] of [[-.5, -.375], [.5, -.375], [.5, .375], [-.5, .375]]) s.v(x, y, 0, x, y, 0, 1); s.tri(0, 1, 2 * k); s.tri(0, 2, 3); pool3(pool, 'fleet sea', { light: s }); kindle(pool, 'fleet sea', 'sea');
+  const p = new Cut(), n = 40; let was = null; for (let j = 0; j <= 5; j++) { const v = j / 5, now = []; for (let i = 0; i <= n; i++) { const u = i / n, a = u * TAU, h = .42 * (.72 + .28 * sin(a * 5) * sin(a * 3 + 1)), r = .15 + .20 * v ** 1.6; now.push(p.v(cos(a) * r, sin(a) * r, v * h, u, v, 0, 1)); } if (was) for (let i = 0; i < n; i++) { p.tri(was[i], was[i + 1], now[i + 1]); p.tri(was[i], now[i + 1], now[i]); } was = now; } pool3(pool, 'fleet splash', { light: p }); kindle(pool, 'fleet splash', 'spray');
+}
+
 export const sculpt = pool => {
+  seas(pool); for (const n of [1, 2, 3, 4]) pool3(pool, 'fleet boat ' + n, boat(n), boat(n, 1)); pool3(pool, 'fleet flotsam', flotsam(), flotsam(1)); pool3(pool, 'fleet stone', sling(), sling(1));
   pool3(pool, 'backgammon man', man(), man(1)); pool3(pool, 'backgammon die 0', die([1, 2, 6, 5, 3, 4]), die([1, 2, 6, 5, 3, 4], 1)); pool3(pool, 'backgammon die 1', die([3, 2, 4, 5, 1, 6]), die([3, 2, 4, 5, 1, 6], 1));
 };
