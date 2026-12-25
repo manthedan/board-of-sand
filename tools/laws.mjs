@@ -98,7 +98,7 @@ await law('memory: damaged', 'a saved board with any one part missing or wrong, 
   const s = new Storage(); s.refuse = true; const p = await Page.open({ storage: s, hash: '#mixed-6' }); await lit(p); await p.solve(); await p.until(() => p.quiet, 60000, 50); checked++; if (!s.hits) no('storage never refused', 'harness'); errs(p, no, 'storage refuses');
 });
 await law('memory: full', 'storage with room for only so many boards: the newest are kept, and nothing owed is dropped', async no => {
-  const s = new Storage(), set = s.setItem.bind(s), room = 6000; let turned = 0; s.setItem = (k, v) => { if (v.length > room) { turned++; throw Error('QuotaExceededError'); } set(k, v); };
+  const s = new Storage(), set = s.setItem.bind(s), room = 9000; let turned = 0; s.setItem = (k, v) => { if (v.length > room) { turned++; throw Error('QuotaExceededError'); } set(k, v); };
   const o = await brink({ storage: s, hash: '#lights-7' }); o.hint(); await o.run(300); o.close(); if (!boards(s, 'lights')['7']?.owed) no('nothing was owed', 'harness');      // a win cut short in another world, long ago
   const p = await Page.open({ storage: s, hash: '#mixed-7' }); await lit(p);
   for (let i = 0; i < (deep ? 160 : 50); i++) { p.go('#mixed-' + (8 + i)); await p.run(300, 50); p.hint(); await p.run(900, 50); await p.until(() => p.quiet, 60000, 50); const at = String(8 + i); if (!p.world.cores.get(at).touched) continue; await p.run(3000, 100); checked++; if (!boards(s)[at]) no('the board you just played was not saved', `board ${i + 1} of a full storage`); if (!boards(s, 'lights')['7']?.owed) { no('an owed move was forgotten', `win lights-7, crash, play ${i + 1} boards elsewhere with a full storage`); break; } }

@@ -66,7 +66,7 @@ class Bed {
     this.put('I', new Uint32Array(C)); this.gaps.push([p, P - p, c, C - c]); this.join(); this.size = [P, C]; return true;
   }
   /** Is it getting tight? Then make room now, while nobody is on the move. One step in each frame. */
-  ease() { if (this.A.count > this.size[0] || this.gaps.reduce((n, g) => n + g[1], 0) < this.size[0] * .3 || this.gaps.reduce((n, g) => n + g[3], 0) < this.size[1] * .3) this.grow(); }
+  ease() { if (this.A.count > this.size[0] || this.gaps.reduce((n, g) => n + g[1], 0) < this.size[0] * .2 || this.gaps.reduce((n, g) => n + g[3], 0) < this.size[1] * .2) this.grow(); }
   /** Gaps that touch become one. */
   join() { const g = this.gaps.sort((a, b) => a[0] - b[0] || a[2] - b[2]), out = [g[0]]; for (const x of g.slice(1)) { const l = out[out.length - 1]; if (l[0] + l[1] === x[0] && l[2] + l[3] === x[2]) { l[1] += x[1]; l[3] += x[3]; } else out.push(x); } this.gaps = out; }
   /** Where two stones lie in the very same plane, the one drawn last is seen: from near to far by the middle of the shape, and then by age. */
