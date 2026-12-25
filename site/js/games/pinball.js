@@ -189,13 +189,14 @@ export default {
     if (s.m > 1 && v.tail && !v.calm && fine(g, BR, 4)) v.tail.forEach(([X, Y], i) => fade(g, .3 * (i + 1) / v.tail.length, () => disc(g, X, Y, BR * .8 * (i + 1) / v.tail.length, M.jasper))); if (fine(g, BR, 4)) fade(g, .14, () => disc(g, s.x, y, BR * 2.4, M.shell)); disc(g, s.x, y, BR, mix(M.jasper, M.shell, .3)); disc(g, s.x, y, BR * .72, mix(BRASS, M.shell, .4)); if (fine(g, BR, 5)) disc(g, s.x - 5, y - 6, 5, M.shell);
   },
 
+  /** While the ball lies still, a finger on a cell goes into it, and one beside the board leaves it: but not a thumb that has only just lost its ball. */
   act(s, a, ctx) {
     if (this.status(s)) return false; const v = ctx.v; if (a.step) return this.whole(s, a, ctx); const key = a.type === 'key' ? a.key : '', paw = key === 'left' || key === 'z' ? 0 : key === 'right' || key === 'x' ? 1 : -1;
     if (s.m > 1) {      // the ball is on its way: whatever is pressed is a paw
       if (a.type !== 'press' && !key) return false; const l = key ? paw < 1 : a.x < 500, r = key ? paw !== 0 : a.x >= 500; if (l) s.tap[0] = 110; if (r) s.tap[1] = 110; v.tk = ctx.now; ctx.sound('tick'); return true;
     }
     if (paw >= 0) { s.tap[paw] = 110; v.tk = ctx.now; ctx.sound('tick'); return true; }
-    if (s.m) return false; if (key ? !this.keys.includes(key) : a.type === 'press' ? a.slot || a.y < 0 || a.x < -20 && a.y < 700 || a.x > 1020 && a.y < 700 : a.type !== 'tap') return false;
+    if (s.m) return false; if (key ? !this.keys.includes(key) : a.type === 'press' ? a.slot || (a.y < 0 || abs(a.x - 500) > 520 && a.y < 450) && ctx.now - (v.gone?.t0 ?? -1e9) > 2500 : a.type !== 'tap') return false;
     s.m = 1; s.p = .04; v.tk = ctx.now; ctx.sound('slide'); return true;
   },
   tick(s, dt, ctx) {
