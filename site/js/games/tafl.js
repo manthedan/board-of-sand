@@ -10,6 +10,8 @@ import { M, tray, tile, disc, ring, line, poly, rr, rosette, mix, lab, fine, cla
 const N = 49, MID = 24, CORNERS = [0, 6, 42, 48], corner = i => i === 0 || i === 6 || i === 42 || i === 48;
 /** The cells one after another from each cell: left, right, up, down. */
 const RAY = Array.from({ length: N }, (_, i) => [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, y]) => { const l = []; for (let c = i % 7 + x, r = (i / 7 | 0) + y; c >= 0 && r >= 0 && c < 7 && r < 7; c += x, r += y) l.push(r * 7 + c); return l; }));
+/** The same in one row of numbers for the search: way d from cell i starts at (4 i + d) * 7 and ends with -1. */
+const WAY = new Int8Array(N * 28).fill(-1); RAY.forEach((R, i) => R.forEach((l, d) => WAY.set(l, (i * 4 + d) * 7)));
 const MAN = 1, KING = 2, FOE = 3, SAFE = 4;
 
 /* ---------- the state ---------- */
@@ -21,14 +23,14 @@ function board(s, b = new Int8Array(N)) { b.fill(0); for (const [id, i] of s.p) 
 const WIN = 100000, lists = Array.from({ length: 16 }, () => new Int16Array(260)), taken = new Int16Array(64); let nodes = 0, cap = 0, falls = 0;
 /** All moves of one side, as from + 64 * to. A man passes over the empty throne, but only the king stands there, or in a corner. */
 function moves(b, who, out) {
-  let n = 0; for (let i = 0; i < N; i++) { const p = b[i]; if (!p || (p === FOE) !== (who === 2)) continue; const R = RAY[i]; for (let d = 0; d < 4; d++) for (const t of R[d]) { if (b[t]) break; if (p === KING || t !== MID && !corner(t)) out[n++] = i | t << 6; } } return n;
+  let n = 0; for (let i = 0; i < N; i++) { const p = b[i]; if (!p || (p === FOE) !== (who === 2)) continue; for (let d = i * 28, e = d + 28; d < e; d += 7) for (let q = d, t; (t = WAY[q]) >= 0 && !b[t]; q++) if (p === KING || t !== MID && !corner(t)) out[n++] = i | t << 6; } return n;
 }
 /** Does the king stand between two of theirs? */
 const caught = (b, k) => { const R = RAY[k], f = d => R[d].length > 0 && b[R[d][0]] === FOE; return f(0) && f(1) || f(2) && f(3); };
 /** Plays a move. Who was taken lies on the pile `taken` from the old height on. True if that was the king. */
 function play(b, m) {
   const f = m & 63, t = m >> 6, p = b[f]; b[f] = 0; b[t] = p; let hit = false;
-  for (let d = 0; d < 4; d++) { const r = RAY[t][d]; if (r.length < 2) continue; const n = r[0], q = b[n], h = b[r[1]]; if (!q || !h || q === SAFE || (q === FOE) === (p === FOE) || (h === FOE) !== (p === FOE)) continue; if (q === KING) hit = true; else { taken[falls++] = n | q << 6; b[n] = 0; } }
+  for (let w = t * 28, e = w + 28; w < e; w += 7) { if (WAY[w + 1] < 0) continue; const n = WAY[w], q = b[n], h = b[WAY[w + 1]]; if (!q || !h || q === SAFE || (q === FOE) === (p === FOE) || (h === FOE) !== (p === FOE)) continue; if (q === KING) hit = true; else { taken[falls++] = n | q << 6; b[n] = 0; } }
   return hit;
 }
 function undo(b, m, low) { const f = m & 63, t = m >> 6; b[f] = b[t]; b[t] = 0; while (falls > low) { const x = taken[--falls]; b[x & 63] = x >> 6; } }
@@ -37,14 +39,16 @@ const D = new Int8Array(N), Q = new Int8Array(N);
 const road = [9, 0, 0];
 function roads(b, k, most = 3) {
   D.fill(9); D[k] = 0; Q[0] = k; let n = 1, best = 9, ways = 0, open = 0;
-  for (let h = 0; h < n; h++) { const i = Q[h], d = D[i] + 1; if (d > most || d > best) break; for (let w = 0; w < 4; w++) for (const t of RAY[i][w]) { if (b[t]) break; if (d === 1) open++; if (corner(t)) { best = d; ways++; } else if (D[t] === 9) { D[t] = d; Q[n++] = t; } } }
+  for (let h = 0; h < n; h++) { const i = Q[h], d = D[i] + 1; if (d > most || d > best) break; for (let w = i * 28, e = w + 28; w < e; w += 7) for (let q = w, t; (t = WAY[q]) >= 0 && !b[t]; q++) { if (d === 1) open++; if (corner(t)) { best = d; ways++; } else if (D[t] === 9) { D[t] = d; Q[n++] = t; } } }
   road[0] = best; road[1] = ways; road[2] = open; return road;
 }
+/** What one of theirs is worth more where he guards a corner. */
+const NOOK = Int8Array.from({ length: N }, (_, i) => { const r = i / 7 | 0, c = i % 7, e = Math.min(r, 6 - r) + Math.min(c, 6 - c); return e === 2 ? 5 : e === 1 ? 4 : 0; });
 /** What it is worth to the king. */
 function worth(b) {
-  let k = 0, v = 0; for (let i = 0; i < N; i++) { const p = b[i]; if (p === KING) k = i; else if (p === MAN || p === SAFE) v += 34; else if (p === FOE) { v -= 24; const r = i / 7 | 0, c = i % 7, e = Math.min(r, 6 - r) + Math.min(c, 6 - c); if (e === 2) v -= 5; else if (e === 1) v -= 4; } }
+  let k = 0, v = 0; for (let i = 0; i < N; i++) { const p = b[i]; if (p === KING) k = i; else if (p === MAN || p === SAFE) v += 34; else if (p === FOE) { v -= 24; v -= NOOK[i]; } }
   const [far, ways, open] = roads(b, k); v += open * 1.5 + (far === 1 ? 220 + ways * 160 : far === 2 ? 36 + Math.min(ways, 5) * 13 : far === 3 ? 10 + Math.min(ways, 6) * 2 : 0);
-  let beside = 0; for (const r of RAY[k]) if (r.length && b[r[0]] === FOE) beside++; return v - beside * beside * 5;
+  let beside = 0; for (let w = k * 28, e = w + 28; w < e; w += 7) if (WAY[w] >= 0 && b[WAY[w]] === FOE) beside++; return v - beside * beside * 5;
 }
 function seek(b, who, d, ply, lo, hi) {
   if (++nodes > cap) return 0; if (who === 1) { const k = b.indexOf(KING); for (const r of RAY[k]) if (r.length && corner(r.at(-1)) && r.every(t => !b[t])) return WIN - ply; }
@@ -136,10 +140,10 @@ const game = {
   tween: 260, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },
 
   init(rng, { hard }) { let keep = null, miss = 1e9; const want = lerp(70, 0, hard); for (let k = 0; k < 4 && miss > 40; k++) { const s = opening(rng, hard), o = outlook(s, 260), d = Math.abs(o - want) + (danger(s) ? 200 : 0); if (d < miss || !keep) { miss = d; keep = s; } } return keep; },
-  near(rng, { hard }) {      // one of theirs stands in the king's way to a corner
+  near(rng, { hard }) {      // one of theirs stands in the king's way to a corner, somebody else between him and the other
     for (let k = 0; k < 60; k++) {
-      const s = blank(hard), full = new Set(), put = (kind, i) => { full.add(i); return kind === 'k' ? s.p.push(['k', i]) && 'k' : stand(s, kind, i); }, C = rng.pick(CORNERS), way = RAY[C][C % 7 ? (rng.chance(.5) ? 0 : C < 7 ? 3 : 2) : rng.chance(.5) ? 1 : C < 7 ? 3 : 2], n = rng.range(2, 4); s.t = 1;
-      put('k', way[n]); const home = put('f', way[rng.int(n - 1) + 1]), rest = rng.shuffle(Array.from({ length: N }, (_, i) => i).filter(i => !corner(i) && i !== MID && !way.includes(i))); for (let j = 0; j < 5; j++) put('f', rest.pop()); for (let j = rng.range(2, 3); j--;) put('m', rest.pop());
+      const s = blank(hard), full = new Set(), put = (kind, i) => { full.add(i); return kind === 'k' ? s.p.push(['k', i]) && 'k' : stand(s, kind, i); }, C = rng.pick(CORNERS), way = RAY[C][C % 7 ? (rng.chance(.5) ? 0 : C < 7 ? 3 : 2) : rng.chance(.5) ? 1 : C < 7 ? 3 : 2], n = rng.range(2, 3); s.t = 1;
+      put('k', way[n]); const home = put('f', way[rng.int(n - 1) + 1]); put(rng.chance(.7) ? 'f' : 'm', way[n + 1 + rng.int(4 - n)]); const rest = rng.shuffle(Array.from({ length: N }, (_, i) => i).filter(i => !corner(i) && i !== MID && !way.includes(i))); for (let j = 0; j < 4; j++) put('f', rest.pop()); for (let j = rng.range(2, 3); j--;) put('m', rest.pop());
       const b = board(s); if (gate(s) >= 0 || caught(b, king(s)) || danger(s)) continue; const m = best(s, 1, 1, 500); if (!m || m.score > WIN / 2) continue; const t = JSON.parse(JSON.stringify(s)); drop(t, home); if (gate(t) < 0) continue; return { s, home };
     }
     const s = blank(hard); s.t = 1; s.p.push(['k', 3]); stand(s, 'f', 1); stand(s, 'f', 5); stand(s, 'm', 30); return { s, home: 'f0' };
