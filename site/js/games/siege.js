@@ -194,8 +194,8 @@ export default {
   keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true, ambient: false, cap: .8,
 
   init(rng, { hard }) {
-    const step = hard < .25 ? 0 : hard < .65 ? 1 : 2, k = rng.pick(CASTLES.map((c, i) => i).filter(i => CASTLES[i][0] === step)), b = build(CASTLES[k][1]);
-    return { k, b, h: Object.fromEntries(b.filter(e => e[1] === 'i').map(e => [e[0], e[3]])), n: [6, 5, 5][step], N: [6, 5, 5][step], a: 30, p: 62, d: 0, o: null, c: 0, t: 0, r: 0, l: null, z: Math.round(lerp(13, 6, hard)) };
+    const step = hard < .25 ? 0 : hard < .65 ? 1 : 2, N = hard < .25 ? 6 : hard < .85 ? 5 : 4, k = rng.pick(CASTLES.map((c, i) => i).filter(i => CASTLES[i][0] === step)), b = build(CASTLES[k][1]);
+    return { k, b, h: Object.fromEntries(b.filter(e => e[1] === 'i').map(e => [e[0], e[3]])), n: N, N, a: 30, p: 62, d: 0, o: null, c: 0, t: 0, r: 0, l: null, z: Math.round(lerp(13, 6, hard)) };
   },
   near(rng, o) { const s = this.init(rng, o), i = rng.pick(s.b.filter(e => e[1] === 'i')); s.b = s.b.filter(e => e[1] !== 'i' || e === i); s.n = 2; return { s, home: 'i' + i[0] }; },
 
