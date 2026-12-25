@@ -33,7 +33,7 @@ function hurt(s, how, see) {
 /** What the feet meet between y0 and y1: [height, terrace, column, 0 floor, 1 a step, 2 a hole]. */
 function under(s, x, y0, y1) {
   for (const t of s.t) { const Y = floor(t[0]) - t[2] * C, X = OX + t[1] * C; if (y0 <= Y + .01 && y1 >= Y && x > X - FOOT && x < X + C + FOOT) return [Y, t[0], t[1], 1]; }
-  for (let k = 0; k <= TOP; k++) { const Y = floor(k); if (y0 <= Y + .01 && y1 >= Y) { const c = col(x), a = [c, col(x - FOOT), col(x + FOOT)]; for (const q of a) if (solid(s, k, q)) return [Y, k, q, 0]; return kind(s, k, c) === '.' ? null : [Y, k, c, 2]; } }
+  for (let k = 0; k <= TOP; k++) { const Y = floor(k); if (y0 <= Y + .01 && y1 >= Y) { const c = col(x), a = [c, col(x - FOOT), col(x + FOOT)]; for (const q of a) if (solid(s, k, q) && !stair(s, k, q)) return [Y, k, q, 0]; return kind(s, k, c) === '.' ? null : [Y, k, c, 2]; } }
   return null;
 }
 /** One step of time. d: which way, from -1 to 1. j: is the leap held? */
@@ -47,7 +47,7 @@ function one(s, d, j, see) {
   let x = clamp(s.x + s.dx * STEP, OX + FOOT, 1000 - OX - FOOT); if (x !== s.x + s.dx * STEP) s.dx = 0;
   for (const t of s.t) { const Y = floor(t[0]), y = Y - t[2] * C, X = OX + t[1] * C; if (s.y > y + .5 && s.y <= Y + 1 && x > X - FOOT && x < X + C + FOOT) { if (s.y < y + LIP && s.dy > -90) { s.y = y; s.dy = 0; } else { const l = s.x < X + C / 2; x = l ? X - FOOT : X + C + FOOT; if (s.dx > 0 === l) s.dx = 0; } } }
   if (s.p) {      // in a gap: its walls hold you, and its edge can still be caught
-    const k = s.p - 1, Y = floor(k); let a = col(s.x), b = a; while (!solid(s, k, a - 1) && kind(s, k, a - 1) !== '.') a--; while (!solid(s, k, b + 1) && kind(s, k, b + 1) !== '.') b++; const l = OX + a * C + FOOT - 2, r = OX + (b + 1) * C - FOOT + 2, out = x < l ? -1 : x > r ? 1 : 0;
+    const k = s.p - 1, Y = floor(k); let a = col(s.x), b = a; while (!solid(s, k, a - 1) && kind(s, k, a - 1) !== '.') a--; while (!solid(s, k, b + 1) && kind(s, k, b + 1) !== '.') b++; const l = OX + a * C + FOOT - 2, r = OX + (b + 1) * C - FOOT + 2, out = x < l && !stair(s, k, a - 1) || x > r && !stair(s, k, b + 1);
     if (out && s.y < Y + LIP && s.dy >= 0) { s.p = 0; s.y = Y; s.dy = 0; } else x = clamp(x, l, r);
   }
   s.x = x;
@@ -312,7 +312,7 @@ export default {
 
   /** What a win inside this block brings, and how it is said. */
   gift(s, id) {
-    const [k, c, step] = parse(id), t = step ? 's' : kind(s, k, c), x = mid(c), door = k === TOP && (x - DOOR) * way(s, k) > -C * .6, y = floor(k) - (step ? (id.endsWith('x0') ? 1 : stair(s, k, c)) * C : 0), kill = s.z.filter(z => z[5] && z[0] === k), n = kill.length;
+    const [k, c, step] = parse(id), t = step ? 's' : kind(s, k, c), x = mid(c), door = k === TOP && (x - DOOR) * way(s, k) > -C * .6, y = floor(k) - stair(s, k, c) * C, kill = s.z.filter(z => z[5] && z[0] === k), n = kill.length;
     const up = door || far(s, x, k) > far(s, s.x, level(s)) + 12, a = 'ab'.includes(t), lamp = s.l < LIVES, say = (door ? ['you stand before the door, and it opens'] : [...(up ? ['you stand on this block'] : a ? ['you have the amulet it holds'] : n ? [] : lamp ? ['one more lamp burns'] : s.q ? ['you are carried on to the next safe place'] : ['you have an amulet that saves you once']), ...(n ? [`the scorpion${n > 1 ? 's' : ''} of this terrace turn${n > 1 ? '' : 's'} to sand`] : [])]).join(', and ');
     return { k, c, t, x, y, door, kill, up, a, lamp, say };
   },
