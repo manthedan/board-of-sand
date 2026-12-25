@@ -317,7 +317,7 @@ export default {
       return;
     }
     const p = m.h ? 1 - m.h / H : 1, x = here(s, m, s.t), y = lerp(Y(m.fr), Y(m.r), p), up = leap(m), z = lerp(ground(m.fr), ground(m.r), p) + 46 * up, born = v.born ? clamp((now - v.born) / 180, .2, 1) : 1; let turn = TURN[m.d]; if (v.bump && now - v.bump[0] < 160) turn += .22 * Math.sin((now - v.bump[0]) / 160 * 2 * Math.PI);
-    this.gazelle(crew(g, x, y, turn, 1.04 * born, z), m.h ? lerp(-.42, .40, p) : 0, m.h ? 1 - p * p * .9 : 0, o); if (!s.go && !over(s) && g.px > .3) { g.at(ground(m.r) + 3, 5); g.glow = 1.1; this.ways(g, s); g.glow = 0; g.at(); }
+    this.gazelle(crew(g, x, y, turn, 1.12 * born, z), m.h ? lerp(-.42, .40, p) : 0, m.h ? 1 - p * p * .9 : 0, o); if (!s.go && !over(s) && g.px > .3) { g.at(ground(m.r) + 3, 5); g.glow = 1.1; this.ways(g, s); g.glow = 0; g.at(); }
   },
   /** The gazelle: nose: how far it points down; reach: how far its legs are stretched. */
   gazelle(put, nose, reach, o) {
