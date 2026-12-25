@@ -6,9 +6,10 @@
 // Everything is derived from the seed, so a place is the same place for everyone.
 // Boards are made only when somebody looks.
 
-import { Rng, hash, clamp, palette, M } from './lib.js';
+import { Rng, hash, palette, M } from './lib.js';
 import { GAMES, FIRST, WEIGHTS, ROUNDS, WELL } from './games/index.js';
 import { Well } from './descent.js';
+import { pace, alone } from './pace.js';
 
 const PAL = palette(M.lapis);
 const slotsOf = c => c.game.slots(c.s, PAL, c.v);
@@ -40,6 +41,8 @@ export class World {
 
   game(type) { return type === 'well' ? WELL : GAMES[type]; }
   level(addr) { const p = parse(addr); return p.n - p.path.length; }
+  /** How hard a board is dealt on this level. From where you come in it takes nine levels out to the hardest, three in to the easiest. */
+  hard(type, level) { const n = level - this.land; return this.law === 'mixed' ? pace(type, (n + 3) / 12) : alone(type, n); }
   /** Another world just like this one, with these boards in it: to look at, and to try things in. */
   twin(saved) { return new World({ seed: this.seed, law: this.law, intro: this.intro, landing: this.landing, saved, stay: this.stay }); }
 
@@ -124,7 +127,7 @@ export class World {
     const type = this.typeOf(addr), game = this.game(type);
     const level = this.level(addr);
     c = {
-      addr, type, game, level, hard: clamp((level - this.land + 3) / 12),
+      addr, type, game, level, hard: this.hard(type, level),
       deal: 0, n: 0, ver: 1, over: null, touched: false, v: {}, kids: new Map(), seen: 0,
       t: 0,            // when it was last played, by the clock on the wall
       owed: false,     // won, and the move this makes on the board around it has not been made yet

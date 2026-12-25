@@ -72,7 +72,7 @@ const WORTH = { Q: 9, R: 5, B: 3, N: 3, P: 1 }, WORD = { Q: 'queen', R: 'rook', 
 export function dealt(world, h) {
   try {
     const w = new World({ seed: world.seed, law: world.law, intro: world.intro, landing: world.landing, saved: {}, stay: world.stay }), level = h.level;
-    const c = { addr: h.addr, type: h.type, game: GAMES[h.type], level, hard: Math.min(1, Math.max(0, (level - w.land + 3) / 12)), deal: h.deal, v: {} };
+    const c = { addr: h.addr, type: h.type, game: GAMES[h.type], level, hard: w.hard(h.type, level), deal: h.deal, v: {} };
     w.deal(c); return c.s;
   } catch { return null; }
 }

@@ -109,7 +109,7 @@ const drop = (s, n, rng) => { const l = rng.shuffle(absent(s)).slice(0, n); s.ou
 const CAME = { 1: 'one more letter falls away', 2: 'two more letters fall away', 3: 'three more letters fall away' };
 
 export default {
-  id: 'word', name: 'The word', age: 'New York, 1955', cap: .75, types: true, keys: ['enter', 'Backspace'],
+  id: 'word', name: 'The word', age: 'New York, 1955', types: true, keys: ['enter', 'Backspace'],
   rule: 'Find the hidden word: lay five letters and roll the seal over them. A gold letter is in its place, a ringed one belongs elsewhere, a sunken one is not in the word.',
   boonRule: 'Win inside a cell and the letter that belongs in its column shows itself. Win inside a key and you learn whether the word has that letter.',
   relief: { inset: .82 }, noTween: true,

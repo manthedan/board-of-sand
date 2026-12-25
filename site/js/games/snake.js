@@ -146,8 +146,8 @@ function fresh(rng, hard, len) {
     const iv = Math.round(225 - 100 * hard);
     const s = {
       b, k: b.map((_, i) => i + 1), id: len + 1, d: face, q: [], end: b[len - 1], f: [],
-      t: iv, iv, go: 0, warn: 0, dead: 0, grow: 0, ate: 0, goal: Math.round(2 + 7 * hard + (hard > .8 ? 1 : 0)),
-      meal: hard < .4 ? 1 : hard < .8 ? 2 : 3, many: hard < .6 ? 2 : 1,
+      t: iv, iv, go: 0, warn: 0, dead: 0, grow: 0, ate: 0, goal: Math.round(12 + 12 * hard),
+      meal: hard < .8 ? 1 : 2, many: hard < .6 ? 2 : 1,
     };
     sow(s, rng); return s;
   }

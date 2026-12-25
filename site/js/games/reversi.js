@@ -210,7 +210,7 @@ export default {
   boonRule: 'Win inside an enemy disc and it turns to your side with every enemy disc touching it; an empty cell gets your disc, and your own disc becomes fixed for ever.',
 
   init(rng, { hard }) {
-    const n = hard > .75 ? 8 : 6, G = geo(n), plies = n === 8 ? rng.range(22, 26) : rng.range(8, 12);
+    const n = hard > .75 ? 8 : 6, G = geo(n), plies = n === 8 ? rng.range(22, 26) : Math.round(lerp(24, 10, clamp(hard * 1.7))) + rng.range(-1, 1);      // the first ones begin near the end
     let keep = null, miss = 1e9;
     const want = lerp(80, 6, clamp(hard * 1.25)), slip = 90 * (1 - hard);   // a start in your favour, less so later on
     for (let k = 0; k < 5 && miss > 14; k++) {

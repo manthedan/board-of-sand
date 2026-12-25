@@ -128,7 +128,7 @@ function inside(core, i) {
   if (!k) { const addr = W.childAddr(core, id); k = { addr, light: 1, game: cube, type: 'cube', s: null, v: {}, over: null, loop: !addr.startsWith(core.addr + '-') }; kin.set(id, k); }
   if (!k.addr.includes('-') || W.saved[k.addr]) return core.light ? W.core(k.addr) : W.child(core, id);
   const c = W.cores.get(k.addr); if (c) return c;
-  if (!k.s) { const hard = clamp((W.level(k.addr) - W.land + 3) / 12); k.s = cube.init(new Rng(hash(`${W.seed}/${k.addr}/0`)), { hard, pure: true, law: W.law }); }
+  if (!k.s) k.s = cube.init(new Rng(hash(`${W.seed}/${k.addr}/0`)), { hard: W.hard('cube', W.level(k.addr)), pure: true, law: W.law });
   return k;
 }
 /** The twist, drag or look round the back that a cube is in. A hint nudges the layer it means. */

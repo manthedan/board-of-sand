@@ -2,7 +2,7 @@
 // A tap on a cell raises a tray of number stones beside it (never over its row, its column or its box), and the next tap takes one.
 // s: n the side; r the solution, g what stands there now (0: nothing), f what cannot be moved (1 given, 2 won), cell by cell;
 //    at the chosen cell or -1, up 1 while the tray is out; hue picks the stones.
-import { B, M, clamp, lab, mix, shade, palette, fine, fade, rr, tile, tray, line, ring, text, easeOut, easeInOut } from '../lib.js';
+import { B, M, clamp, lerp, lab, mix, shade, palette, fine, fade, rr, tile, tray, line, ring, text, easeOut, easeInOut } from '../lib.js';
 
 /* ---------- sizes ---------- */
 const GEO = {}, PEERS = {}, UNITS = {};
@@ -40,7 +40,7 @@ function deal(rng, hard) {
   const names = seq(n), lines = (b, k) => seq(k).flatMap(q => seq(b).map(j => q * b + j)), rows = lines(bh, n / bh), cols = lines(bw, n / bw), flip = bw === bh && rng.chance(.5);
   const at = (r, c) => names[(bw * (r % bh) + (r / bh | 0) + c) % n] + 1, r = Array.from({ length: n * n }, (_, i) => { const a = i / n | 0, b = i % n; return flip ? at(rows[b], cols[a]) : at(rows[a], cols[b]); });
   // cells are emptied two by two, across the middle, for as long as plain looking still fills them
-  const keep = n === 4 ? Math.round(8 - 4 * hard) : n === 6 ? Math.round(20 - 6 * hard) : Math.round(44 - 6 * hard), g = r.slice(); let left = n * n, tries = n === 9 ? 46 : 40;
+  const keep = n === 4 ? Math.round(8 - 4 * hard) : n === 6 ? Math.round(lerp(26, 15, clamp((hard - .4) / .4))) : Math.round(44 - 6 * hard), g = r.slice(); let left = n * n, tries = n === 9 ? 46 : 40;
   for (const i of seq(n * n)) {
     const j = n * n - 1 - i; if (left <= keep || !tries) break; if (!g[i]) continue;
     const a = g[i], b = g[j], two = b && j !== i && left - 2 >= keep; g[i] = 0; if (two) g[j] = 0; tries--;

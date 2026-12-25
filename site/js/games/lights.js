@@ -49,7 +49,7 @@ export default {
 
   init(rng, { hard }) {
     const n = hard < .12 ? 3 : hard < .5 ? 4 : 5, on = Array(n * n).fill(1);
-    const all = rng.shuffle([...on.keys()]).slice(0, Math.round(2 + n * (.4 + hard)));
+    const all = rng.shuffle([...on.keys()]).slice(0, Math.round(n === 5 ? 5 + 8 * (hard - .5) : 2 + n * (.4 + hard)));
     all.forEach(i => press(on, n, i));
     if (on.every(Boolean)) press(on, n, 0);
     return { n, on };

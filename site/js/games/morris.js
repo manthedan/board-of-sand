@@ -141,14 +141,15 @@ const spoils = s => (s.take === 1 ? prey(BOARD[s.r], theirs(s), 0) : 0);
 
 /* ---------- dealing ---------- */
 const blank = (r, men, hard) => ({ r, b: Array(BOARD[r].N).fill(0), hand: [men, men], n: 0, born: {}, turn: 1, take: 0, due: 0, then: 0, sel: null, q: 0, last: null, safe: [], hard: +hard.toFixed(2) });
-function opening(rng, r, men, on, hard) {
+/** on: how many each side has down already; less: how many fewer they have to put down after that. */
+function opening(rng, r, men, on, hard, less = 0) {
   const s = blank(r, men, hard), B = BOARD[r], full = (1 << B.N) - 1;
   for (let k = 0; k < on * 2; k++) {
     const who = k & 1 ? 2 : 1, a = who === 1 ? mine(s) : theirs(s), f = who === 1 ? theirs(s) : mine(s); let at = -1, top = -1e9;
     for (let i = 0; i < B.N; i++) { if (!(full & ~(a | f)) || s.b[i] || closes(B, a, i)) continue; let v = rng.f() * 3 + B.near[i].length * .35; for (const t of B.T[i]) v += (f & t) === t ? 6 : !(f & t) ? bits(a & t) * .5 : 0; if (v > top) { top = v; at = i; } }
     s.hand[who - 1]--; putDown(s, who, at);
   }
-  return s;
+  s.hand[1] -= less; return s;
 }
 
 /* ---------- colours ---------- */
@@ -181,7 +182,7 @@ const crown = (g, pal, r = 390) => { for (let i = 0; i < 8; i++) { const a = (i 
 const since = (v, t0, now, T) => (v.calm || t0 === undefined || now < t0 ? 1 : clamp((now - t0) / T));
 
 const game = {
-  id: 'morris', name: 'Morris', age: 'Spain, 1283, and far older', against: true, cap: .8,
+  id: 'morris', name: 'Morris', age: 'Spain, 1283, and far older', against: true,
   rule: 'Put your men down in turn, then slide them along the lines. Three in a line take one of theirs; leave them two, or no way to move, and you have won.',
   boonRule: 'Win inside one of their men and it is gone, inside an empty point and a man of yours stands there, inside your own man and nobody can ever take it.',
   tween: 260, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },
@@ -189,7 +190,7 @@ const game = {
   init(rng, { hard }) {
     const small = hard < .26, want = lerp(60, 0, clamp(hard * 1.3)); let keep = null, miss = 1e9;
     for (let k = 0; k < 3 && miss > 22; k++) {
-      const s = small ? opening(rng, 2, 7, 3, hard) : opening(rng, 3, 9, 5, hard), m = best(s.r, mine(s), theirs(s), 0, s.hand[0], s.hand[1], 3, 260), d = Math.abs(m.score - want); if (d < miss) { miss = d; keep = s; }
+      const s = small ? (hard < .12 ? opening(rng, 2, 8, 4, hard, 4) : opening(rng, 2, 7, 5, hard, 1)) : opening(rng, 3, 9, 6, hard, hard < .45 ? 2 : hard < .7 ? 1 : 0), m = best(s.r, mine(s), theirs(s), 0, s.hand[0], s.hand[1], 3, 260), d = Math.abs(m.score - want); if (d < miss) { miss = d; keep = s; }
     }
     return keep;
   },
@@ -326,7 +327,7 @@ const game = {
     if (id === at && id[0] === 'f') { leave(s, where(s, id)); say = 'Their man was never there'; } else { say = this.boon(s, id, ctx).slice(0, -1); if (was === 'lost' && s.b.includes(at) && at[0] === 'f') { leave(s, where(s, at)); say += ', and the one that beat you was never there'; } }
     Object.assign(s, { take: 0, due: 0, then: 0, turn: 1, sel: null, q: 0 });
     // the men that were taken come back to both sides, until it is a fight again
-    const want = s.r === 2 ? 5 : 7, a = Math.max(0, want + 1 - left(s, 1)), f = Math.max(0, want - left(s, 2)); s.hand[0] += a; s.hand[1] += f; if (stuck(s, 1)) s.hand[0]++;
+    const want = s.r === 2 ? 4 : 6, a = Math.max(0, want + 2 - left(s, 1)), f = Math.max(0, want - left(s, 2)); s.hand[0] += a; s.hand[1] += f; if (stuck(s, 1)) s.hand[0]++;
     return say + (a || f ? `. ${a && f ? 'Men that were taken come back to you both' : a ? (a === 1 ? 'One of your men comes back' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][a] || 'Many'} of your men come back`) : 'Some of theirs come back too'}.` : '.');
   },
   stake(s, id) {

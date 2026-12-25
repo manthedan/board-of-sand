@@ -207,7 +207,8 @@ function deal(rng, hard) {
     const q = rng.shuffle(all);
     // f: the four families, k and w: of which family stone t is, and which of its words; o: the stone on each place, row by row; sel: the stones that are lifted; tie: two stones of a family
     // that are tied, as bits; done: the families found, from the top; bad of max mistakes; tried: the fours that were wrong, as bits
-    return { f, k: q.map(x => x[0]), w: q.map(x => x[1]), o: q.map((_, t) => t), sel: [], tie: [0, 0, 0, 0], done: [], bad: 0, max: 4, tried: [], no: 0, wait: 0 };
+    const s = { f, k: q.map(x => x[0]), w: q.map(x => x[1]), o: q.map((_, t) => t), sel: [], tie: [0, 0, 0, 0], done: [], bad: 0, max: 4, tried: [], no: 0, wait: 0 };
+    if (hard < .12) home(s, 3); return s;      // the very first ones have a family at home already
   }
 }
 
@@ -267,13 +268,13 @@ function lifted(s, t, v, now) {
 }
 
 export default {
-  id: 'kin', name: 'Kin', age: 'Britain, 2008', cap: .8, tween: GO,
+  id: 'kin', name: 'Kin', age: 'Britain, 2008', tween: GO,
   rule: 'Sixteen words, four families of four. Tap four that belong together; four mistakes and the board is lost.',
   boonRule: 'Win inside a word and it is tied to one of its kin. If its family has a tie already, the whole family is found.',
   relief: { inset: .82, tile: 200, over: 20, overAt: 60 },
 
   init(rng, { hard }) { return deal(rng, hard); },
-  near(rng, { hard }) { const s = deal(rng, hard), g = rng.shuffle([0, 1, 2, 3]); home(s, g[0]); home(s, g[1]); const l = of(s, g[2]); tie(s, l[0]); return { s, home: 't' + of(s, g[2]).find(t => !(s.tie[g[2]] >> t & 1)) }; },
+  near(rng, { hard }) { const s = deal(rng, hard), g = [...s.done, ...rng.shuffle([0, 1, 2, 3].filter(i => !s.done.includes(i)))]; if (!s.done.length) home(s, g[0]); home(s, g[1]); const l = of(s, g[2]); tie(s, l[0]); return { s, home: 't' + of(s, g[2]).find(t => !(s.tie[g[2]] >> t & 1)) }; },
 
   live: (s, v, now) => now < v.till,
   slots(s, pal, v, now) {
