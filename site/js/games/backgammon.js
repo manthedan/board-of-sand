@@ -43,17 +43,22 @@ function plays(a, b, dice, h = 0) {
 /* ---------- what a board is worth ---------- */
 /** Do the two sides still have to pass each other? */
 const meets = (a, b) => far(a) + far(b) > BAR;
-const LONG = 16, odds = new Map(), ALONE = Array(14).fill(0), sig = z => 1 / (1 + Math.exp(-z));
-/** With nobody in the way: the chance to be off after 0, 1, 2 ... throws, and how many it takes in the mean (m). Exact, and kept. */
-function race(a) {
-  const k = a.join('').slice(1); let r = odds.get(k); if (r) return r; r = new Float64Array(LONG); r.m = 0; odds.set(k, r); if (!pips(a)) { r[0] = 1; return r; } let same = 0;
-  for (const [i, j, w] of ROLLS) { let best = null; for (const [seq, A] of plays(a, ALONE, i === j ? [i, i, i, i] : [i, j])) { if (!seq.length) { same += w; break; } const q = race(A); if (!best || q.m < best.m) best = q; } if (best) for (let n = 0; n < LONG - 1; n++) r[n + 1] += best[n] * w; }
-  for (let n = 1; n < LONG; n++) r[n] += same * r[n - 1]; for (let n = 0; n < LONG; n++) r.m += n * r[n]; return r;
+const LONG = 16, odds = new Map(), sig = z => 1 / (1 + Math.exp(-z)), P8 = Array.from({ length: 14 }, (_, i) => (i ? 8 ** (i - 1) : 0));
+/** All boards one die further, for men with nobody in the way. A board is one number here, three bits for each point, and l holds each board once. */
+function further(l, d) {
+  const out = []; for (const z of l) { if (!z) { if (!out.includes(0)) out.push(0); continue; } let hi = 0; for (let f = z < 262144 ? HOME : BAR - 1; f; f--) { if (!(z < 262144 ? z >> 3 * f - 3 & 7 : Math.floor(z / P8[f]) % 8)) continue; hi ||= f; if (f <= d && (hi > HOME || f < d && f < hi)) break; const y = z - P8[f] + (f > d ? P8[f - d] : 0); if (!out.includes(y)) out.push(y); } } return out;
+}
+/** With nobody in the way: the chance to be off after 0, 1, 2 ... throws, and how many it takes in the mean (m). Exact, and kept. Every die can be used then, so that it is quick: nobody shall notice when the last two men have passed each other. */
+function race(z) {
+  let r = odds.get(z); if (r) return r; r = new Float64Array(LONG); r.m = 0; if (!z) { r[0] = 1; odds.set(z, r); return r; }
+  const one = [0, 1, 2, 3, 4, 5, 6].map(d => (d ? further([z], d) : null));
+  for (const [i, j, w] of ROLLS) { let best = null; for (const l of i === j ? [further(further(further(one[i], i), i), i)] : [further(one[i], j), further(one[j], i)]) for (const y of l) { const q = race(y); if (!best || q.m < best.m) best = q; } for (let n = 0; n < LONG - 1; n++) r[n + 1] += best[n] * w; }
+  for (let n = 0; n < LONG; n++) r.m += n * r[n]; odds.set(z, r); return r;
 }
 /** The chance of a when only the race is left and b throws next. */
 function ahead(a, b) {
-  const p = pips(a), q = pips(b); if (p + q > 34) return sig((q - p - 4) * 1.7 / Math.sqrt(p + q + 4));
-  const x = race(a), y = race(b); let s = 0, c = 0; for (let n = 0; n < LONG; n++) { c += y[n]; s += x[n] * (1 - c); } return s;
+  const p = pips(a), q = pips(b); if (p + q > 34 || Math.abs(p - q) > 20) return sig((q - p - 4) * 1.7 / Math.sqrt(p + q + 4));
+  const key = l => l.reduce((z, n, i) => z + n * P8[i], 0), x = race(key(a)), y = race(key(b)); let s = 0, c = 0; for (let n = 0; n < LONG; n++) { c += y[n]; s += x[n] * (1 - c); } return s;
 }
 /** b throws: how many of its throws strike a lone man of a, and how many steps that costs in the mean. */
 function shots(a, b) {
@@ -124,7 +129,7 @@ function settle(s, ctx) {
 }
 function turn(s) { s.t = 3 - s.t; s.ph = 'throw'; s.back = []; s.sel = -1; s.plan = null; }
 function toss(s, ctx) {
-  if (s.t === 1) { const a = count(s.a), b = count(s.b); if (pips(a) > 9 && Math.abs(1 - chance(b, a) - .53) < .16) s.even = [...s.a, ...s.b]; }      // the last time it was anybody's game: a lost board may go back there
+  if (s.t === 1) { const a = count(s.a), b = count(s.b); if (pips(a) > 9 && pips(b) >= FAR && Math.abs(1 - chance(b, a) - .53) < .16) s.even = [...s.a, ...s.b]; }      // the last time it was anybody's game: a lost board may go back there
   const i = 1 + ctx.rng.int(6), j = 1 + ctx.rng.int(6), who = s.t; s.d = i === j ? [i, i, i, i] : [i, j]; s.u = s.d.map(() => 0); s.w = who; s.j = ctx.rng.int(997); s.back = []; s.plan = null; ctx.v.toss = ctx.now; ctx.v.from = null; ctx.sound('dice');
   s.ph = may(s).length ? 'move' : 'pass'; if (s.ph === 'move') { if (i === j && who === 1 && !certain(s)) ctx.say('A double. Every die counts twice.'); return; }
   const two = i === j ? `a double ${i}` : `${i} and ${j}`; ctx.say(who === 1 ? (s.a.includes(BAR) ? `${i === j ? `A double ${i}` : `${i} and ${j}`}. There is no way in from the bar.` : `${i === j ? `A double ${i}` : `${i} and ${j}`}. No man of yours can move.`) : `They throw ${two} and cannot move.`);
@@ -145,7 +150,7 @@ function ways(s, f) {
 function walk(s, i, dice, ctx) { for (const d of dice) { if (s.out) { banish(s); settle(s); } const f = s.a[i], k = s.d.findIndex((e, j) => e === d && !s.u[j]); if (k < 0 || !yours(s).some(m => m[0] === f && m[1] === d)) break; go(s, 1, i, Math.max(0, f - d), k, ctx); } }
 
 /* ---------- dealing ---------- */
-const START = [[12, 12, 7, 7, 7], [12, 12, 8, 8, 5], [12, 12, 12, 6, 6], [12, 12, 7, 7, 4], [12, 11, 8, 7, 7]], ALL = '0516273849';
+const START = [[12, 12, 7, 7, 7], [12, 12, 8, 8, 5], [12, 12, 12, 6, 6], [12, 12, 7, 7, 4], [12, 11, 8, 7, 7]], ALL = '0516273849', FAR = 21;      // FAR: so many steps they must still have to go on a board that is brought back, or two good throws would end it
 const blank = (a, b, hard) => ({ a, b, o: ALL, t: 1, ph: 'throw', d: [5, 3], u: [1, 1], w: 1, j: 7, sel: -1, out: 0, back: [], plan: null, held: [], skip: 0, hard: +hard.toFixed(2) });
 function deal(rng, hard) {
   const goal = lerp(.8, .44, Math.min(1, hard * 1.15)), odd = (a, b) => Math.abs(1 - chance(count(b), count(a)) - goal); let best = null, off = 1e9;
@@ -292,7 +297,7 @@ const game = {
   revive(s, id, ctx) {
     const at = +this.wound(s).slice(1), was = s.a.slice(), old = s.o, mine = (a, b) => 1 - chance(count(b), count(a)); let say = id === 'f' + at ? '' : this.boon(s, id, ctx), back = 'Their last man was never off the board.'; if (status(s) === 'won') { s.a = was; s.o = old; say = ''; }      // home he goes by himself
     const A = count(s.a), rest = [0, 1, 2, 3, 4].filter(i => i !== at); let best = null, off = 1e9;      // he stands where the game is open again; if that is not enough, others of theirs start again as well
-    if (pips(A) > 9) for (let set = 0; set < 16 && off > .1; set++) for (let p = BAR; p > 5; p--) { const b = s.b.slice(); b[at] = p; rest.forEach((i, k) => { if (set >> k & 1) b[i] = BAR; }); if (p < BAR && A[BAR - p]) continue; const e = Math.abs(mine(s.a, b) - .55); if (e < off) { off = e; best = b; } }
+    if (pips(A) > 9) for (let set = 0; set < 16 && off > .1; set++) for (let p = BAR; p > 5; p--) { const b = s.b.slice(); b[at] = p; rest.forEach((i, k) => { if (set >> k & 1) b[i] = BAR; }); if (p < BAR && A[BAR - p] || pips(count(b)) < FAR) continue; const e = Math.abs(mine(s.a, b) - .55); if (e < off) { off = e; best = b; } }
     if (off < .16) { const more = best.filter((p, i) => i !== at && p !== s.b[i]).length; if (more) back = `Their last man was never off the board, and ${['', 'one', 'two', 'three', 'four'][more]} more of theirs ${more > 1 ? 'have' : 'has'} to start again.`; s.b = best; }
     else { const m = s.even || deal(ctx.rng, s.hard), a = (m.a || m.slice(0, 5)).slice(), b = (m.b || m.slice(5)).slice(); if (id !== 'f' + at) { const j = a.indexOf(Math.max(...a)), t = [6, 5, 4, 3, 2, 1].find(t => !b.includes(BAR - t)); if (a[j] > HOME && t && mine(a.with(j, t), b) < .8) { a[j] = t; say = 'Your last man goes home.'; } else say = ''; } s.a = a; s.b = b; back = 'Their last man was never off the board. The game goes back to where it was still open.'; }
     Object.assign(s, { t: 1, ph: 'throw', out: 0, back: [], plan: null, sel: -1, skip: 0 }); delete s.fin; return say ? say + ' ' + back : back;
