@@ -21,6 +21,8 @@ export const HAND = {
   crossing: o => [o.k * .88, lerp(.95, .55, o.x)], palace: o => [o.k * .37, lerp(.95, .5, o.x)], go: o => [3 + o.k * lerp(3.2, 5.2, o.x), lerp(.89, .34, o.x)], boxes: o => [3 + o.k * lerp(1.9, 2.5, o.x), lerp(.91, .36, o.x)],
   draughts: o => [o.k * 4, o.w], tafl: o => [o.k * 5.5, o.w], siege: o => [o.k * 9.5, lerp(.95, .4, o.x)], rally: o => [o.s.g[1][0] > 1 ? 55 : 28 + 10 * o.x, lerp(.95, .55, o.x)],
   backgammon: o => [o.k * 3, o.w], fleet: o => [o.k * 2.6, o.w],
+  // neither can be lost, and taking back costs nothing: what grows is the looking ahead
+  vessels: o => [(2.2 * o.k + .06 * o.k ** 2) * (o.s.j.filter(x => !x).length < 2 ? 1.4 : 1), 1], caravan: o => [1.6 * o.k + .28 * o.k ** 2, 1],
 };
 const AT = [0, .25, .5, .75, 1], FINE = Array.from({ length: 21 }, (_, i) => i / 20), mean = l => l.reduce((a, b) => a + b, 0) / l.length;
 /** The time a board of this game takes at its own hardness x: seconds until it is won, and the chance of winning one try. */

@@ -23,7 +23,7 @@ export const monthName = n => MONTHS[((n % 12) + 12) % 12];
 export const isDay = id => /^d\d{6}$/.test(id) && idOf(dateOf(id)) === id;
 
 /** How many games there were when a month began: [from which month, how many of the list in games/index.js]. A day that has been told of must not change, so whoever adds a game later adds a line here, for a month to come. */
-const SINCE = [[START, 30]];
+const SINCE = [[START, 30], [12, 50]];
 export const idsOf = n => IDS.slice(0, SINCE.findLast(([m]) => m <= n)?.[1] ?? 18);
 const orders = new Map();
 /** The game a day is named after. None comes twice in a month as long as there are enough of them. */
