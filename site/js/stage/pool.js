@@ -82,7 +82,7 @@ class Bed {
 const m4 = new THREE.Matrix4();
 
 export class Pool {
-  /** points, corners: how much room to make for shapes at first; half as much again whenever they do not fit. shadow: do these stones throw one? */
+  /** points, corners: how much room to make for shapes at first; half as much again whenever they do not fit, which costs three late frames, so it had better not be in the first minute. shadow: do these stones throw one? */
   constructor(r3, scene, mat, depth, { points = 1 << 18, corners = points * 3, stones = 6000, shadow = true, order = 0 } = {}) {
     this.r3 = r3; this.scene = scene; this.mat = mat; this.depth = depth; this.shadow = shadow; this.order = order; this.map = new Map(); this.shapes = new Map(); this.tick = 0; this.models = new Map(); this.group = new THREE.Group(); scene.add(this.group);
     this.live = []; this.apart = []; this.ids = []; this.top = this.born = this.rows = this.count = 0; this.bed = new Bed(this, points, corners); this.group.add(this.bed.mesh); this.room(stones);

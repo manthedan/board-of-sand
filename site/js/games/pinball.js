@@ -86,13 +86,16 @@ const near = r => r.y > 730 && r.v > 0 && r.x > 170 && r.x < 830;
 function fly(r, side, after, hold, see, most = 5000) {
   let t = 0, up = r.y < 700, still = 0; const was = r.touch; r.touch = 0; r.lost = 0; for (; t < most; t++) { const d = t >= after && t < after + hold; if (!r.step(side !== 1 && d, side !== 0 && d, see)) { r.lost = 1; break; } if (r.y < 700) up = true; else if (up && (side === 2 || t > after + hold) && near(r)) break; else if (r.u * r.u + r.v * r.v < 2e-4) { if (++still > 260 && (side === 2 || t > after + hold)) break; } else still = 0; } r.touch ||= was; return t;
 }
+const ENOUGH = 36000;      // ms of the ball's time: some thirty of ours
 /** The best thing to do from here: [side, after, hold, worth]. */
 function plan(s, r = new Run()) {
-  let best = [2, 1e9, 0], top = -1e9, first = -1, to = -1; const see = { lamp(i, n) { if (n && first < 0) first = i; }, sling() {}, stone() {}, paw() {}, help() {} }, try1 = (side, after, hold) => { r.take(s); r.got = 0; first = -1; fly(r, side, after, hold, see, 4500); let w = r.got * 10 - r.lost * 30 - hypot(r.x - 500, 0) * .002; if (w > top) { top = w; best = [side, after, hold]; to = first; } };
+  let best = [2, 1e9, 0], top = -1e9, first = -1, to = -1, spent = 0; const see = { lamp(i, n) { if (n && first < 0) first = i; }, sling() {}, stone() {}, paw() {}, help() {} }, try1 = (side, after, hold) => { r.take(s); r.got = 0; first = -1; spent += fly(r, side, after, hold, see, 4500); let w = r.got * 10 - r.lost * 30 - hypot(r.x - 500, 0) * .002; if (w > top) { top = w; best = [side, after, hold]; to = first; } };
   try1(2, 1e9, 0); if (s.y < 700) return [...best, top, to];
   // when does it come into the reach of the paws, and when does it leave it, if nobody moves?
   r.take(s); let from = 0, end = 0; while (end < 3500 && r.step(0, 0) && r.y < 935) { end++; if (r.y < 770 || r.x < 316 || r.x > 684) from = end; } from = max(0, from - 60); if (from >= end) from = 0;
-  for (let t = from, d = max(14, (end - from) / 17); t <= end; t += d) for (let side = 0; side < 2; side++) try1(side, Math.round(t), 130); return [...best, top, to];
+  const d = max(14, (end - from) / 17), n = Math.floor((end - from) / d + 1e-6) + 1;      // from coarse to fine, and once enough of the ball's time has been spent, the first good one will do
+  for (const step of [8, 4, 2, 1]) for (let i = 0; i < n; i += step) if (step === 8 || i % (step * 2)) { if (spent > ENOUGH && top > 0) return [...best, top, to]; for (let side = 0; side < 2; side++) try1(side, Math.round(from + i * d), 130); }
+  return [...best, top, to];
 }
 
 /* ---------- looks ---------- */
