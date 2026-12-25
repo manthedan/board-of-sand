@@ -291,7 +291,7 @@ export default {
 
   auto(s, rng) {
     if (over(s) || !s.n) return null; const mark = s.b.filter(e => e[1] === 'i'), had = mark.length, tries = []; for (const e of rng.shuffle(mark.slice())) { tries.push(towards(e[2], e[3])); const a = angle(100, e[2], e[3] - 10, true); if (a) tries.push([clamp(r2(a), LOW, HIGH), 100]); tries.push(towards(e[2] - 10, e[3] + 80)); const f = angle(100, e[2], e[3]); if (f) tries.push([clamp(r2(f), LOW, HIGH), 100]); }
-    let best = null, top = -1, fuel = 1800; for (const [a, p] of tries) { const t = trial(s, a, p, min(420, fuel)), w = (had - t.left) * 1000 + t.m; if (w > top) { top = w; best = { a, p, t }; } if (!t.left || (fuel -= t.k) < 150) break; }
+    let best = null, top = -1, fuel = 900; for (const [a, p] of tries) { const t = trial(s, a, p, min(420, fuel)), w = (had - t.left) * 1000 + t.m; if (w > top) { top = w; best = { a, p, t }; } if (!t.left || (fuel -= t.k) < 150) break; }
     const f = best.t.first, [x, y] = f ? [f.x, f.y] : along(start(best.a, best.p), 500), e = f && s.b.find(b => b[0] === f.e?.[0]); return { type: 'tap', step: 1, aim: [best.a, best.p], x: r2(clamp(e ? e[2] : x, 60, 940)), y: r2(clamp(e ? e[3] : y, 60, 940)), ...(e ? { slot: idOf(e[0], e[1]) } : {}) };
   },
   sign(g, ink) { g.fillStyle = ink; for (const [x, y] of [[560, 700], [740, 700], [650, 530]]) { rr(g, x, y, 160, 150, 20); g.fill(); } line(g, [[170, 830], [330, 640], [470, 830]], 46, ink); line(g, [[330, 640], [250, 300]], 46, ink); disc(g, 240, 250, 76, ink); for (const [x, y] of [[400, 200], [530, 230], [640, 320]]) disc(g, x, y, 26, ink); },
