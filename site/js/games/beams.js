@@ -237,20 +237,20 @@ export default {
   /** The same in stone. */
   laid(g, s, i, k, f, L, v, now, on) {
     const z = TILE, h = HUE[k] || 0, lamp = f.hit[i] >= 0 ? f.hit[i] / 1000 || .001 : f.off[i] ? -f.off[i] / 1000 : 0, rod = this.shaft(s, i); g.top = z + 60;
-    if (rod) for (const d of rod) if (d >= 0) g.solid('beams shaft', { z, turn: WAY[d] + Math.PI, color: L.shaft });
+    if (rod) for (const d of rod) if (d >= 0) g.solid(made('beams shaft'), { z, turn: WAY[d] + Math.PI, color: L.shaft });
     if (k === '.') return; if (k === 'm') {
       const stuck = s.f[i] === STUCK, turn = -(angle(s.m[i]) + lean(f, i, now) * (s.m[i] ? -1 : 1) + shake(v, i, now)); g.top = z + 480;
       if (s.f[i] === SET) for (const [x, y] of [[105, 105], [895, 105], [105, 895], [895, 895]]) g.solid('bead', { x, y, z: z - 10, s: 150, color: M.gold });
-      if (rod) g.solid('beams wheel', { z: z + 2, turn, color: L.shaft }); g.solid(stuck ? 'beams rust' : 'beams mirror', { z, turn, color: stuck ? L.rust : L.bronze, rim: stuck ? L.rust2 : L.bronze2, glow: on && !stuck ? .35 : .05 }); return;
+      if (rod) g.solid(made('beams wheel'), { z: z + 2, turn, color: L.shaft }); g.solid(made(stuck ? 'beams rust' : 'beams mirror'), { z, turn, color: stuck ? L.rust : L.bronze, rim: stuck ? L.rust2 : L.bronze2, glow: on && !stuck ? .35 : .05 }); return;
     }
     if (isEye(k)) {
       const w = wide(f, i, now), t = (a, b) => a + (b - a) * w, hue = h ? LIGHTS[h] : L.iris, look = t(1.05, .40); g.top = z + 270;
-      g.solid('beams socket', { z, color: L.socket, rim: h ? mix(hue, M.bitumen, .35) : L.nail }); g.solid('beams eye ' + h, { z, tilt: look, color: L.white, rim: hue }); g.solid('beams pupil ' + h, { z, tilt: look, color: w > .5 ? LIGHTS[h] : M.bitumen, glow: w > .5 ? (w - .5) * 3.2 : 0 });
-      const c = h ? mix(L.lid, hue, .38) : L.lid; g.solid('beams lid ' + h, { z, tilt: t(.55, -.60), color: c, rim: L.socket }); g.solid('beams lid 0', { z, turn: Math.PI, tilt: t(-.55, -1.32), color: c, rim: L.socket }); return;
+      g.solid('beams socket', { z, color: L.socket, rim: h ? mix(hue, M.bitumen, .35) : L.nail }); g.solid(made('beams eye ' + h), { z, tilt: look, color: L.white, rim: hue }); g.solid(made('beams pupil ' + h), { z, tilt: look, color: w > .5 ? LIGHTS[h] : M.bitumen, glow: w > .5 ? (w - .5) * 3.2 : 0 });
+      const c = h ? mix(L.lid, hue, .38) : L.lid; g.solid(made('beams lid ' + h), { z, tilt: t(.55, -.60), color: c, rim: L.socket }); g.solid('beams lid 0', { z, turn: Math.PI, tilt: t(-.55, -1.32), color: c, rim: L.socket }); return;
     }
-    if (k === 'p') { g.top = z + 570; g.solid('beams pillar', { z, turn: i, color: L.post, rim: L.post2 }); return; }
+    if (k === 'p') { g.top = z + 570; g.solid(made('beams pillar'), { z, turn: i, color: L.post, rim: L.post2 }); return; }
     if (k === 'x') { g.top = z + 560; g.solid('beams crystal', { z, turn: i * .7, color: mix(M.shell, M.amethyst, .24), glow: lamp }); return; }
-    g.top = z + 430; g.solid('beams claw ' + h, { z, color: L.bronze2 }); g.solid('beams glass ' + h, { z, color: LIGHTS[h], glow: lamp });
+    g.top = z + 430; g.solid(made('beams claw ' + h), { z, color: L.bronze2 }); g.solid(made('beams glass ' + h), { z, color: LIGHTS[h], glow: lamp });
   },
   /** The light itself, over everything. */
   shine(g, s, f, G, mid, now) {

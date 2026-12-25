@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { M, mix, clamp, lerp } from '../lib.js';
 import { LIT, ROOM } from './light.js';
+import { workshop, made } from './place.js';
 
 const TAU = Math.PI * 2, { exp, sin, cos, abs, min, max, hypot, sign, PI, round } = Math;
 let seed = 7; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, jit = a => (rnd() - .5) * 2 * a;
@@ -50,9 +51,14 @@ float seen() { float z = min(vW.z, uEye.z * .93); vec3 e = uEye + (vec3(vW.xy, z
 /** How much of the ray has come (or is still there) u cells along it; y: how fresh its front is there. */
 vec2 run(float u) { if (vFx.y > 0.) { float f = (uTime - vFx.y) / ${PACE} - u; return vec2(smoothstep(0., .22, f), f > 0. ? exp(-f * .9) : 0.); } if (vFx.y < 0.) return vec2(1. - smoothstep(-.1, .5, (uTime + vFx.y) / ${PACE} * 2. - u), 0.); return vec2(1., 0.); }
 `;
-const VARY = 'attribute vec4 iR0, iR1, iR2, iCol, iFx; uniform float uTime; uniform vec3 uEye; varying vec3 vW; varying vec4 vFx, vCol; varying vec2 vP; varying float vL, vPh;';
-const RAY = [`${VARY} void main(){ vec3 O = vec3(iR0.w, iR1.w, iR2.w), cx = vec3(iR0.x, iR1.x, iR2.x), cz = vec3(iR0.z, iR1.z, iR2.z); float s = length(cx), L = length(cz) / s; vec3 ax = cz / (L * s);
-    float u = position.z * L + (position.z > .5 ? .30 : -.30); vec3 c = O + ax * u * s, side = normalize(cross(ax, uEye - c)); vW = c + side * position.x * .46 * s; vP = vec2(position.x * .46, u); vL = L; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const VARY = `attribute vec4 iR0, iR1, iR2, iCol, iFx; uniform float uTime; uniform vec3 uEye; varying vec3 vW; varying vec4 vFx, vCol; varying vec2 vP; varying float vL, vPh;
+  #define O vec3(iR0.w, iR1.w, iR2.w)
+  #define CX vec3(iR0.x, iR1.x, iR2.x)
+  #define CZ vec3(iR0.z, iR1.z, iR2.z)
+  vec3 to(vec3 p) { vec4 q = vec4(p, 1.); return vec3(dot(iR0, q), dot(iR1, q), dot(iR2, q)); }
+  void put(vec3 w, vec2 p, float l) { vW = w; vP = p; vL = l; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }
+  void main(){ `;
+const RAY = [`${VARY} float s = length(CX), L = length(CZ) / s; vec3 ax = CZ / (L * s); float u = position.z * L + (position.z > .5 ? .30 : -.30); vec3 c = O + ax * u * s, side = normalize(cross(ax, uEye - c)); put(c + side * position.x * .46 * s, vec2(position.x * .46, u), L); }`,
   `${AIR} void main(){ float v = vP.x, u = vP.y, a = seen(), px = fwidth(v); vec2 on = run(clamp(u, 0., vL)); if (a * on.x < .004) discard; float t = uTime, out_ = max(0., max(-u, u - vL)), d = length(vec2(v, out_)), in_ = smoothstep(.016 + px, 0., out_);
     vec4 dust = n0(vec3(u * .42 - t * .012, v * .9 + t * .007, vPh + t * .016)), fine = n0(vec3(u * 1.3 + t * .02, v * 3.1 - t * .011, vPh * 1.7 - t * .02)); float hang = clamp(.80 + .62 * dust.w + .34 * fine.w, .12, 1.7), silk = .84 + .30 * n0(vec3(u * .05 - t * .006, v * 7., vPh)).w;
     float core = exp(-v * v * 950.) * in_, body = exp(-v * v * 105.) * mix(exp(-out_ * out_ * 260.), 1., in_) * silk, halo = exp(-d * d * 17.) * .70 + .10 / (1. + d * d * 90.); halo *= smoothstep(.46, .26, d) * smoothstep(.30, .12, out_);
@@ -60,15 +66,15 @@ const RAY = [`${VARY} void main(){ vec3 O = vec3(iR0.w, iR1.w, iR2.w), cx = vec3
     float spark = 0.; for (int k = 0; k < 2; k++) { float g = k == 0 ? .155 : .098; vec2 q = vec2(u - t * (k == 0 ? .013 : -.009), v + t * .004) / g + float(k) * 17.3 + vPh, id = floor(q); float r = h1(id), r2 = h1(id + 7.7); if (r > .45) { vec2 c = .5 + .32 * vec2(sin(t * (.21 + r2 * .5) + r * 40.), cos(t * (.17 + r * .4) + r2 * 40.)); float w = (k == 0 ? .0105 : .0075) * (.6 + r2), e = length(fract(q) - c) * g; w = max(w, px * .75); spark += smoothstep(w, w * .25, e) * (.35 + .65 * pow(.5 + .5 * sin(t * (.7 + r * 1.9) + r2 * 30.), 2.)); } }
     vec3 hot = mix(vCol.rgb, vec3(1., .96, .88), .62), c = hot * core * 2.3 * (.9 + .1 * fine.w) + vCol.rgb * body * .62 * hang + vCol.rgb * halo * .22 * hang + mix(hot, vCol.rgb, .3) * spark * (body * 1.5 + halo * .55) * step(out_, .1);
     c *= on.x * (1. + 1.6 * on.y); gl_FragColor = vec4(min(c * a, vec3(9.)), 1.); }`];
-const SPILL = [`${VARY} void main(){ vec4 p = vec4(position, 1.); vec3 cx = vec3(iR0.x, iR1.x, iR2.x), cz = vec3(iR0.z, iR1.z, iR2.z); float L = length(cz) / length(cx), u = position.z * L + (position.z > .5 ? .42 : -.42); p.z = u / L; vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vP = vec2(position.x, u); vL = L; vFx = iFx; vCol = iCol; vPh = 0.; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const SPILL = [`${VARY} float L = length(CZ) / length(CX), u = position.z * L + (position.z > .5 ? .42 : -.42); put(to(vec3(position.xy, u / L)), vec2(position.x, u), L); }`,
   `${AIR} void main(){ float u = vP.y, out_ = max(0., max(-u, u - vL)), a = seen(); vec2 on = run(clamp(u, 0., vL)); vec2 q = vec2(vP.x, out_); float d2 = dot(q, q), l = exp(-d2 * 60.) * 1.1 + exp(-d2 * 13.) * .8; l *= smoothstep(.5, .3, sqrt(d2)); a *= l * on.x * (1. + on.y); if (a < .004) discard; gl_FragColor = vec4(vCol.rgb * a * 3.6, 1.); }`];
 /** Where the ray strikes: a star that bursts and stays. How far it is stretched upwards (kz) says how long its points are: long on bronze, short on an eye. */
-const STAR = [`${VARY} void main(){ vec3 O = vec3(iR0.w, iR1.w, iR2.w); float s = length(vec3(iR0.x, iR1.x, iR2.x)); vec3 V = normalize(uEye - O), X = normalize(cross(vec3(0., 1., 0.), V)), Y = cross(V, X); vW = O + V * s * .10 + (X * position.x + Y * position.y) * s; vP = position.xy; vL = length(vec3(iR0.z, iR1.z, iR2.z)) / s; vFx = iFx; vCol = iCol; vPh = fract(floor(iFx.z) * .173) * 6.28; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const STAR = [`${VARY} float s = length(CX); vec3 V = normalize(uEye - O), X = normalize(cross(vec3(0., 1., 0.), V)), Y = cross(V, X); put(O + V * s * .10 + (X * position.x + Y * position.y) * s, position.xy, length(CZ) / s); }`,
   `${AIR} void main(){ float a = seen(), t = uTime, age = t - vFx.y, on = vFx.y > 0. ? smoothstep(0., .06, age) * (1. + 1.5 * exp(-max(age, 0.) * 5.)) : vFx.y < 0. ? 1. - smoothstep(0., .10, t + vFx.y) : 1.; vec2 q = vP; float d = length(q); if (a * on < .004 || d > 1.) discard;
     float w = .9 + .1 * sin(t * 1.7 + vPh) * sin(t * .53 + vPh * 2.), core = exp(-d * d * 420.) * 2.6, halo = .055 / (.05 + d * d * 6.) * smoothstep(1., .35, d); vec2 r = mat2(.924, -.383, .383, .924) * q; float rays = (exp(-abs(q.x) * 62.) * exp(-abs(q.y) * 5.2) + exp(-abs(q.y) * 62.) * exp(-abs(q.x) * 5.2)) * .85 + (exp(-abs(r.x + r.y) * 66.) * exp(-abs(r.x - r.y) * 9.) + exp(-abs(r.x - r.y) * 66.) * exp(-abs(r.x + r.y) * 9.)) * .30;
     vec3 hot = mix(vCol.rgb, vec3(1., .97, .9), .6), c = (hot * (core + rays * vL * w) + vCol.rgb * halo * .34) * on; gl_FragColor = vec4(min(c * a, vec3(12.)), 1.); }`];
 /** Clear stone: its far sides are drawn first and then the near ones; the hall stands in it upside down, its edges catch the light (ao is 0 there), and when the ray is in it, it shines from within. */
-const CLEAR = [`${VARY} attribute float ao; varying float vE; varying vec3 vN, vO; void main(){ vec4 p = vec4(position, 1.); vec3 cx = vec3(iR0.x, iR1.x, iR2.x), cy = vec3(iR0.y, iR1.y, iR2.y), cz = vec3(iR0.z, iR1.z, iR2.z); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vN = normalize(cx * normal.x + cy * normal.y + cz * normal.z); vO = position; vE = 1. - ao; vP = position.xy; vL = 1.; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const CLEAR = [`attribute float ao; varying float vE; varying vec3 vN, vO; ${VARY} vN = normalize(to(normal) - O); vO = position; vE = 1. - ao; put(to(position), position.xy, 1.); }`,
   `precision highp float; varying float vE; varying vec3 vN, vO; ${AIR.replace('sampler3D;', 'sampler3D; uniform vec4 uPool; uniform float uAmb;')}${LIT}${ROOM} void main(){ float a = seen(), t = uTime, age = t - vFx.y; if (a < .01) discard; vec3 N = normalize(vN) * (gl_FrontFacing ? 1. : -1.), V = normalize(uEye - vW), T = vCol.rgb, W = vec3(1., .96, .9); float nv = abs(dot(N, V)), F = .08 + .92 * pow(1. - nv, 4.), pale = min(T.r, min(T.g, T.b)), on = vFx.y == 0. ? 0. : vFx.y > 0. ? smoothstep(0., .15, age) * (1. + .8 * exp(-max(age, 0.) * 4.)) : 1. - smoothstep(0., .2, t + vFx.y);
     vec3 in_ = refract(-V, N, .66), at = vO + in_ * .16; float flaw = smoothstep(.45, .8, n0(at * 2.6 + vPh).w * .5 + .5) + smoothstep(.62, .8, n0(at * vec3(6., 6., 1.6) + vPh).w * .5 + .5), key = max(dot(N, uKey), 0.);
     vec3 c = T * (room(normalize(vec3(in_.xy * -1.3, abs(in_.z) + .15)), .12) * uAmb * 2.4 + uKeyC * (.02 + .24 * key * key + .08 * flaw) + .02); c += room(reflect(-V, N), .06) * F * 2.6 * uAmb + uKeyC * (pow(max(dot(N, normalize(uKey + V)), 0.), 40.) * .5) + mix(T, W, .5) * vE * vE * uKeyC * (.03 + .30 * key);
@@ -93,7 +99,7 @@ function mirror(fine, crust = 0) {
   frame.add(net(n * 2, fine ? 8 : 4, (t, u) => { const [x, z] = out(t), a = u * TAU, r = .030, q = 1 + r * cos(a) / hypot(x, z - Z0 - H / 2) * .95; return [x * q, r * 1.02 * sin(a) + bite(x, z), Z0 + H / 2 + (z - Z0 - H / 2) * q, .8 + .2 * cos(a)]; }, true));
   for (const s of [-1, 1]) foot.add(cord([[s * .17, 0, .03], [s * .30, 0, .045], [s * .395, 0, .13], [s * .405, 0, .24]], t => .026 * (1 - .55 * t), fine ? 7 : 4, fine ? 9 : 4)); foot.add(lathe([[.175, .02, .5], [.170, .046, .8, 1], [.110, .050], [.001, .052]], n));
   const base = lathe([[.405, 0, .35, 1], [.402, .020, .8], [.385, .030, 1], [.345, .031, .9, 1], [.338, .018, .4], [.322, .018, .45, 1], [.316, .034, .95], [.24, .036, .8], [.001, .036, .6]], n * 2);
-  if (crust) { seed = 31; const lump = heap(); for (let i = 0; i < (fine ? 64 : 14); i++) { const on = rnd() < .62, x = jit(.36), z = on ? .1 + rnd() * .36 : .03, y = on ? jit(.022) : jit(.27), r = .014 + rnd() * rnd() * .045; if (!on && hypot(x, y) > .37) continue; lump.add(lathe(soft([[r, -r * .4, .5], [r * .95, r * .3, .8], [r * .5, r * .75], [.0004, r * .85]], fine ? 2 : 1), fine ? 7 : 4), at(x, y, z, on ? sign(y || 1) * -1.45 : 0, 0, jit(3))); } return { color: plate.add(frame), rim: lump, [mix('#b07f3e', M.bitumen, .4)]: foot, [mix(M.slate, M.bitumen, .4)]: base }; }
+  if (crust) { seed = 31; const lump = heap(); for (let i = 0; i < (fine ? 44 : 14); i++) { const on = rnd() < .62, x = jit(.36), z = on ? .1 + rnd() * .36 : .03, y = on ? jit(.022) : jit(.27), r = .014 + rnd() * rnd() * .045; if (!on && hypot(x, y) > .37) continue; lump.add(lathe(soft([[r, -r * .4, .5], [r * .95, r * .3, .8], [r * .5, r * .75], [.0004, r * .85]], fine ? 2 : 1), fine ? 7 : 4), at(x, y, z, on ? sign(y || 1) * -1.45 : 0, 0, jit(3))); } return { color: plate.add(frame), rim: lump, [mix('#b07f3e', M.bitumen, .4)]: foot, [mix(M.slate, M.bitumen, .4)]: base }; }
   return { color: plate, rim: frame, [mix('#b07f3e', M.bitumen, .62)]: foot, [mix(M.slate, M.bitumen, .55)]: base };
 }
 /** What two mirrors on one shaft have in common: a wheel with teeth, and the shaft itself, one cell's half of it. */
@@ -126,8 +132,8 @@ function socket(fine) {
 /** A drum of a pillar, set all over with the heads of clay cones in zigzag, as the walls of Uruk were. */
 function pillar(fine) {
   const n = fine ? 40 : 16, body_ = lathe(soft([[.36, 0, .35, 1], [.36, .035, .8], [.345, .050, .7, 1], [.300, .052, .6, 1], [.300, .38, .9], [.302, .385, .8, 1], [.350, .392, .8, 1], [.356, .425], [.340, .445, 1, 1], [.318, .445, .8, 1], [.312, .432, .6, 1], [.001, .432, .8]], fine ? 2 : 1), n), a = heap(), b = heap(), N = fine ? 22 : 11, K = fine ? 6 : 3;
-  for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const t = (i + (k & 1) / 2) / N * TAU, z = .080 + (k + .5) * (.30 / K), r = .300, w = (fine ? .0275 : .05), dark = ((i * 2 + (k & 1) + (k < K / 2 ? k : K - k) * 2) % 11 + 11) % 11 < 5; (dark ? a : b).add(lathe([[w, 0, .5], [w * .94, .012, .9], [w * .5, .020], [.0004, .022]], fine ? 7 : 4), at(cos(t) * r, sin(t) * r, z, PI / 2, 0, t + PI / 2)); }
-  for (const [k, r] of (fine ? [.287, .232, .177, .122, .067, 0] : [.25, .13, 0]).entries()) for (let i = 0, N = max(1, round(TAU * r / (fine ? .056 : .11))); i < N; i++) { const t = (i + (k & 1) / 2) / N * TAU, w = fine ? .0275 : .055; (((round(8 * t / TAU * 2 + k * 1.2) % 4) + 4) % 4 < 2 ? a : b).add(lathe([[w, 0, .5], [w * .94, .012, .9], [w * .5, .020], [.0004, .022]], fine ? 7 : 4), at(cos(t) * r, sin(t) * r, .430)); }
+  for (let k = 0; k < K; k++) for (let i = 0; i < N; i++) { const t = (i + (k & 1) / 2) / N * TAU, z = .080 + (k + .5) * (.30 / K), r = .300, w = (fine ? .0275 : .05), dark = ((i * 2 + (k & 1) + (k < K / 2 ? k : K - k) * 2) % 11 + 11) % 11 < 5; (dark ? a : b).add(lathe([[w, 0, .5], [w * .86, .014, .95], [.0004, .022]], fine ? 7 : 4), at(cos(t) * r, sin(t) * r, z, PI / 2, 0, t + PI / 2)); }
+  for (const [k, r] of (fine ? [.287, .232, .177, .122, .067, 0] : [.25, .13, 0]).entries()) for (let i = 0, N = max(1, round(TAU * r / (fine ? .056 : .11))); i < N; i++) { const t = (i + (k & 1) / 2) / N * TAU, w = fine ? .0275 : .055; (((round(8 * t / TAU * 2 + k * 1.2) % 4) + 4) % 4 < 2 ? a : b).add(lathe([[w, 0, .5], [w * .86, .014, .95], [.0004, .022]], fine ? 7 : 4), at(cos(t) * r, sin(t) * r, .430)); }
   return { color: body_, rim: a, [mix(M.shell, M.jasper, .16)]: b };
 }
 /** One cut stone of k sides through a profile of [r, z]. Every face has a narrow rim (ao 0) by which its edges shine. */
@@ -147,40 +153,44 @@ const bar = (fine, sg = 28) => lathe([[.5, 0, .4, 1], [.5, .94, .9], [.48, .985,
 function gate(fine) { const c = heap(); for (const s of [-1, 1]) for (const [w, d, h, x, y] of [[.15, .52, .46, .165, 0], [.13, .60, .34, .300, .03], [.12, .54, .20, .420, .03]]) c.add(bar(fine), at(s * x, y, 0, 0, 0, 0, w, d, h)); return c; }
 const day = fine => ({ light: heap().add(bar(fine, 16), at(0, .14, 0, 0, 0, 0, .19, .04, .43)) });
 
-function temple(pool) {
-  const air = { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, forceSinglePass: false };
-  const two = (name, f, ...a) => pool.model('beams ' + name, parts(f(1, ...a)), parts(f(0, ...a)));
-  two('mirror', mirror); two('rust', mirror, 1); two('wheel', wheel); two('shaft', shaft); two('socket', socket); two('pillar', pillar); two('gate', gate); two('day', day);
-  for (const h of [0, 1, 2]) { two('eye ' + h, eye, h); two('pupil ' + h, pupil, h); two('lid ' + h, lid, h); if (h) { two('glass ' + h, (...a) => glass(...a)[0], h); two('claw ' + h, (...a) => glass(...a)[1], h); dip(pool, 'beams glass ' + h, 'color', CLEAR, 4, air); } }
-  two('crystal', crystal); dip(pool, 'beams crystal', 'color', CLEAR, 4, air);
+/** What every board needs is made at once, the rest one by one when nothing else needs doing, or the moment somebody asks for it. */
+function shop(pool) {
+  const todo = [], idle = globalThis.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 150), next = () => { const n = todo.shift(); if (n) { made(n); idle(next); } }; if (globalThis.document) idle(next);
+  return (now, name, f, then) => { const make = () => { pool.model(name, parts(f(1)), parts(f(0))); then?.(name); }; if (now) make(); else { workshop.cut.set(name, make); todo.push(name); } };
+}
+function temple(pool, put) {
+  const clear = n => dip(pool, n, 'color', CLEAR, 4, { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, forceSinglePass: false });
+  put(1, 'beams mirror', mirror); put(1, 'beams socket', socket); put(1, 'beams gate', gate); put(1, 'beams day', day); put(1, 'beams crystal', crystal, clear);
+  for (const h of [0, 1, 2]) { put(!h, 'beams eye ' + h, f => eye(f, h)); put(!h, 'beams pupil ' + h, f => pupil(f, h)); put(!h, 'beams lid ' + h, f => lid(f, h)); if (h) { put(0, 'beams glass ' + h, f => glass(f, h)[0], clear); put(0, 'beams claw ' + h, f => glass(f, h)[1]); } }
+  put(0, 'beams pillar', pillar); put(0, 'beams rust', f => mirror(f, 1)); put(0, 'beams wheel', wheel); put(0, 'beams shaft', shaft);
 }
 
 /* ---------- the lyre ----------
    A string is two bands. One turns to you: the gut itself, and when it is plucked the blur of its swing, brightest at both ends of the way, for there it is slowest. The other lies on it like
    light: it multiplies what is under it. `glow` is the second in which it was plucked, or, below zero, in which a hand was laid on it. */
 const HUM = `float hum(float t, float g) { return abs(g - .5) < .01 ? .42 + .08 * sin(t * 2.6) : g > 0. ? step(0., t - g) * exp(-max(t - g, 0.) * 2.1) : g < 0. ? .5 * exp(-(t + g) * 16.) : 0.; }`;
-const GUT = [`${VARY} void main(){ vec3 O = vec3(iR0.w, iR1.w, iR2.w), cx = vec3(iR0.x, iR1.x, iR2.x), cz = vec3(iR0.z, iR1.z, iR2.z); float s = length(cx), L = length(cz) / s; vec3 ax = cz / (L * s), c = O + ax * position.z * L * s, side = normalize(cross(ax, uEye - c)); vP = vec2(position.x * .5, position.z); vW = c + side * vP.x * s; vL = L; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const GUT = [`${VARY} float s = length(CX), L = length(CZ) / s; vec3 ax = CZ / (L * s), c = O + CZ * position.z, side = normalize(cross(ax, uEye - c)); put(c + side * position.x * .5 * s, vec2(position.x * .5, position.z), L); }`,
   `${AIR}${HUM} uniform vec3 uKeyC; uniform float uAmb; void main(){ float a = seen(), t = uTime, g = vFx.y, e = hum(t, g), age = t - abs(g), x = vP.x, px = fwidth(x) * .75, w = max(.026, px); if (a < .01) discard; vec3 col = vCol.rgb;
     float bend = pow(max(sin(3.1416 * vP.y), 0.), .8) + .22 * sin(6.2832 * vP.y) * sin(age * 31.), A = abs(g - .5) < .01 ? 0. : .20 * e * bend, at = A * sin(age * 71.), d = abs(x - at), gut = smoothstep(w + px, w - px, d), up = sqrt(max(0., 1. - (d / w) * (d / w)));
     float q = x / max(abs(A), 1e-3), blur = abs(A) > px ? smoothstep(1.12, .98, abs(q)) * .30 / sqrt(max(.05, 1.02 - q * q)) * min(1., w * 5. / abs(A)) : 0.;
     vec3 bone = mix(vec3(.80, .66, .46), col, .30) * (uKeyC * .20 * up + .05 * uAmb + .02), hot = mix(col, vec3(1., .95, .85), .55); float halo = exp(-x * x * 62.) * smoothstep(.5, .3, abs(x)) * smoothstep(0., .05, vP.y) * smoothstep(1., .95, vP.y);
     vec3 c = gut * (bone * (.55 + .45 * up) + hot * e * 2.6) + (1. - gut) * (mix(col, vec3(1.), .25) * blur * (.35 + 3.4 * e) + col * halo * e * 1.3); gl_FragColor = vec4(min(c * a, vec3(9.)), a * max(gut, blur * .5)); }`];
-const WASH = [`${VARY} void main(){ vec4 p = vec4(position, 1.); vec3 cx = vec3(iR0.x, iR1.x, iR2.x), cz = vec3(iR0.z, iR1.z, iR2.z); float L = length(cz) / length(cx), u = mix(-1.75, L + .2, position.z); p.z = u / L; vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vP = vec2(position.x * 1.5, u); vL = L; vFx = iFx; vCol = iCol; vPh = 0.; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const WASH = [`${VARY} float L = length(CZ) / length(CX), u = mix(-1.75, L + .2, position.z); put(to(vec3(position.xy, u / L)), vec2(position.x * 1.5, u), L); }`,
   `${AIR}${HUM} void main(){ float e = hum(uTime, vFx.y); if (e < .004) discard; float a = seen(), x = vP.x, u = vP.y, o = max(0., max(-u, u - vL)), l = (exp(-x * x * 7.) * .8 + exp(-x * x * 40.)) * exp(-o * o * 1.1) * smoothstep(1.5, 1., abs(x)) * smoothstep(-1.75, -1.2, u) * smoothstep(vL + .2, vL, u); gl_FragColor = vec4(mix(vCol.rgb, vec3(1.), .12) * l * e * a * 6., 1.); }`];
 /** The tune is home: a ring of light goes out from the bull's mouth, through the wood, the shell and the gold. It only multiplies what is there. */
-const HOME = [`${VARY} void main(){ vec4 p = vec4(position, 1.); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vP = position.xy; vL = 1.; vFx = iFx; vCol = iCol; vPh = 0.; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+const HOME = [`${VARY} put(to(position), position.xy, 1.); }`,
   `${AIR} void main(){ float t = uTime - vFx.y; if (t < 0. || t > 3.6) discard; float d = distance(vP, vec2(-.34, -.33)), l = 0., n = n0(vec3(vP * 1.7, .3)).w * .05; for (int i = 0; i < 3; i++) { float f = (t - float(i) * .42) * .78 - d - n; l += exp(-f * f * (f > 0. ? 34. : 900.)) * step(0., t - float(i) * .42) * (1. - .28 * float(i)); } l = l * smoothstep(3.6, 1.8, t) + .30 * smoothstep(0., 1.2, t) * smoothstep(3.6, 2.4, t); float e = max(abs(vP.x), abs(vP.y)); gl_FragColor = vec4(mix(vCol.rgb, vec3(1., .93, .8), .35) * l * seen() * smoothstep(.5, .485, e) * 3.2, 1.); }`];
 /** The bull of Ur, as he looks at you. x to his left, y towards his horns, z out of his face. */
 function bull(fine) {
-  const gold = heap(), blue = heap(), eye = heap(), dark = heap(), N = fine ? 72 : 18, Q = fine ? 60 : 18, bump = (x, y, a, b, r, q = r) => exp(-(((x - a) / r) ** 2) - ((y - b) / q) ** 2);
+  const gold = heap(), blue = heap(), eye = heap(), dark = heap(), N = fine ? 64 : 18, Q = fine ? 52 : 18, row = [], bump = (x, y, a, b, r, q = r) => exp(-(((x - a) / r) ** 2) - ((y - b) / q) ** 2);
   const P = [[.36, .10, .10], [.34, .185, .20], [.27, .220, .265], [.17, .212, .285], [.07, .190, .30], [-.03, .156, .315], [-.12, .144, .34], [-.20, .166, .365], [-.265, .170, .355], [-.31, .135, .29], [-.33, .05, .18]], along = t => { const f = t * (P.length - 1), i = min(P.length - 2, f | 0), e = f - i, s = (a, b, c, d) => .5 * (2 * b + (c - a) * e + (2 * a - 5 * b + 4 * c - d) * e * e + (3 * b - a - 3 * c + d) * e ** 3); return [0, 1, 2].map(k => s((P[i - 1] || P[i])[k], P[i][k], P[i + 1][k], (P[i + 2] || P[i + 1])[k])); };
-  gold.add(net(N, Q, (t, u) => {
-    const [y, w, d] = along(1 - t), a = (u - .5) * PI * 1.12, x = w * sign(sin(a)) * abs(sin(a)) ** .86, X = abs(x), zz = d * sign(cos(a)) * abs(cos(a)) ** .62;
+  gold.add(net(N, Q, (t, u, i) => {
+    const [y, w, d] = row[i] ||= along(1 - t), a = (u - .5) * PI * 1.12, x = w * sign(sin(a)) * abs(sin(a)) ** .86, X = abs(x), zz = d * sign(cos(a)) * abs(cos(a)) ** .62;
     const h = -.030 * bump(X, y, .150, .150, .075, .062) + .012 * bump(X, y, .140, .235, .09, .065) - .070 * bump(X, y, .076 + (y + .19) * .4, -.19, .028, .021) + .016 * bump(X, y, .088, -.158, .05, .024) + .016 * bump(X, y, .12, -.20, .025, .04) - .032 * exp(-(((y + .268 - X * X * 1.6) / .014) ** 2)) * (X < .15 ? 1 : 0) - .010 * exp(-((X / .012) ** 2)) * bump(0, y, 0, -.225, 1, .035) + .018 * bump(x, y, 0, -.02, .04, .16) - .012 * bump(X, y, .11, -.10, .03, .10);
     return [x, y, zz + h, clamp(.80 + .20 * cos(a) + h * 4, .5, 1)];
   }));
   for (const s of [-1, 1]) {
-    gold.add(cord([[s * .11, .315, .15], [s * .235, .335, .165], [s * .340, .395, .185], [s * .365, .500, .215], [s * .305, .600, .245]], t => .058 * (1 - t) ** .62 + .004, fine ? 14 : 7, fine ? 26 : 10));
+    gold.add(cord([[s * .11, .315, .15], [s * .235, .335, .165], [s * .340, .395, .185], [s * .365, .500, .215], [s * .305, .600, .245]], t => .058 * (1 - t) ** .62 + .004, fine ? 12 : 7, fine ? 20 : 8));
     const ear = net(fine ? 14 : 6, fine ? 14 : 7, (t, u) => { const a = u * TAU, r = .072 * sin(PI * min(1, .12 + t * .88)) ** .8 * (1 - .25 * t) + .002, front = cos(a) > 0 ? 1 : 0; return [s * (.17 + .255 * t), .200 + .03 * sin(t * 3) + r * sin(a) * s, .150 - .05 * t + r * .42 * cos(a) - front * .055 * sin(PI * t) * cos(a) ** 2 * (1 - abs(sin(a))), front ? .7 + .3 * abs(sin(a)) : .9]; }, true); gold.add(ear);
     const E = at(s * .146, .150, .176, -.10, s * .62, s * .10); eye.add(lathe(soft([[.062, 0, .5], [.056, .026], [.036, .043], [.0004, .050]], fine ? 4 : 2), fine ? 26 : 12), E.clone().multiply(at(0, 0, 0, 0, 0, 0, 1, .66, 1))); blue.add(lathe(soft([[.030, .036, .6], [.027, .049], [.016, .055], [.0004, .057]], 2), fine ? 20 : 10), E); dark.add(lathe([[.013, .052], [.010, .0600], [.0004, .061]], fine ? 12 : 7), E);
     dark.add(net(1, fine ? 30 : 14, (v, u) => { const a = u * TAU, r = v ? 1 : 1.22, q = new THREE.Vector3(.062 * r * cos(a), .062 * .70 * r * sin(a), v ? .010 : .002).applyMatrix4(E); return [q.x, q.y, q.z, .6]; }, true));
@@ -189,18 +199,18 @@ function bull(fine) {
   for (const [K, len, up, y0] of (fine ? [[9, .33, 0, -.24], [8, .23, .040, -.25]] : [[7, .33, 0, -.24]])) for (let i = 0; i < K; i++) {
     const q = (i - (K - 1) / 2) / ((K - 1) / 2), e = q < 0 ? -1 : 1, l = len * (1 - .26 * q * q), pts = Array.from({ length: 9 }, (_, j) => { const t = j / 8; return [q * (.118 + .075 * t) + .008 * sin(t * 9.4) * e, y0 + .06 * q * q - t * l, .235 + up + .045 * sin(t * 2.6) - .06 * q * q - .03 * t]; }), [ex, ey, ez] = pts[8];
     for (let j = 1; j < 10; j++) { const a = j * .62, r = .021 * (1 - j / 12); pts.push([ex + e * (.021 - r * cos(a)), ey - r * sin(a) * 1.1, ez + .002 * j]); }
-    blue.add(cord(pts, t => (t < .62 ? .0205 : .0205 * (1 - (t - .62) * 1.35)) * (fine ? .93 + .07 * sin(t * 62) : 1), fine ? 8 : 5, fine ? 54 : 16));
+    blue.add(cord(pts, t => (t < .62 ? .0205 : .0205 * (1 - (t - .62) * 1.35)) * (fine ? .93 + .07 * sin(t * 62) : 1), fine ? 6 : 4, fine ? 34 : 12));
   }
   return { color: gold, rim: blue, [M.shell]: eye, [M.bitumen]: dark };
 }
 /** The yoke, a round beam with gold on both its ends; and what a string is wound on. */
 const across = at(0, 0, 0, 0, PI / 2, 0), yoke = fine => ({ color: heap().add(lathe([[.021, -.44], [.0225, 0], [.021, .44]], fine ? 22 : 10), across), rim: heap().add(lathe(soft([[.0004, -.492, .8, 1], [.022, -.492, .9, 1], [.029, -.486, 1, 1], [.030, -.45], [.026, -.444, .7, 1], [.026, -.42], [.028, -.412, .8, 1], [.022, -.408, .5]], 2), fine ? 24 : 10), across).add(lathe(soft([[.022, .408, .5], [.028, .412, .8, 1], [.026, .42], [.026, .444, .7, 1], [.030, .45], [.029, .486, 1, 1], [.022, .492, .9, 1], [.0004, .492, .8]], 2), fine ? 24 : 10), across) });
 const spool = fine => { const c = heap(), n = fine ? 7 : 4; for (let i = 0; i < n; i++) c.add(net(6, fine ? 24 : 12, (v, u) => { const a = v * TAU, t = u * TAU, r = .245 + .030 * cos(a); return [(i - (n - 1) / 2) * .30 / n * 1.6 + .030 * (fine ? 1 : 1.6) * sin(a), -r * cos(t), r * sin(t), .6 + .4 * cos(a)]; }, true)); const o = heap(); for (const s of [-1, 1]) o.add(lathe([[.23, -.02], [.31, -.018, 1, 1], [.315, 0], [.31, .018, 1, 1], [.23, .02]], fine ? 24 : 12), at(s * .285, 0, 0, 0, PI / 2, 0)); return { color: c, rim: o }; };
-function lyre(pool) {
+function lyre(pool, put) {
   const over = { blendDst: THREE.OneMinusSrcAlphaFactor }, times = { blendSrc: THREE.DstColorFactor }, band = (w, y) => net(1, 1, (v, u) => [(u * 2 - 1) * w, y, v]);
   pool.model('lyre string', parts({ color: band(1, 0), rim: band(1, -.30) })); dip(pool, 'lyre string', 'color', GUT, 5, over); dip(pool, 'lyre string', 'rim', WASH, 3, times);
   pool.model('lyre ring', parts(net(1, 1, (v, u) => [u - .5, v - .5, 0]))); dip(pool, 'lyre ring', 'color', HOME, 8, times);
-  for (const [n, f] of [['bull', bull], ['yoke', yoke], ['spool', spool]]) pool.model('lyre ' + n, parts(f(1)), parts(f(0)));
+  for (const [n, f] of [['bull', bull], ['yoke', yoke], ['spool', spool]]) put(0, 'lyre ' + n, f);
 }
 
-export const sculpt = pool => { light(pool); temple(pool); lyre(pool); };
+export const sculpt = pool => { const put = shop(pool); light(pool); temple(pool, put); lyre(pool, put); };

@@ -1,6 +1,7 @@
 // The lyre. The golden lyre of Ur plays a tune, one note at first, and you play it back; then it plays one note more, until the tune is whole.
 // A wrong note damps the strings and puts out one of three lamps. Each string has its place, its colour and as many wedges as its number, so eyes alone will do, and so will ears.
 import { M, clamp, mix, tray, tile, disc, ring, line, poly, rr, fine, fade } from '../lib.js';
+import { made } from '../stage/place.js';
 
 const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
 const HUES = [M.lapis, M.shell, M.carnelian, M.turquoise, M.jasper, M.amethyst, M.malachite], LIGHT = HUES.map((c, k) => mix(c, M.shell, [.42, .1, .22, .3, .2, .42, .4][k]));
@@ -160,11 +161,11 @@ export default {
       if (k === s.x) { z(g, 6, 9); g.strokeStyle = L.gut; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(T(k), TOP); g.bezierCurveTo(T(k) + 70, 260, X(k) - 90, 330, X(k) + 6, BRIDGE - 20); g.stroke(); z(g); continue; }
       const p = v.p?.[k]; if (g.carve) this.string3(g, s, L, k, X(k), T(k), p, now, lure === k); else swing(g, L, k, X(k), T(k), p, now, v.calm, owns(s, k), lure === k);
     }
-    this.yoke(g, L, s, T); if (g.carve) g.solid('lyre bull', { x: BULL.x, y: BULL.y, s: 310, z: BOX + 2, tilt: .22, color: mix(M.gold, M.jasper, .16), rim: M.lapis, glow: .03 + sing * .10 }); else bull(g, L, sing); this.beads(g, s, L, v, now); this.lamps(g, s, L, v, now);
+    this.yoke(g, L, s, T); if (g.carve) g.solid(made('lyre bull'), { x: BULL.x, y: BULL.y, s: 310, z: BOX + 2, tilt: .22, color: mix(M.gold, M.jasper, .16), rim: M.lapis, glow: .03 + sing * .10 }); else bull(g, L, sing); this.beads(g, s, L, v, now); this.lamps(g, s, L, v, now);
     if (g.carve && v.ring) g.solid('lyre ring', { x: 500, y: 500, s: 1000, z: 140, color: M.gold, glow: v.ring / 1000 });
   },
   yoke(g, L, s, T) {
-    if (g.carve) { g.solid('lyre yoke', { x: 500, y: TOP, s: 1000, z: UP - 4, color: L.wood2, rim: M.gold }); for (let k = 0; k < s.n; k++) g.solid('lyre spool', { x: T(k), y: TOP, s: 112, z: UP - 4, color: owns(s, k) ? M.gold : mix(HUES[k], M.shell, .12), rim: L.inlay, turn: k === s.x ? .3 : 0 }); return; }
+    if (g.carve) { g.solid(made('lyre yoke'), { x: 500, y: TOP, s: 1000, z: UP - 4, color: L.wood2, rim: M.gold }); for (let k = 0; k < s.n; k++) g.solid(made('lyre spool'), { x: T(k), y: TOP, s: 112, z: UP - 4, color: owns(s, k) ? M.gold : mix(HUES[k], M.shell, .12), rim: L.inlay, turn: k === s.x ? .3 : 0 }); return; }
     line(g, [[14, TOP], [986, TOP]], 46, L.wood2); line(g, [[14, TOP], [60, TOP]], 50, M.gold); line(g, [[940, TOP], [986, TOP]], 50, M.gold); for (let k = 0; k < s.n; k++) { g.fillStyle = owns(s, k) ? M.gold : LIGHT[k]; g.fillRect(T(k) - 20, TOP - 27, 40, 54); if (fine(g, 20, 8)) { g.fillStyle = L.pitch; for (const d of [-9, 5]) g.fillRect(T(k) + d, TOP - 27, 4, 54); } }
   },
   /** The tune, as long as it is: what you have played, what this round asks for, what is still to come. */
