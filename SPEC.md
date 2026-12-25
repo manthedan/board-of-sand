@@ -172,6 +172,18 @@ before it in its last cell, and under every day lies a shaft that is **the same 
 - **A new game** changes every day that is still to come. Add a line to `SINCE` in `games/month.js` for a month that has not begun, or the days people have told each other about change under them.
 - `tools/days.mjs [part ...]` holds all this under two strangers, two windows, midnight, reloads and random hands. `tools/day.mjs [desk|phone|land|flat|sent]` is a visitor in a real browser.
 
+## The lamps of strangers
+**Not in use.** Written and tried out, but no server runs, and without `<meta name="lamps">` in `index.html` the page never asks for one: `lamps.on` is false, nothing is drawn, nothing is said.
+- `lamps.js` asks and tells. Whoever has won a board of the great labyrinth can leave a lamp on it, and it burns there for everybody: one, a few (two) or many (three) on the corner of the cell (`dish`), a word
+  when you come to such a board, a number in the label of the cell. Only the board you are on and the one around it are asked about, a few minutes at a time. The well belongs to each player alone, and has none.
+- **Nobody is counted who has not said yes.** The first win asks, once; the Atlas can change it. `mem.lamps = { yes, mine: { addr: 1 (not told yet) or 2 } }`. Reading needs no consent: it says nothing but addresses of boards.
+- Days: how many went down and how many came up, under your own row of lamps, once more than one has.
+- `server/lamps.js` with `server/schema.sql`: two tables of numbers. No names, cookies, times or addresses of machines (`cf-connecting-ip` stays in memory for a minute, against floods). Anybody can light two lamps; that is
+  the price of knowing nobody. It lies in `server/` and not in `functions/` so that no deploy can take it along by accident.
+- **To put it into service** (it then keeps what visitors send, so this is the owner's decision): `wrangler d1 create lamps`; `wrangler d1 execute lamps --remote --file server/schema.sql`; name the database `LAMPS` under
+  `d1_databases` in `wrangler.toml`; `functions/lamps.js` with `export { onRequestGet, onRequestPost } from '../server/lamps.js';` (with `export *` Pages finds nothing); `<meta name="lamps" content="/lamps">` in `index.html`; `node tools/seal.mjs`. And a line for visitors on what is kept.
+- `node tools/lamps.mjs [rules|desk|flat|phone|land]`: the rules of the server, and two visitors, with a database in memory. `node tools/lamps.mjs serve 8123` to try it by hand.
+
 ## Words
 Plain, short, specific. Sentence case. No exclamation marks, no em dashes, no jargon.
 Boon: "The knight becomes a bishop." Stake: "the knight around you becomes a bishop".

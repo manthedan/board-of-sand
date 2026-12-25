@@ -286,6 +286,10 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #aleph p.last { font-size: clamp(25px, 2.8vw, 45px); font-weight: 550; color: #2a1408; text-shadow: 0 0 .6em rgb(255 232 190 / .8), 0 0 1.6em rgb(255 232 190 / .7); }
 .told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* ---------- the days ---------- */
-#run.told { justify-content: flex-start; gap: 16px; }
+#run.past { flex-wrap: wrap; justify-content: flex-start; gap: 0 16px; }
+/* ---------- the lamps of strangers ---------- */
+#run .all { flex: 0 0 100%; font-size: 14px; color: var(--quiet); } #run .all:empty { display: none; }
+#law .leaving { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; margin-bottom: 6px; color: var(--shell); }
+#book-lamps { max-width: 42em; margin: -14px 0 24px; } #book-lamps button { margin-left: .3em; }
 #offers .tell { justify-self: start; padding: 8px 18px 10px; }
 .tall #offers:has(.tell), .low #offers:has(.tell) { display: block; } .tall #offers .tell, .low #offers .tell { padding: 5px 14px 6px; }

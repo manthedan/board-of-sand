@@ -4,6 +4,7 @@
 
 import { B, M, mul, inv, apply, scaleOf, lerp, clamp, ss, easeOut, easeInOut, palette, fade, mix, Rng, hash, sheet } from './lib.js';
 import { medal } from './signs.js';
+import { dish } from './lamps.js';
 
 const THUMB = 210;          // device px; boards smaller than this are drawn from a cached picture
 const slotMatrix = k => k.m || [k.s / B, 0, 0, k.s / B, k.x, k.y];
@@ -621,6 +622,7 @@ export class Engine {
       }
       const f = kids ? faceAlpha(r) : 1;
       if (f > .01) { g.setTransform(...mm); g.px = u; fade(g, f, () => (gift ? medal(g, gift) : game.face?.(g, s, e.k, pal, v, this.now))); }
+      const far = kids && f > .01 && !e.ghost && v.lamps?.get(e.k.id); if (far) { g.setTransform(...mm); g.px = u; fade(g, f, () => dish(g, far)); }      // somebody was here (lamps.js)
       g.globalAlpha = o;
     }
     g.setTransform(...m); g.px = unit; v.way = way; if (kids) this.held(core, pass, map, way?.slot);

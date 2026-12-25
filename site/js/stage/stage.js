@@ -21,6 +21,7 @@ import { stand } from './cube3.js';
 import { yard } from './maze3.js';
 import { Painter, PIC } from './painter.js';
 import { medal } from '../signs.js';
+import { dish } from '../lamps.js';
 
 const EMBER = '#ff8a3a', HEAT = 1.1, GLOW = 10 + HEAT, TIDE = 20;      // coals: the rim behind which something is waiting (a glow of ten and more is fire under ash, one of twenty comes and goes; see stone.js. The stones lie still for both)
 const DYES = [M.malachite, M.lapis, M.carnelian, M.turquoise, M.amethyst, M.jasper, M.slate, M.rose];      // for boards so far out that nobody has seen what they lie in
@@ -263,6 +264,9 @@ export class Stage extends Engine {
     for (const p of l) p[10] = glow; return l;
   }
 
+  /** The lamps that others have left on a cell, cut once and kept. */
+  dish(n, top) { const k = n > 9 ? 10 : n > 1 ? 2 : 1, z = Math.round(top), key = k + '/' + z, all = this.dishes ||= new Map(); let l = all.get(key); if (!l) { const C = this.carver; C.reset(1); dish(C, k, z); if (all.size > 200) all.clear(); all.set(key, l = this.flat(C.ops, M.jasper, 10)); } return l; }
+
   /** Lay a board and, inside its cells, the boards within. hops: how many boards above the one in view.
       This runs for every cell in sight in every frame of a flight, so it works in plain numbers (12 of them: three rows of a matrix) and makes nothing that has to be thrown away. */
   board(core, W4, tint, depth, place, own, fade, hops) {
@@ -314,6 +318,7 @@ export class Stage extends Engine {
       }
       if (on && path.ember > .01) this.put(this.rim(core, p.brim, EMBER, 17, 15, 10 + path.ember * HEAT), w, 0, 1, sd);
       if (veil < .995) this.put(p.face, w, veil, own, sd, rise, tone, ta, far || cpx < (this.low && !few ? 260 : here || mine ? 60 : 130));
+      if (v.lamps && !ghost && hops >= -1) { const n = v.lamps.get(id); if (n) this.put(this.dish(n, p.brim), w, on ? veil : 0, own, sd, rise); }      // somebody was here (lamps.js)
     };
     // the way in comes first: what you look at has first call on the frame's time
     const way = path && map.get(path.slot); if (way && c.cells.has(path.slot)) lay(way, c.cells.get(path.slot), false);

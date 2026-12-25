@@ -53,7 +53,7 @@ class Shafts extends Well {
   result(shaft, home) { const r = this.run(shaft); return { home, game: this.named(shaft), floors: r.floors, lamps: home ? this.lit(r) : 0, to: home ? r.floors : r.to || r.best + 1, rose: { ...r.rose }, fell: { ...r.fell }, late: !!r.late, at: this.world.now?.() || Date.now() }; }
   end(shaft, home = false) {
     const s = this.book(shaft), w = this.world, top = this.topOf(shaft), hub = this.hubOf(shaft); s.days[shaft] ||= this.result(shaft, home); delete s.runs[shaft]; s.done = shaft; this.memo.clear();
-    for (const a in w.saved) if (a === top || a.startsWith(top + '-')) delete w.saved[a]; this.forget(top, true); w.cores.delete(top); hub.kids.clear(); this.note(null, hub);
+    for (const a in w.saved) if (a === top || a.startsWith(top + '-')) delete w.saved[a]; this.forget(top, true); w.cores.delete(top); hub.kids.clear(); this.note(null, hub); (this.over ||= []).push([shaft, s.days[shaft]]);
   }
   deliver(shaft) {
     const name = this.called(shaft); this.end(shaft, true); const d = this.book(shaft).days[shaft], n = this.home, m = monthName(monthly(shaft));
@@ -107,7 +107,7 @@ export class Day extends World {
   /** Where to begin: in the shaft you were in, or on this month. */
   follow(e) {
     const c = e.cam.place?.core, still = e.settled && !e.lock; if (still && c && !c.addr.includes('-')) { if (+c.addr > monthOf(clock.now())) return void e.hooks.leave?.(); this.well.at = c.addr; }
-    if (this.well.turned) { const k = this.well.turned; this.well.turned = null; e.hooks.change?.(k); }
+    if (this.well.turned) { const k = this.well.turned; this.well.turned = null; e.hooks.change?.(k); } if (this.well.over) { for (const [id, d] of this.well.over) e.hooks.day?.(id, d); this.well.over = null; }
     const id = idOf(clock.now()); if (still && id !== this.today) { this.today = id; this.land = monthOf(clock.now()); for (const k of this.cores.values()) if (k.type === 'month') k.ver++; e.touch(400); e.hooks.change?.(c); }      // it has struck midnight
     super.follow(e);
   }

@@ -298,7 +298,7 @@ export class Well {
   /** What a hand means on a board of the well. true or false: done, or not. undefined: play as anywhere. */
   play(e, core, a) {
     const at = this.of(core); if (!at) return; const tap = a.type === 'tap';
-    if (at.hub || core.over === 'won') { if (tap && a.slot && this.open(core, a.slot)) { e.dive(a.slot); return true; } if (tap && a.slot) e.hooks.say?.(this.closed(core, a.slot)); return tap && !!a.slot; }
+    if (at.hub || core.over === 'won') { if (tap && a.slot && this.open(core, a.slot)) { e.dive(a.slot); return true; } if (tap && a.slot) e.hooks.say?.(this.closed(core, a.slot), false, 4600, core); return tap && !!a.slot; }
     if (core.over && core.over !== 'draw') {      // nothing here is dealt again by accident
       const w = e.wound(core); if (tap && w && (a.slot === w || e.beside(core, w, a.x, a.y)) || core.game.undo?.(a)) return; if (tap || a.key === 'space' || a.key === 'enter') { e.hooks.lost?.(core, core.over); return true; } return false;
     }
