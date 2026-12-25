@@ -182,7 +182,7 @@ export default {
   id: 'beams', name: 'The beam', age: 'Tell Brak, Syria, about 3500 BC',
   rule: 'Tap a mirror to turn it. Lead the light over every eye.',
   boonRule: 'Win inside a mirror and it turns the right way and stays.',
-  relief: { tile: TILE, inset: .95, overAt: 200 }, noTween: true, dusk: .5,
+  relief: { tile: TILE, inset: .95, overAt: 200 }, noTween: true, dusk: .38,
   sign(g, ink) { line(g, [[110, 250], [700, 250], [700, 520]], 74, ink, 'butt'); line(g, [[570, 120], [830, 380]], 84, ink, 'butt'); g.strokeStyle = ink; g.lineWidth = 62; g.lineCap = 'round'; g.beginPath(); g.moveTo(380, 700); g.quadraticCurveTo(700, 440, 960, 700); g.quadraticCurveTo(700, 960, 380, 700); g.stroke(); disc(g, 690, 700, 84, ink); },
 
   init(rng, { hard }) { return scatter(plan(rng, hard), rng, hard); },
@@ -241,7 +241,7 @@ export default {
     if (k === '.') return; if (k === 'm') {
       const stuck = s.f[i] === STUCK, turn = -(angle(s.m[i]) + lean(f, i, now) * (s.m[i] ? -1 : 1) + shake(v, i, now)); g.top = z + 480;
       if (s.f[i] === SET) for (const [x, y] of [[105, 105], [895, 105], [105, 895], [895, 895]]) g.solid('bead', { x, y, z: z - 10, s: 150, color: M.gold });
-      if (rod) g.solid('beams wheel', { z: z + 2, turn, color: L.shaft }); g.solid(stuck ? 'beams rust' : 'beams mirror', { z, turn, color: stuck ? L.rust : L.bronze, rim: stuck ? L.rust2 : L.bronze2, glow: on && !stuck ? .35 : 0 }); return;
+      if (rod) g.solid('beams wheel', { z: z + 2, turn, color: L.shaft }); g.solid(stuck ? 'beams rust' : 'beams mirror', { z, turn, color: stuck ? L.rust : L.bronze, rim: stuck ? L.rust2 : L.bronze2, glow: on && !stuck ? .35 : .05 }); return;
     }
     if (isEye(k)) {
       const w = wide(f, i, now), t = (a, b) => a + (b - a) * w, hue = h ? LIGHTS[h] : L.iris, look = t(1.05, .40); g.top = z + 270;
