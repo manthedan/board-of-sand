@@ -238,12 +238,19 @@ const game = {
   wound(s) { const [c, r] = [king(s) % 7, king(s) / 7 | 0]; return s.by && piece(s, s.by) && s.fell ? s.by : foes(s).sort((a, b) => Math.hypot(a[1] % 7 - c, (a[1] / 7 | 0) - r) - Math.hypot(b[1] % 7 - c, (b[1] / 7 | 0) - r))[0]?.[0] || 'k'; },
   revive(s, id, ctx) {
     s.due = null; const at = this.wound(s); let say; if (id === at && id[0] === 'f') { drop(s, id); say = 'Their man was never there'; } else { say = this.gift(s, id, ctx.v, ctx.now); if (at[0] === 'f' && piece(s, at)) { drop(s, at); say += ', and the one that caught the king was never there'; } }
-    this.free(s); Object.assign(s, { fell: 0, t: 1, q: 0, sel: null, last: [], by: null, warn: 0 }); const k = piece(s, 'k'), back = [0, 0], open = i => !on(s, i) && !corner(i) && i !== MID, far = (i, j) => Math.abs(i % 7 - j % 7) + Math.abs((i / 7 | 0) - (j / 7 | 0));
-    // it is a fight again when he can neither walk out at once nor be taken at once, and stands about as well as on a fresh board
-    const men = () => s.p.filter(e => e[0][0] === 'm').length, give = (kind, want) => { let top = -1e9, pick = -1; for (let i = 0; i < N; i++) if (open(i) && (kind === 'f' || far(i, k[1]) < 4)) { const b = board(s); b[i] = kind === 'f' ? FOE : MAN; if (caught(b, k[1])) continue; const v = -Math.abs(worth(b) - want) - (kind === 'f' && RAY[k[1]].some(r => r[0] === i) ? 60 : 0); if (v > top) { top = v; pick = i; } } if (pick >= 0) { stand(s, kind, pick); back[kind === 'f' ? 1 : 0]++; } };
-    while (men() < 2) give('m', 60); while (foes(s).length < 5) give('f', 20);
-    for (let n = 0; n < 10; n++) { const o = this.status(s) === 'lost' ? -WIN : outlook(s, 700); if (o > 170) give('f', 0); else if (o < -60 || danger(s) && o < 40) { if (n & 1) give('m', 90); else this.strike(s); } else break; }
-    for (let n = 0; n < 12 && (this.status(s) || gate(s) >= 0); n++) if (gate(s) >= 0 || this.status(s) === 'won') { const g = gate(s), r = g >= 0 ? RAY[k[1]].find(r => r.at(-1) === g) : null, i = r ? r.find(open) : -1; if (i >= 0) { stand(s, 'f', i); back[1]++; } else give('f', 0); } else this.strike(s);
+    Object.assign(s, { fell: 0, t: 1, q: 0, sel: null, last: [], by: null, warn: 0 }); const k = piece(s, 'k'), back = [0, 0], fly = ctx.v.go ||= {}, open = i => !on(s, i) && !corner(i) && i !== MID, far = (i, j) => Math.abs(i % 7 - j % 7) + Math.abs((i / 7 | 0) - (j / 7 | 0)), men = () => s.p.filter(e => e[0][0] === 'm'), walk = (e, to) => { leave(s, e[1]); e[1] = to; fly[e[0]] = ctx.now; };
+    // the king stands on his throne again with two of his men beside him, one across and one along: nobody catches him there until somebody moves
+    let came = false; if (k[1] !== MID) { walk(k, MID); came = true; say += ', and the king stands on his throne again'; } this.free(s);
+    for (const side of [[23, 25], [17, 31]]) { const to = side.find(open); if (to === undefined || side.some(i => on(s, i)?.[0][0] === 'm')) continue; const e = men().filter(e => e[0] !== id && far(e[1], MID) > 1).sort((a, b) => far(b[1], MID) - far(a[1], MID))[0]; if (e) { walk(e, to); if (!came) { came = true; say += ', and a man comes to the king\'s side'; } } else { stand(s, 'm', to); back[0]++; } }
+    /** One more man for them or for you, where the king then stands about as well as wanted: theirs in the way of his roads, yours beside him. */
+    const give = (kind, want) => {
+      let top = -1e9, pick = -1; const foe = kind === 'f'; for (let i = 0; i < N; i++) { if (!open(i) || !foe && far(i, MID) > 3) continue; const b = board(s); b[i] = foe ? FOE : MAN; if (caught(b, MID)) continue; const [n, ways] = roads(b, MID), v = -Math.abs(worth(b) - want) + (far(i, MID) === 1 ? (foe ? -60 : 80) : 0) - (!foe ? 0 : n === 1 ? 400 : n === 2 ? ways * 40 : 0); if (v > top) { top = v; pick = i; } }
+      if (pick >= 0) { stand(s, kind, pick); back[+foe]++; }
+    };
+    // it is a fight again when he can neither be away in two moves nor be taken at once, and stands about as well as on a fresh board
+    while (men().length < 3) give('m', 60); while (foes(s).length < 6) give('f', 20);
+    for (let n = 0; n < 12; n++) { const o = this.status(s) === 'lost' ? -WIN : outlook(s, 700); if (o > 120 || roads(board(s), MID)[0] < 3) give('f', 0); else if (o < -60 || danger(s) && o < 40) { if (n & 1) give('m', 90); else this.strike(s); } else break; }
+    for (let n = 0; n < 12 && (this.status(s) || gate(s) >= 0); n++) if (gate(s) >= 0 || this.status(s) === 'won') { const g = gate(s), r = g >= 0 ? RAY[MID].find(r => r.at(-1) === g) : null, i = r ? r.find(open) : -1; if (i >= 0) { stand(s, 'f', i); back[1]++; } else give('f', 0); } else this.strike(s);
     return say + (back[0] && back[1] ? '. Men that were taken come back to you both.' : back[0] ? '. Some of your men come back.' : back[1] ? '. Some of theirs come back too.' : '.');
   },
   stake(s, id) {
