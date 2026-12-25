@@ -234,8 +234,9 @@ export default {
     s.one = 1; k = 0; do one(s, see, false); while (!over(s) && s.shots.length && k++ < 300); rest(s); return true;
   },
   tick(s, dt, ctx) {
-    const v = ctx.v; if (over(s) || !s.go) return false; if (!(Math.abs(ctx.now - (v.tk ?? -1e9)) <= 600)) { rest(s); v.tk = ctx.now; v.led = null; return true; }      // you have been away: it waits for you
-    const h = ctx.hands, f = h?.fingers?.at(-1), k = h?.keys || {}, way = (k.right ? 1 : 0) - (k.left ? 1 : 0), x = f ? f.x : v.led, n = left(s) + s.c + s.ears.filter(e => e === 1).length * 1e4, d = Math.min(dt, 100);
+    const v = ctx.v; if (over(s)) return false; if (!s.go) { if (v.tk === undefined || !ctx.hands?.fingers?.length) return false; s.go = 1; v.tk = ctx.now; }      // it slept, and the finger is still there
+    if (!(Math.abs(ctx.now - (v.tk ?? -1e9)) <= 600)) { rest(s); v.tk = ctx.now; v.led = null; return true; }      // you have been away: it waits for you
+    const h = ctx.hands, f = h?.fingers?.at(-1), k = h?.keys || {}, way = (k.right ? 1 : 0) - (k.left ? 1 : 0), x = f ? f.x : v.led, n = left(s) + s.c + s.ears.filter(e => e === 1).length * 1e4, d = clamp(dt, 0, 100);
     if (x != null) { s.to = clamp(x, NEAR, FAR); s.q = FAST; } else if (way) { s.q = KEYS; s.to = clamp(s.p + way * 60, NEAR, FAR); } else if (s.q === KEYS) s.to = s.p;
     const slings = x != null || !!(k.space || k.up || k.enter), see = witness(ctx); v.tk = ctx.now; v.bt = (v.bt || 0) + d; s.t += d; while (s.t >= DT) { s.t -= DT; one(s, see, slings); if (over(s)) { s.t = 0; s.shots = []; break; } }
     s.p = Math.round(s.p * 100) / 100; if (!left(s)) ctx.sound('clear'); return n !== left(s) + s.c + s.ears.filter(e => e === 1).length * 1e4 || over(s);

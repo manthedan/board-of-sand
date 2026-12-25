@@ -78,7 +78,25 @@ void main() {
   /** What a thing that flies fast leaves in the eye. */
   streak: [HEAD + 'void main() { put(position); }', FADE + /* glsl */`
 void main() { float y = position_y(), x = abs(vU.x) * 2.; float b = smoothstep(1., .0, x / mix(.25, 1., y)) * y * y; float k = seen() * b * vFx.y; if (k < .004) discard; gl_FragColor = vec4(vCol * k * .8, 1.); }`.replace('position_y()', 'vU.y'), { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide }, 5],
+  /** What the boat slings: a small star with its light drawn out behind it. */
+  bolt: ['', /* glsl */`
+void main() { vec2 q = vU.xy; float d = length(q), a = abs(q.x), core = exp(-d * d * 300.), ray = exp(-a * 60.) * exp(-abs(q.y) * 13.) + exp(-abs(q.y) * 60.) * exp(-a * 17.) * .7, tail = q.y < 0. ? exp(-a * a / (.0006 + .0035 * (1. + q.y / .74))) * pow(clamp(1. + q.y / .74, 0., 1.), 1.7) * .55 : 0.;
+  float k = seen() * vFx.y; vec3 c = vec3(1., .96, .86) * core * 3.2 + mix(vCol, vec3(1.), .3) * ray * 1.1 + mix(vCol, vec3(1., .5, .14), clamp(-q.y * 1.6, 0., 1.)) * (tail + exp(-d * 13.) * .4); if (k * max(c.r, c.b) < .004) discard; gl_FragColor = vec4(c * k, 1.); }`, 0, 6],
+  /** A ring that runs out over still water. */
+  ripple: ['', /* glsl */`
+void main() { float d = length(vU.xy) * 2., w = fwidth(d) + .02, r = smoothstep(.91 - w, .955, d) * smoothstep(1., .965, d) + .22 * smoothstep(.40, .93, d) * smoothstep(1., .93, d), k = seen() * vFx.y * r; if (k < .003) discard; gl_FragColor = vec4(vCol * k, 1.); }`, 0, 3],
+  /** The light round a star; whose star it is says when it trembles. */
+  halo: ['', /* glsl */`
+void main() { vec2 q = vU.xy * 2.; float d = length(q), n = floor(vFx.y), t = uTime * (1.1 + fract(n * .37)) + n * 2.4, w = .82 + .18 * sin(t * 2.3) * sin(t * 1.27 + n); vec2 a = abs(q), b = abs(vec2(q.x + q.y, q.x - q.y)) * .7071;
+  float ray = exp(-a.x * 34.) * exp(-a.y * 4.6) + exp(-a.y * 34.) * exp(-a.x * 4.6), few = exp(-b.x * 40.) * exp(-b.y * 8.) + exp(-b.y * 40.) * exp(-b.x * 8.), k = seen() * smoothstep(1., .55, d) * w; vec3 c = vCol * (ray * .95 + few * .45 + exp(-d * 7.5) * .75) + vec3(1., .97, .9) * exp(-d * d * 260.) * 1.4; if (k * c.r < .003) discard; gl_FragColor = vec4(c * k, 1.); }`, 0, 5],
+  /** A shield of light, thin as the skin of a bubble. */
+  dome: ['', /* glsl */`
+void main() { vec3 V = normalize(uEye - vW), N = normalize(vU); float e = pow(1. - clamp(dot(N, V), 0., 1.), 2.4), run = .72 + .28 * sin(N.z * 16. - uTime * 3.4 + 2. * sin(atan(N.y, N.x) * 3. + uTime * .8)), foot = smoothstep(.16, .0, N.z) * .8, k = seen() * vFx.y; vec3 film = .6 + .4 * cos(6.2832 * (vec3(0., .33, .67) + e * 1.3 + N.z)); gl_FragColor = vec4(vCol * film * (e * .85 * run + foot + .035) * k, 1.); }`, { side: THREE.FrontSide }, 6],
+  /** The lamp of the boat on what drifts past it: the whole part of glow says where it stands, all round in 255 parts, the rest how near. It multiplies what is there, as light does. */
+  lit: ['', /* glsl */`
+void main() { vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(N, uEye - vW) < 0.) N = -N; float a = floor(vFx.y) / 255. * 6.2832, k = fract(vFx.y) * seen(); vec3 L = normalize(vec3(cos(a), sin(a), .42)); float d = max(0., dot(N, L)); if (d * k < .01) discard; gl_FragColor = vec4(vec3(1., .60, .26) * (d * d * 5. + d * 1.2) * k, 1.); }`, { blendSrc: THREE.DstColorFactor }, 2],
 };
+for (const k of ['bolt', 'ripple', 'halo', 'dome', 'lit']) { const p = PAINT[k]; p[0] = HEAD + 'void main() { put(position); }'; p[1] = FADE + p[1]; p[2] = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, ...p[2] }; }
 /** Give a model its own paint. It borrows the clock, the eye and the lamp from the stone. The alpha of the picture says how sharp it is (post.js): light leaves it alone. */
 function kindle(pool, name, paint) {
   if (!pool.alone) return; const { uTime, uEye, uClear, uKey } = pool.mat.uniforms, [vertexShader, fragmentShader, how, order] = PAINT[paint], m = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { uTime, uEye, uClear, uKey }, transparent: true, depthWrite: false, toneMapped: false, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, ...how });
@@ -170,4 +188,43 @@ function slinger(pool) {
   const s = new Cut(); { const k = [[-.06, -.5, 0], [.06, -.5, 0], [.06, .5, 1], [-.06, .5, 1]].map(([x, y, v]) => s.v(x, y, 0, x / .12, v, 0)); s.tri(k[0], k[1], k[2]); s.tri(k[0], k[2], k[3]); } pool3(pool, 'locusts streak', { light: s }); kindle(pool, 'locusts streak', 'streak');
 }
 
-export const sculpt = pool => { insects(pool); barley(pool); slinger(pool); };
+/* ---------- the night, and what drifts in it ---------- */
+/** Closed loops, one behind the other, joined with a smooth skin. */
+function loft(rows, c = new Cut(), ao = () => 1, ends = true) {
+  const n = rows[0].length, m = rows.length, k = c.a.length, at = (i, j) => rows[clamp(i, 0, m - 1)][(j + n) % n]; for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { const p = at(i, j), a = at(i + 1, j), b = at(i - 1, j), d = at(i, j + 1), e = at(i, j - 1), u = a.map((x, q) => x - b[q]), w = d.map((x, q) => x - e[q]), N = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]], l = hypot(...N) || 1; c.v(...p, N[0] / l, N[1] / l, N[2] / l, ao(i, j)); }
+  for (let i = 0; i < m - 1; i++) for (let j = 0; j < n; j++) { const a = k + i * n + j, b = k + i * n + (j + 1) % n; c.tri(a, b, b + n); c.tri(a, b + n, a + n); } if (ends) { c.facet(rows[0].slice().reverse()); c.facet(rows[m - 1]); } return c;
+}
+/** A rock as it was broken: rings of corners, none like the other, flat between them; sawn off on top, where the board lies; and in some of its edges the fire that is still in it. */
+function rock(seed, low) {
+  const r = luck(seed), N = 10, HALF = .33, FACE = .48, turn = r(), ring = (z, k, half, rough, lift) => Array.from({ length: N }, (_, i) => { const a = (i + half + (r() - .5) * .42 + turn) / N * TAU, q = .548 + .030 * cos(4 * a + PI) + (r() - .5) * rough; return [cos(a) * q * k, sin(a) * q * k, z + (r() - .5) * lift]; });
+  const R = [ring(.02, .55, 0, .10, .04), ring(.15, .93, .5, .09, .08), ring(.335, 1.03, 0, .06, .08), ring(FACE, .955, .5, .02, 0)]; for (const p of R[3]) { const l = hypot(p[0], p[1]), a = max(abs(p[0]), abs(p[1])), need = .365 / a * l; if (l < need) { p[0] *= need / l; p[1] *= need / l; } }
+  const c = new Cut(), g = new Cut(), hot = new Cut(), lit = new Cut(), shade = z => .45 + .55 * ss(0, .34, z), face = P => { c.facet(P, P.map(p => shade(p[2]))); lit.facet(P); };
+  for (let k = 0; k < 3; k++) for (let i = 0; i < N; i++) { const a = R[k], b = R[k + 1], j = (i + 1) % N, h = k % 2 ? (i + 1) % N : i; if (k % 2) { face([a[i], b[j], b[i]].map((p, q) => [a[i], b[(i + 1) % N], b[i]][q])); face([a[i], a[j], b[h]]); } else { face([a[i], a[j], b[i]]); face([a[j], b[j], b[i]]); } }
+  const top = R[3].map(([x, y]) => { const l = hypot(x, y); return [x, y, x / l, y / l]; }), hole = box(HALF, HALF, .035, low ? 1 : 3), rim = box(HALF + .022, HALF + .022, .05, low ? 1 : 3); floor(c, top, 0, FACE, [[rim, 0]]); { const k = new Cut(); floor(k, top, 0, FACE, [[rim, 0]]); lit.add(k); }
+  wall(g, rim, [[0, FACE - .01, 1, 0, .7], [0, FACE + .008, 1, 0, 1], [.006, FACE + .014, .3, .95, 1], [.022, FACE + .010, -.4, .9, 1]]); wall(c, hole, [[0, FACE - .025, 1, 0, .45], [0, FACE + .010, 1, 0, .8]], -1); floor(c, hole, 0, FACE - .025, [], .6);
+  // the cracks: along an edge, over the rim and a little way over the sawn face
+  const way = (P, w) => { for (let i = 0; i < P.length - 1; i++) { const p = P[i], q = P[i + 1], a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), n = i > 1 ? new THREE.Vector3(0, 0, 1) : a.clone().add(b).setZ(.12).normalize(), d = b.clone().sub(a), s = new THREE.Vector3().crossVectors(n, d).normalize(), at = (v, k, e) => v.clone().addScaledVector(s, e * w[k]).addScaledVector(n, .006).toArray(); hot.facet([at(a, i, 1), at(a, i, -1), at(b, i + 1, -1), at(b, i + 1, 1)]); } };
+  for (let k = 0, i = r() * N | 0; k < 4; k++, i += 2 + (r() * 2 | 0)) { const j = i % N, a = R[1][j], b = R[2][(j + (r() < .5 ? 1 : 0)) % N], t = R[3][j], l = hypot(t[0], t[1]), e = .40 / max(abs(t[0]), abs(t[1])) * l / l, m = [t[0] * (1 + e) / 2 + (r() - .5) * .05, t[1] * (1 + e) / 2 + (r() - .5) * .05, FACE]; way([a, b, t, m], [.004, .017, .013, .002]); }
+  for (let i = 0; i < lit.p.length; i++) lit.p[i] += lit.n[i] * .0035; return { body: { color: c, rim: g }, hot: { color: hot }, lit: { light: lit } };
+}
+function night(pool) {
+  for (let q = 0; q < 3; q++) { const a = rock(11 + q * 17), b = rock(11 + q * 17, 1); pool3(pool, 'stars rock ' + q, a.body, b.body); pool3(pool, 'stars seam ' + q, a.hot); pool3(pool, 'stars lit ' + q, a.lit); kindle(pool, 'stars lit ' + q, 'lit'); }
+  // the boat: the moon on its back, seen from above; a lamp hangs between the horns
+  const hull = low => {
+    const n = low ? 14 : 40, c = new Cut(), g = new Cut(), mid = t => { const a = t * 1.86; return [sin(a) * .385, cos(a) * .385 - .13, .075 + .30 * abs(t) ** 2.8, sin(a), cos(a)]; }, wide = t => .010 + .128 * max(0, 1 - abs(t) ** 2.1) ** .85, S = [[0, -.62], [.62, -.38], [.98, .20], [.94, .46], [.74, .50], [.52, .22], [0, .02], [-.52, .22], [-.74, .50], [-.94, .46], [-.98, .20], [-.62, -.38]], loop = (t, k = 1) => { const [x, y, z, u, v] = mid(t), w = wide(t); return S.map(([o, h]) => [x + u * o * w * k, y + v * o * w * k, z + h * w * k]); };
+    c.add(loft(Array.from({ length: n + 1 }, (_, i) => loop(-1 + 2 * i / n)), new Cut(), (i, j) => (j === 6 ? .55 : j === 5 || j === 7 ? .8 : 1)));
+    for (const t of low ? [-.5, .5] : [-.80, -.52, -.24, .24, .52, .80]) g.add(loft([-.022, 0, .022].map((d, i) => loop(t + d, i === 1 ? 1.13 : 1.05)), new Cut())); for (const t of [-1, 1]) { const p = mid(t); g.add(ball(low ? 6 : 10), T(p[0], p[1], p[2], 0, .034)); }
+    const a = mid(-.60), b = mid(.60); g.add(tube([[a[0], a[1], a[2] + .02], [0, -.075, .085], [b[0], b[1], b[2] + .02]], () => .012, low ? 4 : 7, low ? 4 : 12)); g.add(lathe([[0, .02, .6], [.05, .022], [.092, .06], [.104, .092], [.096, .096], [.070, .066, .6], [0, .05, .5]], low ? 8 : 20), T(0, -.075, .03));
+    const p = []; for (let i = 0; i < 16; i++) { const q = i / 16 * TAU, r = i % 2 ? .026 : .070; p.push([cos(q) * r, sin(q) * r]); } for (let i = 0; i < 16; i++) { const [x, y] = p[i], [X, Y] = p[(i + 1) % 16]; g.facet([[x, y + .385, .118], [X, Y + .385, .118], [0, .385, .150]]); } return { color: c, rim: g };
+  }; pool3(pool, 'stars boat', hull(), hull(1));
+  /** A star as they cut them: eight rays, each with its ridge. */
+  const star = (h, tip, low) => { const c = new Cut(), g = new Cut(), P = Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU, r = i % 2 ? .20 : i % 4 ? .36 : .5; return [cos(a) * r, sin(a) * r, i % 2 ? h * .30 : tip]; }); for (let i = 0; i < 16; i++) c.facet([P[i], P[(i + 1) % 16], [0, 0, h]]); if (!low) g.add(lathe([[.105, h * .55], [.100, h * .98], [.07, h * 1.18], [0, h * 1.25]], 14)); return { color: c, rim: g }; };
+  pool3(pool, 'stars star', star(.12, .012), star(.12, .012, 1)); pool3(pool, 'stars inlay', { color: star(.05, .004, 1).color });
+  // the brightest of them, with a board in it
+  const c = new Cut(), g = new Cut(), P = Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU, r = i % 2 ? .59 : i % 4 ? .72 : .86; return [cos(a) * r, sin(a) * r]; }), o = box(.47, .47, .06, 4), n = box(.40, .40, .04, 3); for (let i = 0; i < 16; i++) { const [x, y] = P[i], [X, Y] = P[(i + 1) % 16], z = i % 2 ? .045 : .012, Z = i % 2 ? .012 : .045; c.facet([[x, y, -.02], [X, Y, -.02], [X, Y, Z], [x, y, z]], .8); c.facet([[x, y, z], [X, Y, Z], [0, 0, .10]]); }
+  wall(c, o, [[0, 0, 1, 0, .6], [0, .066, 1, 0, .9], [.014, .080, .5, .85, 1]]); floor(c, o, .014, .08, [[n, .012]]); wall(c, n, [[0, .06, 1, 0, .5], [0, .07, 1, 0, .8], [.012, .08, .5, .85, 1]], -1); floor(c, n, 0, .06, [], .7); wall(g, box(.452, .452, .05, 4), [[0, .078, 1, 0], [0, .086, .7, .7], [.010, .086, -.7, .7], [.010, .078, -1, 0]]); pool3(pool, 'stars seat', { color: c, rim: g });
+  // light
+  const pane = (x, y, Y) => { const s = new Cut(), k = [[-x, y], [x, y], [x, Y], [-x, Y]].map(([a, b]) => s.v(a, b, 0, a, b, 0)); s.tri(k[0], k[1], k[2]); s.tri(k[0], k[2], k[3]); return s; }; for (const [name, paint, c] of [['bolt', 'bolt', pane(.34, -.74, .34)], ['ripple', 'ripple', pane(.5, -.5, .5)], ['halo', 'halo', pane(.5, -.5, .5)], ['dome', 'dome', lathe(Array.from({ length: 11 }, (_, i) => [cos(i / 10 * PI / 2) * .5, sin(i / 10 * PI / 2) * .5]), 40)]]) { pool3(pool, 'stars ' + name, { light: c }); kindle(pool, 'stars ' + name, paint); }
+}
+
+export const sculpt = pool => { insects(pool); barley(pool); slinger(pool); night(pool); };
