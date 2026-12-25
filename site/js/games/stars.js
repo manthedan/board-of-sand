@@ -246,8 +246,8 @@ export default {
   /** The rock that hit the last boat. */
   wound(s) { return 'r' + (s.rocks.find(r => r.i === s.last) || s.rocks[0]).i; },
   revive(s, id = this.wound(s), ctx) {
-    const r = s.rocks.find(r => 'r' + r.i === id), alone = s.rocks.length === 1; if (r && !alone) this.boon(s, id, ctx); s.boats = 2; s.bolts = []; s.wait = 0; launch(s, null); s.wait = 0; s.sh = GUARD; ctx.v.came = ctx.now; rest(s);
-    return alone ? 'Two new boats. One rock is left, and that one is yours.' : 'The rock goes to dust, and two new boats come down to the water.';
+    const r = s.rocks.find(r => 'r' + r.i === id), alone = s.rocks.length === 1; if (r && !alone) this.boon(s, id, ctx); s.boats = s.all - dust(s) > 8 ? 2 : 1; const two = s.boats > 1; s.bolts = []; s.wait = 0; launch(s, null); s.wait = 0; s.sh = GUARD; ctx.v.came = ctx.now; rest(s);
+    return alone ? 'One rock is left, and a new boat comes down to it.' : `The rock goes to dust, and ${two ? 'two new boats come' : 'a new boat comes'} down to the water.`;
   },
   stake(s, id) { if (id === 'star') return 'nothing more is asked of you here'; const r = s.rocks.find(r => 'r' + r.i === id); return !r || r.z > 1 ? 'this small rock goes to dust' : 'this rock goes to dust, with all the pieces that are in it'; },
 
