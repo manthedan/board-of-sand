@@ -283,10 +283,14 @@ const game = {
 
   boon(s, id, ctx) {
     while (s.go) along(s); s.q = 0; s.sel = null; const i = where(s, id), v = ctx.v; let say;
-    if (id[0] === 'f') { const k = man(s, id)[2]; drop(s, id); say = `Their ${k ? 'king' : 'man'} is gone from the board.`; }
+    if ('mf'.includes(id[0]) && !man(s, id)) {      // he was taken while you were in there
+      const B = BOARD[s.n]; if (id[0] === 'f') { this.strike(s, B.N >> 1); say = 'That man was gone already, so another of theirs goes.'; }
+      else { for (let j = B.N - 1; j >= 0; j--) if (!on(s, j)) { stand(s, 'm', j); break; } say = 'Your man comes back to the board.'; }
+    }
+    else if (id[0] === 'f') { const k = man(s, id)[2]; drop(s, id); say = `Their ${k ? 'king' : 'man'} is gone from the board.`; }
     else if (id[0] === 'm') { const e = man(s, id); if (e[2]) { this.strike(s, i); say = 'Your king takes the nearest of theirs.'; } else { e[2] = 1; (v.crown ||= {})[id] = ctx.now; say = 'Your man is crowned, and goes both ways now.'; } }
     else { const me = stand(s, 'm', i); say = man(s, me)[2] ? 'A king of yours stands there.' : 'A man of yours stands there.'; }
-    if (s.chain && !(man(s, s.chain) && ways(s, man(s, s.chain)[1]).length)) { s.chain = null; s.run = 0; s.t = 2; } s.sel = s.chain; for (let k = 0; k < 9 && this.status(s) === 'lost'; k++) this.strike(s, i); return say;
+    if (s.chain && !(man(s, s.chain) && ways(s, man(s, s.chain)[1]).length)) { s.chain = null; s.run = 0; s.t = 2; } s.sel = s.chain; for (let k = 0; k < 9 && this.status(s) === 'lost'; k++) this.strike(s, Math.max(0, i)); return say;
   },
   /** The nearest of theirs falls. */
   strike(s, i) { const [r, c] = BOARD[s.n].rc[i], far = e => { const [a, b] = BOARD[s.n].rc[e[1]]; return Math.max(Math.abs(a - r), Math.abs(b - c)) - e[2] * .5; }, f = s.p.filter(e => e[0][0] === 'f').sort((a, b) => far(a) - far(b))[0]; if (f) drop(s, f[0]); },
@@ -305,6 +309,7 @@ const game = {
     const [a, f] = back; return say + (a || f ? `. ${a && f ? 'Men that were taken come back to you both' : a ? (a === 1 ? 'One of your men comes back' : 'Some of your men come back') : 'Some of theirs come back too'}.` : '.');
   },
   stake(s, id) {
+    if ('mf'.includes(id[0]) && !man(s, id)) return id[0] === 'f' ? 'another of theirs is gone from the board' : 'your man comes back to the board';
     if (id[0] === 'f') return `the ${man(s, id)?.[2] ? 'king' : 'man'} around you is gone from the board`; if (id[0] === 'm') return man(s, id)?.[2] ? 'your king takes the nearest of theirs' : 'your man is crowned, and goes both ways';
     return BOARD[s.n].top >> where(s, id) & 1 ? 'a king of yours stands on this cell' : 'a man of yours stands on this cell';
   },

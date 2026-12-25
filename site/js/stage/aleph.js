@@ -233,7 +233,8 @@ export class Aleph {
   /* ---------- hands ---------- */
   listen() {
     const s = this.stage, skip = e => { if (this.skippable()) { e.stopPropagation(); if (e.type === 'wheel') e.preventDefault(); this.skip(); } };
-    addEventListener('pointerdown', e => { if (!this.hand.press(e)) skip(e); }, true); addEventListener('keydown', e => { if (!this.hand.key(e) && !['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key) && !e.repeat) skip(e); }, true); addEventListener('pointermove', e => { this.hand.over(e); if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.moved = s.now; }, { passive: true });
+    let ours = false;      // a finger that did something in here sends a click after it, which lands on whatever lies there by then: a button of the board you came to
+    addEventListener('pointerdown', e => { const took = this.hand.press(e); ours = took || this.skippable(); if (!took) skip(e); }, true); addEventListener('click', e => { if (ours && e.detail) { e.stopPropagation(); e.preventDefault(); } ours = false; }, true); addEventListener('keydown', e => { if (!this.hand.key(e) && !['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key) && !e.repeat) skip(e); }, true); addEventListener('pointermove', e => { this.hand.over(e); if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) this.moved = s.now; }, { passive: true });
     document.addEventListener('pointerleave', () => { this.hand.at = null; });
     addEventListener('wheel', e => { if (this.hand.got) { e.stopPropagation(); e.preventDefault(); return; } if (s.now < (this.deaf || 0)) { this.deaf = s.now + 200; e.stopPropagation(); e.preventDefault(); return; } if (s.flight?.aleph) skip(e); }, { capture: true, passive: false });
   }

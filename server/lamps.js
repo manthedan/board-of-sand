@@ -6,7 +6,7 @@
 //   POST /lamps {"at":["6-c1"]}  one lamp more on each    POST /lamps {"day":"d261224","end":"home" or a floor}
 //
 // It keeps two tables of numbers. No name, no address, no cookie, no time: there is nothing in it that says who somebody was, so there is also nothing that stops anybody from lighting two lamps.
-const FEW = 12, ADDR = /^\d{1,6}(-[a-z][a-z0-9]{0,5}){0,60}$/, DAY = /^d\d{6}$/, MANY = 80, LONG = 160, OFTEN = 40;
+const FEW = 12, ADDR = /^\d{1,6}(-[a-z][a-z0-9]{0,7}){0,60}$/, DAY = /^d\d{6}$/, MANY = 80, LONG = 160, OFTEN = 40;
 const json = (o, status = 200, keep = 'no-store') => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': keep, 'x-content-type-options': 'nosniff' } });
 const good = a => typeof a === 'string' && a.length <= LONG && ADDR.test(a);
 /** How often somebody has written in this minute, as far as this one machine knows. Kept in memory only, and forgotten with the minute. */
