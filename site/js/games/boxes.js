@@ -124,7 +124,7 @@ function aim(s, px, py, far, i = -1) {
   return shutAt < 26 && shutAt < d ? -2 : at;
 }
 /** The box whose field a point is in, with the cords round it, or -1 beside them all. */
-const field = (G, x, y) => { const c = Math.floor((x - EDGE) / G.P), r = Math.floor((y - EDGE) / G.P), m = 46; return x < EDGE - m || y < EDGE - m || x > 1000 - EDGE + m || y > 1000 - EDGE + m ? -1 : clamp(r, 0, G.n - 1) * G.n + clamp(c, 0, G.n - 1); };
+const field = (G, x, y) => { const c = Math.floor((x - EDGE) / G.P), r = Math.floor((y - EDGE) / G.P), m = 64; return x < EDGE - m || y < EDGE - m || x > 1000 - EDGE + m || y > 1000 - EDGE + m ? -1 : clamp(r, 0, G.n - 1) * G.n + clamp(c, 0, G.n - 1); };
 const meant = (s, x, y) => { const i = field(BOARD[s.n], x, y); return i < 0 || s.turn !== 1 ? -1 : aim(s, x, y, 400, i); };
 const mids = (G, x) => { const [a, b, c, d] = G.ends[x]; return [(a + c) / 2, (b + d) / 2]; };
 /** From one place to the next open one that way. */
@@ -271,7 +271,7 @@ const game = {
   /** Time runs back, cord by cord, until it is a fight again. The box you have won stays yours. */
   revive(s, id, ctx) {
     const w = at(this.wound(s)), i = at(id), G = BOARD[s.n], was = s.e, n = s.h.length; let keep = null, miss = 1e9;
-    for (let k = n - 1; k >= 0; k--) { const o = back(s, k); if (o.b[i] !== 1) { o.h.push(100 + i); give(o, i); } o.turn = 1; if (over(o)) continue; const left = o.e.filter(x => !x).length; if (!left) continue; const f = score(o, 1) - score(o, 2) + (left <= 12 ? count(G, o.e, o.b) : guess(G, o.e, o.b, ctx.rng, 10)), room = G.need - Math.max(score(o, 1), score(o, 2)), d = Math.abs(f - WANT(s.hard) - .5) + Math.max(0, 3 - room) * 1.5 + (n - k) * .05; if (d < miss) { miss = d; keep = o; } }
+    for (let k = n - 1; k >= 0; k--) { const o = back(s, k); if (o.b[i] !== 1) { o.h.push(100 + i); give(o, i); } o.turn = 1; if (over(o)) continue; const left = o.e.filter(x => !x).length; if (!left) continue; const f = score(o, 1) - score(o, 2) + (left <= 12 ? count(G, o.e, o.b) : guess(G, o.e, o.b, ctx.rng, 10)), room = G.need - Math.max(score(o, 1), score(o, 2)), d = Math.abs(f - WANT(s.hard) + 1.5) + Math.max(0, 4 - room) * 2 + Math.max(0, score(o, 2) - score(o, 1) - 1) * .8 + (n - k) * .05; if (d < miss) { miss = d; keep = o; } }
     if (!keep) { keep = back(s, 0); give(keep, i); keep.h.push(100 + i); } Object.assign(s, keep); const off = s.e.map((_, x) => x).filter(x => !s.e[x] && was[x]), v = ctx.v; v.off = {}; off.forEach((x, k) => { v.off[x] = { t0: ctx.now + 26 * k }; }); (v.won ||= {})[i] = { t0: ctx.now }; delete v.key;
     return (i === w ? 'The box that decided it is yours' : 'This box is yours') + `, and ${off.length > 1 ? 'the last cords come undone' : off.length ? 'the last cord comes undone' : 'the game goes on'}.`;
   },
