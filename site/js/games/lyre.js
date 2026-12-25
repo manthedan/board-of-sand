@@ -214,9 +214,9 @@ export default {
     if (ripe(s)) { s.at = s.i = s.c.length; s.h = -1; ctx.v.ring = ctx.now; until(ctx.v, ctx.now + 3600); return 'Now every string plays by itself, and the tune comes home.'; }
     if (s.at > 1) hear(s, 900, ctx.v); else s.t = 500; return slack ? 'The string is drawn tight again, and plays by itself.' : j === k ? 'This string plays its own notes from now on.' : `The tune can do without this string, so the ${ORD[j]} plays by itself instead.`;
   },
-  revive(s, id, ctx) { const [k, j] = this.gift(s, id, ctx); s.l = 1; hear(s, 900, ctx.v); return j < 0 ? 'A lamp burns again.' : `A lamp burns again, and the ${ORD[j]} string plays by itself.`; },
+  revive(s, id, ctx) { const [k, j] = this.gift(s, id, ctx); s.l = 2; hear(s, 900, ctx.v); return j < 0 ? 'Two lamps burn again.' : `Two lamps burn again, and the ${ORD[j]} string plays by itself.`; },
   stake(s, id) {
-    const k = +id.slice(1), j = helped(s, k), lamp = s.l <= 0 ? 'a lamp burns again and ' : ''; if (j < 0) return 'nothing changes, because every string plays by itself';
+    const k = +id.slice(1), j = helped(s, k), lamp = s.l <= 0 ? 'two lamps burn again and ' : ''; if (j < 0) return 'nothing changes, because every string plays by itself';
     const last = !lamp && strings(s).every(x => x === j || owns(s, x)) ? ', and with that the whole tune' : ''; return lamp + (j === s.x ? 'this string is drawn tight and plays by itself' : j === k ? 'this string plays its own notes from then on' : `the ${ORD[j]} string plays by itself`) + last;
   },
   auto(s) { if (s.i >= s.c.length || s.l <= 0 || asked(s) === s.x) return null; return { type: 'tap', slot: 's' + asked(s), sure: 1 }; },
