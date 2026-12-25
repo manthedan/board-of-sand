@@ -5,7 +5,7 @@ import { place, raised } from '../stage/place.js';
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math, { bitumen: INK, shell: SHELL, jasper: CLAY, gold: GOLD } = M;
 
 /* ---------- the tower. Units, seconds ---------- */
-const N = 10, BASE = 1, SIDE = 185, H = 74, GROUND = 916, HANG = 46, GATE = 54, SLICE = 30, BEAM = 60;      // storeys; how many stand already; where the terrace has two more gates; how high a storey is; how far over its place the next one hangs; a gate; the least that can stand; the crane
+const N = 10, BASE = 1, SIDE = 185, H = 74, GROUND = 916, HANG = 46, GATE = 54, SLICE = 30, BEAM = 60;      // storeys, how many stand already, the terrace's side gates, a storey's height, how far over its place the next one hangs, a gate, the least that can stand, the crane
 const FALL = 115, REST = 150, GROW = 28;      // how long it falls, ms; until the next one swings; how much three in a row give back
 const top = i => GROUND - (i + 1) * H, tip = s => s.t[s.t.length - 1], over = s => !s.l || !!s.won, r1 = x => round(x * 10) / 10;
 const less = s => 2 * min(s.b, 12);      // so much narrower is each storey than the one below
@@ -24,7 +24,7 @@ function drop(s, x) {
   if (s.t.length === N) s.won = 1; else hang(s); return out;
 }
 const gate = w => min(GATE, w - 12);
-/** Storey i sits square on the one below, as wide as it was drawn or as that one allows, and everything above it stands on it as it should. True if that changed anything. */
+/** Storey i sits square on the one below, as wide as drawn or as that one allows, and all above it stands as it should. True if that changed anything. */
 function mend(s, i) {
   let did = false; for (let j = i; j < s.t.length; j++) { const t = s.t[j], u = s.t[j - 1], w = r1(max(t[1], min(plan(s, j), !u ? 1e3 : j > i ? u[1] - (j > BASE ? less(s) : 0) : u[1]))), x = u ? u[0] : 500; if (abs(w - t[1]) > .5 || abs(x - t[0]) > .5) did = true; t[0] = x; t[1] = w; t[2] = 0; } if (did && !s.won) s.w = r1(max(s.w, min(plan(s, s.t.length), tip(s)[1] - less(s)))); return did;
 }
@@ -109,10 +109,10 @@ export default {
   act(s, a, ctx) {
     if (over(s)) return false; const v = ctx.v, now = ctx.now; if (a.step) { this.fall(s, tip(s)[0] + (a.x || 0), ctx, true); return true; }
     if (!(a.type === 'press' || a.type === 'tap' || a.type === 'swipe' && a.dir === 'down' || a.type === 'key' && this.keys.includes(a.key))) return false; v.idle = 0;
-    if (!s.e && (v.tk === undefined || now - v.tk > 600)) { v.tk = now; ctx.sound('tick'); return true; }      // it stood still while you were away: the first touch sets it swinging again
+    if (!s.e && (v.tk === undefined || now - v.tk > 600)) { v.tk = now; ctx.sound('tick'); return true; }      // after a while away the first touch sets it swinging again
     if (now >= (v.hung ?? -1e9) + 60) this.fall(s, hx(s), ctx); return true;      // the second half of a double tap is not meant for the next one
   },
-  /** It is let go: at once in the game, and then to be seen and heard. */
+  /** It is let go: at once in the game, then seen and heard. */
   fall(s, x, ctx, slow) {
     const v = ctx.v, now = ctx.now, from = swung(s, v, now), i = s.t.length, o = drop(s, x), wait = v.calm ? 0 : slow ? 330 : FALL, t1 = now + wait; v.fall = { id: o.id, x: from[0], t0: now, t1, slow }; v.hung = t1 + 20; v.busy = t1; const y = top(i) + H, c = HUES[i], z = deep(i) + 16;
     if (o.how === 'miss') { ctx.sound('no'); shard(s, v, now, x - o.w / 2, x + o.w / 2, top(i) - HANG, i, x < tip(s)[0] ? -1 : 1, 0); return o; }

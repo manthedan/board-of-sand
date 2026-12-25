@@ -248,7 +248,7 @@ export default {
   charm(g, x, y, z, k) { if (g.carve) return S(g, 'charm', x, y, z, M.lapis, GOLD, { s: 100 * k, glow: .5 }); disc(g, x, y, 8.5 * k, GOLD); disc(g, x, y, 6 * k, M.lapis); },
   carrier(g, s, v, now, run) {
     const f = v.fell, t = f ? now - f.t0 : 1e9; if (t < HOLD && !v.calm) {
-      const T = t / 1000, sunk = f.how === 'fall'; figure(g, { ...pose({ ...s, g: 0, dy: 200, dx: 90, won: 0 }, v, now), jar: 0, lift: 0, lean: 0, bare: !sunk, hair: -2.2 + sin(T * 14) * .4, arms: [[2.4 + sin(T * 21) * .5, .3], [1.4 - sin(T * 24) * .6, .4]] }, [f.x + (sunk ? 0 : -f.d * 130 * T), f.y + (sunk ? 260 * T : -330 * T + 1150 * T * T), f.z - (sunk ? 420 * T : 0), f.d, 1 - ss(.35, 1, t / HOLD), sunk ? -1.1 * T : 5.5 * T]);
+      const T = t / 1000, sunk = f.how === 'fall'; figure(g, { ...pose({ ...s, g: 0, dy: 200, dx: 90, won: 0 }, v, now), jar: 0, lift: 0, lean: 0, bare: !sunk, hair: -2.2 + sin(T * 14) * .4, arms: [[2.4 + sin(T * 21) * .5, .3], [1.4 - sin(T * 24) * .6, .4]] }, [f.x + (sunk ? 0 : -f.d * 130 * T), f.y + (sunk ? 24 * T : -330 * T + 1150 * T * T), f.z - (sunk ? 90 * T : 0), f.d, 1 - ss(sunk ? 0 : .35, 1, t / HOLD), sunk ? -1.1 * T : 5.5 * T]);
     }
     if (!s.l || s.wt > 0) return; let x = s.x, y = s.y, d = s.d, q = s, k = 1; const w = v.show, i = w ? Math.floor((now - w.t0) / (2 * MS)) * 3 : 0;
     if (w && i >= 0 && i + 5 < w.path.length && !v.calm) { const P = w.path; x = P[i]; y = P[i + 1]; d = P[i + 2]; const dx = (P[i + 3] - x) / 2 / STEP, dy = (P[i + 4] - y) / 2 / STEP; q = { ...s, x, y, d, dx, dy, g: abs(dy) < 5 ? 1 : 0, won: 0 }; v.step = (v.step || 0) + abs(dx) * STEP * .10; }
@@ -317,13 +317,13 @@ export default {
     const G = this.gift(s, id), was = [s.x, s.y]; this.clean(s, G, ctx); if (G.a) { put(s, G.k, G.c, 'o'); s.q = 1; }
     if (G.door) { s.s = [mid(way(s, TOP) > 0 ? 5 : 6), floor(TOP)]; rest(s); s.x = DOOR; s.won = 1; }
     else if (G.up) { s.s = [G.x, G.y]; s.r = {}; rest(s); s.d = way(s, G.k); s.at = id; }
-    else if (!G.kill.length && !G.a) { if (G.lamp) s.l++; else if (!s.q) s.q = 1; else { const p = stops(s).find(p => far(s, p[0], p[2]) > far(s, s.x, level(s)) + 12) || [DOOR, floor(TOP)]; s.s = [p[0], p[1]]; rest(s); if (p[0] === DOOR) s.won = 1; } }
+    else if (!G.kill.length && !G.a) { if (G.lamp) s.l++; else if (!s.q) s.q = 1; else { const p = stops(s).find(p => far(s, p[0], p[2]) > far(s, s.x, level(s)) + 12) || [DOOR, floor(TOP)]; s.s = p; rest(s); if (p[0] === DOOR) s.won = 1; } }
     if (was[0] === s.x && was[1] === s.y) ctx.v.rise = undefined; return G.say[0].toUpperCase() + G.say.slice(1) + '.';
   },
   wound(s) { const [k, c, step] = parse(s.at); return (step ? stair(s, k, c) : solid(s, k, c)) ? s.at : idOf(0, s.f > 0 ? 0 : N - 1); },      // is the block it happened on still there?
   revive(s, id = this.wound(s), ctx) {
-    const G = this.gift(s, id); this.clean(s, G, ctx); s.l = LIVES; s.r = {}; if (G.door) s.s = [mid(way(s, TOP) > 0 ? TOP : N - 1 - TOP), floor(TOP)]; else if (G.up) s.s = [G.x, G.y];
-    rest(s); s.i = 0; s.d = way(s, level(s)); return `The lamps burn again, and you stand ${G.up ? 'further up' : 'where you were'}${G.kill.length ? ', with no scorpion on this terrace' : ''}.`;
+    const G = this.gift(s, id), foot = G.up && G.k > level({ y: s.s[1] }); this.clean(s, G, ctx); s.l = LIVES; s.r = {}; if (foot) s.s = stops(s).find(p => p[2] === G.k); else if (G.up && !G.door) s.s = [G.x, G.y];
+    rest(s); s.i = 0; s.d = way(s, level(s)); return `The lamps burn again. You stand ${foot ? 'where this terrace begins' : G.up && !G.door ? 'on this block' : 'where you were'}${G.kill.length ? ', and no scorpion walks here' : ''}.`;
   },
   auto(s) { const f = find(s); return f && { type: 'key', key: f.to[0] < s.x ? 'left' : 'right', step: 1, p: f.p, slot: idOf(f.to[2], f.to[3], stair(s, f.to[2], f.to[3])) }; },
   sign(g, ink) { for (const [x, y, w] of [[130, 700, 740], [250, 540, 500], [370, 380, 260]]) { g.fillStyle = ink; rr(g, x, y, w, 140, 12); g.fill(); } disc(g, 500, 250, 90, ink); },
