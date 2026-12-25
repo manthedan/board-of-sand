@@ -4,14 +4,15 @@ import { M, clamp, ss, tray, tile, disc, line, poly, mix, shade, fine, fade, rr 
 import { place, raised } from '../stage/place.js';
 
 /* ---------- the tower. Units, seconds ---------- */
-const N = 10, BASE = 3, H = 74, GROUND = 916, HANG = 46, GATE = 54, SLICE = 30, BEAM = 60;      // storeys; how many stand already; how high one is; how far over its place the next one hangs; a gate; the least that can stand; the crane
+const N = 10, BASE = 1, SIDE = 185, H = 74, GROUND = 916, HANG = 46, GATE = 54, SLICE = 30, BEAM = 60;      // storeys; how many stand already; where the terrace has two more gates; how high a storey is; how far over its place the next one hangs; a gate; the least that can stand; the crane
 const FALL = 115, REST = 150, GROW = 28;      // how long it falls, ms; until the next one swings; how much three in a row give back
 const top = i => GROUND - (i + 1) * H, tip = s => s.t[s.t.length - 1], over = s => !s.l || !!s.won, r1 = x => Math.round(x * 10) / 10;
+const less = s => 2 * Math.min(s.b, 12);      // so much narrower is each storey than the one below
 /** How wide storey i is in the drawing. */
-const plan = (s, i) => (i < BASE ? s.P + [250, 156, 70][i] : s.P - (i - BASE) * 2 * s.b);
+const plan = (s, i) => (i < BASE ? s.P + 250 : s.P - (i - BASE) * less(s));
 const reach = w => Math.min(330, 450 - w / 2), hx = s => (s.e ? tip(s)[0] : 500 + reach(s.w) * Math.sin(s.p)), pace = s => s.v * (1 + .07 * Math.max(0, s.t.length - BASE - 1)), idOf = s => 's' + s.t.length + (s.m ? 'x' + s.m : '');
 /** Hang the next storey: at one side, about to swing; or still, right over its place. */
-function hang(s, still = 0) { const i = s.t.length; s.w = r1(Math.max(44, Math.min(plan(s, i), tip(s)[1] - (i > BASE ? 2 * s.b : 0)))); s.p = i & 1 ? Math.PI / 2 : -Math.PI / 2; s.e = still; }
+function hang(s, still = 0) { const i = s.t.length; s.w = r1(Math.max(44, Math.min(plan(s, i), tip(s)[1] - (i > BASE ? less(s) : 0)))); s.p = i & 1 ? Math.PI / 2 : -Math.PI / 2; s.e = still; }
 /** Let go of it at x. What happened: { how: 'exact' | 'sits' | 'cut' | 'miss', x, w: where it hung, a, b: what broke off, from and to }. A storey that stands is [middle, width, where its gate is from the middle, name, was it exact]. */
 function drop(s, x) {
   const [X, W] = tip(s), i = s.t.length, w = s.w, a = Math.max(x - w / 2, X - W / 2), b = Math.min(x + w / 2, X + W / 2), d = x - X, id = idOf(s), out = { x, w, i, id, n: 0 };
@@ -24,15 +25,15 @@ function drop(s, x) {
 const gate = w => Math.min(GATE, w - 12);
 /** Storey i sits square on the one below, as wide as it was drawn or as that one allows, and everything above it stands on it as it should. True if that changed anything. */
 function mend(s, i) {
-  let did = false; for (let j = i; j < s.t.length; j++) { const t = s.t[j], u = s.t[j - 1], w = r1(Math.max(t[1], Math.min(plan(s, j), !u ? 1e3 : j > i ? u[1] - (j > BASE ? 2 * s.b : 0) : u[1]))), x = u ? u[0] : 500; if (Math.abs(w - t[1]) > .5 || Math.abs(x - t[0]) > .5) did = true; t[0] = x; t[1] = w; t[2] = 0; } if (did && !s.won) s.w = r1(Math.max(s.w, Math.min(plan(s, s.t.length), tip(s)[1] - 2 * s.b))); return did;
+  let did = false; for (let j = i; j < s.t.length; j++) { const t = s.t[j], u = s.t[j - 1], w = r1(Math.max(t[1], Math.min(plan(s, j), !u ? 1e3 : j > i ? u[1] - (j > BASE ? less(s) : 0) : u[1]))), x = u ? u[0] : 500; if (Math.abs(w - t[1]) > .5 || Math.abs(x - t[0]) > .5) did = true; t[0] = x; t[1] = w; t[2] = 0; } if (did && !s.won) s.w = r1(Math.max(s.w, Math.min(plan(s, s.t.length), tip(s)[1] - less(s)))); return did;
 }
 
 /* ---------- looks ---------- */
 const DEEP = mix(M.bitumen, M.jasper, .18), DARK = mix(M.bitumen, M.slate, .5), FIRE = mix(M.jasper, M.shell, .45), BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), WOOD = mix(M.jasper, M.bitumen, .45);
 const HUES = [mix(M.jasper, M.bitumen, .38), mix(M.jasper, M.bitumen, .24), mix(M.jasper, M.shell, .18), DARK, mix(M.jasper, M.gold, .22), mix(M.carnelian, M.bitumen, .16), mix(M.malachite, M.bitumen, .1), M.turquoise, M.lapis, M.shell];      // clay below, and then a colour for each of the seven wanderers of the sky
-const deep = i => [104, 86, 70][i] ?? 58, sky = pal => mix(mix(pal.bg, M.carnelian, .16), M.slate, .34), LAMP = i => [76 + i * 54, i === 1 ? 136 : 118], LAST = 640;
+const deep = i => (i ? 58 : 84), sky = pal => mix(mix(pal.bg, M.carnelian, .16), M.slate, .34), LAMP = i => [76 + i * 54, i === 1 ? 136 : 118], LAST = 640;
 const FOLK = [[62, 0], [98, 1], [150, 2], [842, 1], [884, 0], [938, 2]];
-const parse = (s, id) => s.t.findIndex(t => t[3] === id);
+const parse = (s, id) => (id[1] === '0' ? 0 : s.t.findIndex(t => t[3] === id));
 /** The tower gives a little when something lands on it, and the storeys under it a moment later. */
 const jolt = (v, now, i) => { const j = v.jolt; if (!j || v.calm) return 0; const t = (now - j.t0) / 1000 - Math.max(0, j.i - i) * .022; return t < 0 || t > .4 ? 0 : j.k * Math.exp(-t * 11) * Math.sin(t * 34); };
 /** Where each storey is to be seen now: [middle, upper edge]. */
@@ -45,11 +46,11 @@ function storey(g, s, x, y, w, i, o, lit, now) {
   const c = HUES[i], D = deep(i), F = g.carve || fine(g, 34, 5), G = gate(w);
   if (g.carve) { g.at(0, D); g.fillStyle = c; g.fillRect(x - w / 2, y + 1, w, H - 1); g.at(D - 10, 17); g.fillStyle = shade(c, i === 9 ? -.06 : .07); g.fillRect(x - w / 2 - 4, y, w + 8, 11); g.at(D - 10, 13); g.fillStyle = shade(c, -.05); g.fillRect(x - w / 2 - 2, y + H - 8, w + 4, 8); g.at(); }
   else { g.fillStyle = c; g.fillRect(x - w / 2, y, w, H + .5); g.fillStyle = shade(c, .08); g.fillRect(x - w / 2 - 4, y, w + 8, 10); g.fillStyle = shade(c, -.07); g.fillRect(x - w / 2 - 2, y + H - 7, w + 4, 7); }
-  if (F) for (const d of [-1, 1]) for (let u = G / 2 + 22; ; u += 34) { const X = x + o + d * u; if (Math.abs(X - x) > w / 2 - 13) break; if (g.carve) g.solid('babel window', { x: X, y: y + H - 14, s: 100, z: D, color: lit ? FIRE : DEEP, rim: shade(c, i === 9 ? -.08 : .05), glow: lit ? 2.4 : 0 }); else { g.fillStyle = lit ? FIRE : mix(c, M.bitumen, .6); rr(g, X - 6, y + 24, 12, 32, 6); g.fill(); } }
+  if (F) for (const d of [-1, 1]) for (let u = G / 2 + 22; ; u += 34) { const X = x + o + d * u; if (Math.abs(X - x) > w / 2 - 13) break; if (!i && Math.abs(u - SIDE) < 46) continue; if (g.carve) g.solid('babel window', { x: X, y: y + H - 14, s: 100, z: D, color: lit ? FIRE : DEEP, rim: shade(c, i === 9 ? -.08 : .05), glow: lit ? 2.4 : 0 }); else { g.fillStyle = lit ? FIRE : mix(c, M.bitumen, .6); rr(g, X - 6, y + 24, 12, 32, 6); g.fill(); } }
 }
 /** What broke off: it tips over the edge, turns, and falls until it meets a terrace or the ground. */
 function shard(s, v, now, a, b, y, i, dir, wait) {
-  const w = b - a, x = (a + b) / 2, f = { t0: now + wait, x, y: y + H / 2, w, dir, c: HUES[i], z: deep(i) + 34 }; let t = 0; for (; t < 1.4; t += .01) { const [X, Y] = whereto(f, t), k = [2, 1, 0].find(j => Math.abs(X - s.t[j][0]) < s.t[j][1] / 2); if (Y + 20 > (k === undefined ? GROUND : top(k))) break; }
+  const w = b - a, x = (a + b) / 2, f = { t0: now + wait, x, y: y + H / 2, w, dir, c: HUES[i], z: deep(i) + 34 }; let t = 0; for (; t < 1.4; t += .01) { const [X, Y] = whereto(f, t), k = s.t.findLastIndex((u, j) => j < i && Math.abs(X - u[0]) < u[1] / 2); if (Y + 20 > (k < 0 ? GROUND : top(k)) && t > .2) break; }
   f.T = t; (v.falls ||= []).push(f); if (v.falls.length > 5) v.falls.shift(); v.busy = now + wait + t * 1000;
 }
 const whereto = (f, t) => [f.x + f.dir * (38 * t + 250 * t * t), f.y + 40 * t + 1050 * t * t, f.dir * (1.1 * t + 6.5 * t * t)];
@@ -61,11 +62,11 @@ export default {
   boonRule: 'Win inside a gate and its storey sits square on the one below, and everything above it is as wide as it again.',
   keys: ['space', 'enter', 'down'], press: true, noTween: true, cap: .8,
 
-  init(rng, { hard }) { const s = { P: Math.round(346 - 90 * hard), b: Math.round(14 - 6 * hard), v: Math.round(250 + 260 * hard), t: [], p: 0, w: 0, e: 1, c: 0, L: hard < .35 ? 3 : 2, l: 0, m: 0, won: 0 }; s.l = s.L; for (let i = 0; i < BASE; i++) s.t.push([500, plan(s, i), 0, 's' + i, 0]); hang(s, 1); return s; },
+  init(rng, { hard }) { const s = { P: Math.round(340 - 90 * hard), b: Math.round(20 - 12 * Math.sqrt(hard)), v: Math.round(225 + 285 * hard), t: [], p: 0, w: 0, e: 1, c: 0, L: hard < .35 ? 3 : 2, l: 0, m: 0, won: 0 }; s.l = s.L; for (let i = 0; i < BASE; i++) s.t.push([500, plan(s, i), 0, 's' + i, 0]); hang(s, 1); return s; },
   near(rng, o) { const s = this.init(rng, o); while (s.t.length < N - 1) { drop(s, tip(s)[0] + (rng.chance(.5) ? 0 : (rng.chance(.5) ? 1 : -1) * (s.b + 2 + rng.int(9)))); } s.c = 0; s.l = s.L; hang(s, 1); return { s, home: idOf(s) }; },
 
   slots(s, pal, v, now) {
-    const out = s.t.map(([, w, o, id], i) => { const [x, y] = seen(s, v || {}, now, i), q = gate(w); return { id, x: x + o - q / 2, y: y + H - q - 7, s: q, tint: HUES[i], label: i < BASE ? 'a gate of the terraces' : 'the gate of a storey', enter: 'none', i }; });
+    const out = []; s.t.forEach(([, w, o, id], i) => { const [x, y] = seen(s, v || {}, now, i), q = gate(w); for (const e of i ? [0] : [0, -1, 1]) out.push({ id: id + ['l', '', 'r'][e + 1], x: x + o + e * SIDE - q / 2, y: y + H - q - 7, s: q, tint: HUES[i], label: i < BASE ? 'a gate of the terrace' : 'the gate of a storey', enter: 'none', i }); });
     if (!over(s)) { const [x, y] = swung(s, v || {}, now), q = gate(s.w), i = s.t.length; out.push({ id: idOf(s), x: x - q / 2, y: y + H - q - 7, s: q, tint: HUES[i], label: 'the storey on the crane', enter: 'none', i }); } return out;
   },
   relief: { inset: .74 },
