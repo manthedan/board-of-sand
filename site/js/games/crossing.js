@@ -182,7 +182,7 @@ const NAMES = { donkey: ['a donkey', 'the donkeys', 'stand'], ox: ['an ox cart',
 const parse = id => (id[0] === 'n' ? { n: +id.slice(1) } : { r: +id[1], i: +id.slice(3).split('j')[0], j: +id.slice(3).split('j')[1] });
 
 /* ---------- drawing ---------- */
-const SAND = pal => mix(mix(M.shell, M.jasper, .30), pal.tint, .18), ROAD = pal => mix(mix(M.jasper, M.bitumen, .62), pal.tint, .12), WATER = mix(mix(M.lapis, M.turquoise, .22), M.bitumen, .42);
+const SAND = mix(mix(M.shell, M.jasper, .05), M.bitumen, .25), ROAD = mix(mix(M.shell, M.jasper, .10), M.bitumen, .68), WATER = mix(mix(M.lapis, M.turquoise, .22), M.bitumen, .42);
 const TINT = { donkey: M.carnelian, ox: M.malachite, war: M.amethyst, boat: mix(M.gold, M.shell, .42), quffa: M.slate, goat: M.turquoise, raft: M.jasper };
 const kind = (l, i) => (isGoat(l, i) ? 'goat' : l.k);
 /** How high it is in its hop, 0 to 1. */
@@ -206,7 +206,7 @@ export default {
 
   live: (s, v, now) => now - (v.tk ?? -1e9) < 90 || now - (v.fell ?? -1e9) < 1200 || now - (v.laid?.at ?? -1e9) < 1200 || now - (v.bump?.[0] ?? -1e9) < 200,
   slots(s, pal) {
-    const out = s.c.map((c, k) => ({ id: 'n' + k, x: X(c) - 42, y: 58, s: 84, n: k, tint: s.n[k] ? M.gold : mix(pal.tint, M.bitumen, .34), label: s.n[k] ? 'a niche with a tablet' : 'an empty niche' }));
+    const out = s.c.map((c, k) => ({ id: 'n' + k, x: X(c) - 42, y: 58, s: 84, n: k, tint: s.n[k] ? M.gold : mix(pal.tint, M.bitumen, .5), label: s.n[k] ? 'a niche with a tablet' : 'an empty niche' }));
     for (let r = 1; r < 8; r++) {
       const l = s.l[r]; if (!l) continue; const P = parts(l);
       for (let i = 0; i < l.o.length; i++) for (let j = 0; j < P.length; j++) {
@@ -219,7 +219,7 @@ export default {
 
   base(g, s, pal, v, now) {
     if (g.carve) return this.base3(g, s, pal, v, now);
-    tray(g, pal); const band = (y, h, c) => { g.fillStyle = c; g.fillRect(50, y, 900, h); }, sand = SAND(pal), way = ROAD(pal);
+    tray(g, pal); const band = (y, h, c) => { g.fillStyle = c; g.fillRect(50, y, 900, h); }, sand = SAND, way = ROAD;
     band(50, 100, mix(pal.tint, M.bitumen, .3)); band(150, 300, WATER); band(450, 100, sand); band(550, 300, way); band(850, 100, sand);
     if (fine(g, 100, 9)) {
       for (const r of [5, 6]) for (let x = 70; x < 930; x += 60) { g.fillStyle = mix(way, M.shell, .16); g.fillRect(x, Y(r) + 48, 32, 4); }
@@ -246,14 +246,19 @@ export default {
     }); g.restore();
   },
   base3(g, s, pal, v, now) {
-    const put = (name, x, y, z, o = {}) => g.solid(made('crossing ' + name), { x, y, z, s: 100, ...o }), rock = mix(pal.tint, M.bitumen, .34), clay = mix(mix(M.jasper, M.shell, .30), pal.tint, .30), pale = mix(clay, M.shell, .42), sand = SAND(pal), way = ROAD(pal), slab = (x, y, w, h, z0, z1, c) => { g.at(z0, z1 - z0); g.fillStyle = c; g.fillRect(x, y, w, h); g.at(); };
+    const put = (name, x, y, z, o = {}) => g.solid(made('crossing ' + name), { x, y, z, s: 100, ...o }), rock = mix(pal.tint, M.bitumen, .34), clay = mix(mix(M.jasper, M.shell, .30), pal.tint, .30), pale = mix(clay, M.shell, .42), slab = (x, y, w, h, z0, z1, c) => { g.at(z0, z1 - z0); g.fillStyle = c; g.fillRect(x, y, w, h); g.at(); };
     slab(0, 0, 1000, 1000, -90, -40, mix(M.bitumen, M.lapis, .12)); slab(0, 452, 1000, 548, -40, -6, pal.bg); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
-    put('road', 500, 700, 0, { color: way, rim: mix(way, M.shell, .3) }); for (const [y, turn] of [[900, 0], [500, Math.PI]]) put('bank', 500, y, 0, { color: sand, rim: mix(clay, M.bitumen, .15), turn }); put('water', 500, 300, -7, { color: WATER });
+    put('road', 500, 700, 0, { color: ROAD, rim: mix(ROAD, M.shell, .3) }); for (const [y, turn] of [[900, 0], [500, Math.PI]]) put('bank', 500, y, 0, { color: SAND, rim: mix(clay, M.bitumen, .15), turn }); put('water', 500, 300, -7, { color: WATER });
     for (let r = 1; r < 8; r++) if (r !== 4) for (const e of [0, 1]) put('gate', e ? 970 : 30, Y(r), 0, { turn: e * Math.PI, color: clay, rim: mix(pal.tint, pale, .35) });
     // the temple: a terrace, piers with half columns between the niches, a lamp on either side of each
-    slab(50, 144, 900, 13, -40, 15, clay); slab(50, 50, 900, 95, -40, 30, mix(clay, M.bitumen, .1));
-    const edges = [50, ...s.c.flatMap(c => [X(c) - 45, X(c) + 45]), 950];
-    for (let i = 0; i < edges.length; i += 2) { const a = edges[i], w = edges[i + 1] - a; if (w < 6) continue; slab(a, 50, w, 84, 30, 92, clay); slab(a - 2, 50, w + 4, 88, 92, 98, pale); const n = Math.floor((w - 4) / 25); for (let k = 0; k < n; k++) put('column', a + w / 2 + (k - (n - 1) / 2) * (w - 4) / n, 134, 30, { s: 20, color: clay, rim: pale }); const m = Math.max(1, Math.round(w / 32)); for (let k = 0; k < m; k++) put('merlon', a + (k + .5) * w / m, 126, 98, { s: Math.min(28, w / m), color: clay }); }
+    slab(50, 144, 900, 13, -40, 15, pale); slab(50, 50, 900, 95, -40, 22, mix(clay, M.bitumen, .1));
+    const edges = [50, ...s.c.flatMap(c => [X(c) - 45, X(c) + 45]), 950], glaze = mix(M.lapis, M.bitumen, .2);
+    for (let i = 0; i < edges.length; i += 2) {      // a roof with a wall and steps round it, blue tiles and a flower on it, half columns below
+      const a = edges[i], w = edges[i + 1] - a; if (w < 6) continue; slab(a, 50, w, 84, 22, 84, clay); slab(a - 1, 126, w + 2, 11, 84, 95, pale); slab(a - 1, 50, w + 2, 8, 84, 95, pale); for (const x of [a - 1, a + w - 7]) slab(x, 58, 8, 68, 84, 95, pale);
+      const n = Math.floor((w - 4) / 25), f = Math.max(1, Math.round((w - 16) / 62)), q = Math.max(2, Math.round(w / 30)); for (let k = 0; k < n; k++) put('column', a + w / 2 + (k - (n - 1) / 2) * (w - 4) / n, 134, 22, { s: 20, color: clay, rim: pale });
+      if (w > 40) for (let k = 0; k < f; k++) g.solid(made('palace wall 0'), { x: a + 8 + (k + .5) * (w - 16) / f, y: 92, z: 66, s: Math.min(60, (w - 16) / f), color: glaze, rim: M.shell }); for (let k = 0; k < q; k++) put('merlon', a + (k + .5) * w / q, 131, 95, { s: Math.min(24, w / q * .8), color: pale });
+    }
+    for (const c of s.c) { for (const e of [-1, 1]) slab(X(c) + e * 43.5 - 2.5, 52, 5, 92, 22, 46, pale); slab(X(c) - 46, 50, 92, 8, 22, 60, pale); for (const [q, z] of [[0, 9], [1, 3]]) slab(X(c) - 40, 157 + q * 7, 80, 7, -40, z, pale); }      // each niche in its frame of pale stone, and steps down to the water
     s.c.forEach((c, k) => { const lit = s.n[k], at = v.laid?.k === k ? v.laid.at / 1000 : 0; for (const e of [-1, 1]) { const x = X(c) + e * 36, o = { x, y: 146 }; g.solid(made('palace lamp'), { ...o, z: 15, s: 17, color: lit ? M.gold : mix(clay, M.bitumen, .3) }); if (lit) g.solid('flame', { ...o, z: 28, s: 50, glow: at }); } if (lit) g.solid('pool', { x: X(c), y: 140, z: 33, s: 150, glow: at }); });
     for (const [x, y, turn, q] of [[84, 452, 0, 74], [150, 455, 2, 52], [912, 451, 1, 80], [862, 455, 4, 50], [76, 160, 3, 46], [926, 160, 5, 50]]) put('reeds', x, y, 6, { turn, s: q, color: mix(M.malachite, M.jasper, .34), rim: mix(M.jasper, M.bitumen, .45) });
     for (let i = 0; i < 3; i++) { const o = { x: 500 + (i - 1) * 46, y: 974 }; g.solid(made('palace lamp'), { ...o, z: 22, s: 19, color: mix(M.jasper, M.shell, .2) }); if (i < s.lives) { g.solid('flame', { ...o, z: 37, s: 50 }); g.solid('pool', { ...o, z: 26, s: 74 }); } }
@@ -303,7 +308,7 @@ export default {
     g.fillStyle = M.carnelian; g.fillRect(-20, -9, 20, 18); g.restore();
     if (!s.go && !over(s) && g.px > .3) this.ways(g, s, pal);
   },
-  ways(g, s) { const m = s.m, x = here(s, m, s.t), y = Y(m.r); g.save(); g.translate(x, y - 66); for (const [w, c] of [[17, M.bitumen], [9, M.shell]]) line(g, [[-17, 9], [0, -9], [17, 9]], w, c); g.restore(); },
+  ways(g, s) { const m = s.m, x = here(s, m, s.t), y = Y(m.r); g.save(); g.translate(x, y - (g.carve ? 98 : 66)); for (const [w, c] of g.carve ? [[8, mix(M.gold, M.shell, .5)]] : [[17, M.bitumen], [9, M.shell]]) line(g, [[-17, 9], [0, -9], [17, 9]], w, c); g.restore(); },
   over3(g, s, pal, v, now) {
     const m = s.m, w = s.why, coat = M.shell, o = { color: coat, rim: M.gold }; if (s.z && !w) return;
     if (w) {
@@ -312,7 +317,7 @@ export default {
       return;
     }
     const p = m.h ? 1 - m.h / H : 1, x = here(s, m, s.t), y = lerp(Y(m.fr), Y(m.r), p), up = leap(m), z = lerp(ground(m.fr), ground(m.r), p) + 46 * up, born = v.born ? clamp((now - v.born) / 180, .2, 1) : 1; let turn = TURN[m.d]; if (v.bump && now - v.bump[0] < 160) turn += .22 * Math.sin((now - v.bump[0]) / 160 * 2 * Math.PI);
-    this.gazelle(crew(g, x, y, turn, .92 * born, z), m.h ? lerp(-.42, .40, p) : 0, m.h ? 1 - p * p * .9 : 0, o); if (!s.go && !over(s) && g.px > .3) { g.at(ground(m.r) + 6, 9); g.glow = .9; this.ways(g, s); g.glow = 0; g.at(); }
+    this.gazelle(crew(g, x, y, turn, 1.04 * born, z), m.h ? lerp(-.42, .40, p) : 0, m.h ? 1 - p * p * .9 : 0, o); if (!s.go && !over(s) && g.px > .3) { g.at(ground(m.r) + 3, 5); g.glow = 1.1; this.ways(g, s); g.glow = 0; g.at(); }
   },
   /** The gazelle: nose: how far it points down; reach: how far its legs are stretched. */
   gazelle(put, nose, reach, o) {
