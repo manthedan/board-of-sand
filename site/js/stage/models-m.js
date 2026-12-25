@@ -86,8 +86,8 @@ function ground(w, h, nx, ny, f, shade) {
 /** Soft hills and hollows, always the same ones. */
 const rough = (x, y) => .5 * sin(x * 3.1 + 1.3 * sin(y * 2.3)) * sin(y * 4.7 + sin(x * 1.9)) + .3 * sin(x * 9.7 + y * 3.3) * sin(y * 11.1 - x * 2.1) + .2 * sin(x * 23 + 2 * sin(y * 7)) * sin(y * 19 + x * 3);
 let P, own = 'crossing '; const geo = o => Object.fromEntries(Object.entries(o instanceof Cut ? { color: o } : o).filter(([, c]) => c.i.length).map(([k, c]) => [k, c.geo()]));
-/** Cut it when it is asked for. f(1), and f(0) for afar if two; paint: a paint of its own, how it is laid on, and when. */
-const cut = (name, f, two = 1, paint, how, order) => { const all = own + name; workshop.cut.set(all, () => { P.model(all, geo(f(1)), two ? geo(f(0)) : null); if (paint) pour(all, paint, how, order); }); };
+/** Cut it when it is asked for. f(1), and f(0) for afar if two; paint: a paint of its own, how it is laid on, and when. Paints are ready at once: a driver that first meets one in the middle of a flight stops the flight. */
+const cut = (name, f, two = 1, paint, how, order) => { const all = own + name, make = () => { P.model(all, geo(f(1)), two ? geo(f(0)) : null); if (paint) pour(all, paint, how, order); }; if (paint) make(); else workshop.cut.set(all, make); };
 
 /* ---------- paints ----------
    Water, dust, breath and shadows are flat sheets that move by the clock of the stone (as in models-f.js). `glow` says when they came. */
