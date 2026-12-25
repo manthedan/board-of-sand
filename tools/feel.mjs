@@ -2,7 +2,7 @@
 import { Page, GAMES } from './laws/page.mjs';
 const reduced = process.argv.includes('reduced'), lit = p => p.until(() => !p.doc.body.classList.contains('dark')), J = JSON.stringify; let bad = 0;
 const row = (name, value, ok, want) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(66), String(value).padEnd(26), ok ? '' : 'wanted ' + want); };
-const open = async (hash, o = {}) => { const p = await Page.open({ hash, reduced, ...o }); await lit(p); await p.run(300); return p; }, centre = p => [p.e.frame.cx, p.e.frame.cy], pct = (a, b) => `${a} of ${b}`;
+const open = async (hash, o = {}) => { const p = await Page.open({ hash, reduced, ...o }); await lit(p); await p.run(300); if (reduced && !p.el('title').hidden) { p.press('begin'); await p.run(60); } return p; }, centre = p => [p.e.frame.cx, p.e.frame.cy], pct = (a, b) => `${a} of ${b}`;
 const rest = p => p.until(() => p.quiet, 20000, 10);
 
 /* ---------- time: a hand that is ahead of the camera ---------- */
