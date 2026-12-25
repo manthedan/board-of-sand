@@ -58,7 +58,7 @@ function dawn(s, at, ctx) {
   for (const { l, who } of darks(s, p)) if (!who.length || l.length <= FEW) { who.forEach(gone); if (who.length) wide = 9; wide = Math.max(wide, l.length); for (const i of l) { s.lit[i] = 1; on[i] = ctx.now + 40 * Math.min(14, Math.max(1, D[i])); } }
   if (wide) { v.wide = ctx.now; ctx.sound('clear', { k: Math.min(6, wide >> 1) }); }
 }
-function light(s, i, ctx) { s.lit[i] = 1; (ctx.v.on ||= {})[i] = ctx.now; ctx.sound('tick'); dawn(s, i, ctx); }
+function light(s, i, ctx) { s.lit[i] = 1; s.at = s.t; (ctx.v.on ||= {})[i] = ctx.now; ctx.sound('tick'); dawn(s, i, ctx); }
 
 /* ---------- the figure with the flame ---------- */
 const LIT = 520, DIM = 410;                                    // how fast it goes, in the light and in the dark
@@ -81,8 +81,10 @@ function turn(s, d, ctx) {
 /* ---------- the demons ----------
    Three of one kind, each with its own way of walking. 0 hunts: it goes where it can be nearest to you. 1 walks its rounds. 2 lies in wait where you are going, crouches, and runs. */
 const pace = (s, b) => (b.k === 0 ? lerp(200, 320, s.h) : b.k === 1 ? lerp(180, 290, s.h) : b.run ? lerp(330, 500, s.h) : lerp(150, 240, s.h));
-const breath = s => lerp(2600, 1200, s.h), rest = s => lerp(2000, 600, s.h), shy = s => 3 + Math.round(2 * s.h);      // how long it takes to blow out a lamp, how long until the next, how far away you have to be
+const breath = s => lerp(2600, 1200, s.h), rest = s => lerp(2000, 600, s.h), STALE = 3000;      // how long it takes to blow out a lamp, how long until the next, after how long without news it loses patience
 const tight = (s, b, p) => flow(p, [b.i], j => !s.lit[j]).reduce((a, x) => a + (x >= 0), 0) <= 6;      // with so little dark around it, it has only one thing in mind
+/** How far away you have to be before it dares to blow. */
+const shy = (s, b, p) => (tight(s, b, p) ? 2 : Math.max(2, 3 + Math.round(2 * s.h) - Math.max(0, Math.floor((s.t - s.at - STALE) / 1500))));
 const held = (s, i) => !s.z && (s.m.i === i || s.m.j === i);      // where you are no lamp goes out
 function wants(s, b, p, ctx) {
   const free = d => { const j = p.at[b.i][d]; return j >= 0 && !s.lit[j] && !s.b.some(o => o !== b && (o.i === j || o.j === j)); }, ways = [0, 1, 2, 3].filter(free), r = ctx.rng, me = s.z ? GATE : s.m.j, was = b.run; b.run = 0;
@@ -90,22 +92,26 @@ function wants(s, b, p, ctx) {
   // the cell of its own dark that lies nearest to there, and the way to it through the dark
   const nearest = to => { const far = flow(p, [to], () => true), mine = flow(p, [b.i], j => !s.lit[j]); let at = b.i; for (const i of p.cells) if (mine[i] >= 0 && far[i] < far[at]) at = i; return at === b.i ? -1 : toward(flow(p, [at], j => !s.lit[j] || j === at)); };
   if (tight(s, b, p) && r.chance(.6)) return -1;
+  const run = b.k === 2 && !s.z ? flow(p, [me], j => !s.lit[j]) : null; if (run && run[b.i] > 0 && run[b.i] <= 5) { const d = toward(run); if (d >= 0) { if (!was) { b.run = 2; b.d = d; return -3; } b.run = 1; return d; } }
+  if (s.t - s.at > STALE) {      // nothing has happened for a while: it loses patience and goes to the next lamp it can blow out. Otherwise the two of you could dance before each other for ever
+    const far = flow(p, [me], () => true), mine = flow(p, [b.i], j => !s.lit[j]), dare = shy(s, b, p); let at = -1; for (const i of p.cells) if (mine[i] >= 0 && far[i] >= dare && (at < 0 || mine[i] < mine[at]) && p.at[i].some(j => j >= 0 && s.lit[j] === 1)) at = i;
+    if (at === b.i) return -1; if (at < 0 && ways.length) return r.pick(ways); const d = at < 0 ? -1 : toward(flow(p, [at], j => !s.lit[j])); if (d >= 0) return d;
+  }
   if (b.k === 0) { if (r.chance(.34 * (1 - s.h)) && ways.length) return r.pick(ways); return nearest(me); }
   if (b.k === 1) { if (ways.includes(b.d) && !r.chance(.2)) return b.d; const on = ways.filter(d => d !== back(b.d)); return on.length ? r.pick(on) : r.chance(.6) ? -1 : ways.length ? ways[0] : -1; }
-  const go = flow(p, [me], j => !s.lit[j]); if (!s.z && go[b.i] > 0 && go[b.i] <= 5) { const d = toward(go); if (d >= 0) { if (!was) { b.run = 2; b.d = d; return -3; } b.run = 1; return d; } }
   let to = me; for (let k = 0; k < 4 && s.m.d >= 0 && p.at[to][s.m.d] >= 0; k++) to = p.at[to][s.m.d]; return r.chance(.25) ? -2 : nearest(to);
 }
 function creep(s, b, d, ctx) {
   const p = plan(s); if (b.c > 0) b.c = Math.max(0, b.c - d);
   if (b.b >= 0) {      // it blows
     if (s.lit[b.b] !== 1) { b.b = -1; return; } b.t -= d; if (b.t > 0) return;
-    if (!held(s, b.b)) { s.lit[b.b] = 0; (ctx.v.on ||= {})[b.b] = -ctx.now; ctx.sound('slide'); } b.b = -1; b.t = 0; b.c = Math.round(rest(s)); return;
+    if (!held(s, b.b)) { s.lit[b.b] = 0; s.at = s.t; (ctx.v.on ||= {})[b.b] = -ctx.now; ctx.sound('slide'); } b.b = -1; b.t = 0; b.c = Math.round(rest(s)); return;
   }
   if (b.w > 0) { b.w = Math.max(0, b.w - d); return; }
   if (b.i === b.j) {
     const w = wants(s, b, p, ctx); if (w >= 0) { b.d = w; b.j = p.at[b.i][w]; b.p = 0; } else {
       if (w === -1 && !b.c) {
-        const far = flow(p, [s.z ? GATE : s.m.j], () => true), l = far[b.i] < (tight(s, b, p) ? 2 : shy(s)) ? [] : [b.d, 0, 1, 2, 3].filter(e => e >= 0 && s.lit[p.at[b.i][e]] === 1 && !s.b.some(o => o.b === p.at[b.i][e]));
+        const far = flow(p, [s.z ? GATE : s.m.j], () => true), l = far[b.i] < shy(s, b, p) ? [] : [b.d, 0, 1, 2, 3].filter(e => e >= 0 && s.lit[p.at[b.i][e]] === 1 && !s.b.some(o => o.b === p.at[b.i][e]));
         if (l.length) { const e = b.k === 1 ? l[0] : l.reduce((a, c) => (far[p.at[b.i][c]] < far[p.at[b.i][a]] ? c : a)); b.b = p.at[b.i][e]; b.d = e; b.t = Math.round(breath(s)); return; }
       }
       b.w = w === -3 ? Math.round(lerp(520, 260, s.h)) : 120; return;
@@ -143,7 +149,7 @@ function think(s) {
     const v = gain / (when.get(i) / 230 + 1.5); if (v > top) { top = v; best = way.at(-1); }
   }
   if (best === null) {
-    const F = s.b.map(b => flow(p, [nest(b)], () => true)), far = s.b.map(b => (tight(s, b, p) ? 2 : shy(s) + 1)); top = 1e9; for (const i of q) if (s.lit[i]) { const v = F.reduce((a, D, k) => a + (D[i] < far[k] ? 2 * (far[k] - D[i]) : Math.max(0, D[i] - far[k] - 2)), 0) + when.get(i) / 900; if (v < top) { top = v; let j = i; while (j !== at && from.get(j) !== at) j = from.get(j); best = j; } }
+    const F = s.b.map(b => flow(p, [nest(b)], () => true)), far = s.b.map(b => { const n = shy(s, b, p); return n > 2 ? n + 1 : 2; }); top = 1e9; for (const i of q) if (s.lit[i]) { const v = F.reduce((a, D, k) => a + (D[i] < far[k] ? 2 * (far[k] - D[i]) : Math.max(0, D[i] - far[k] - 2)), 0) + when.get(i) / 900; if (v < top) { top = v; let j = i; while (j !== at && from.get(j) !== at) j = from.get(j); best = j; } }
     if (best === null) best = p.at[at].find(j => j >= 0 && s.lit[j]) ?? at;
   }
   return best === at ? -1 : p.at[at].indexOf(best);
@@ -151,7 +157,7 @@ function think(s) {
 
 /* ---------- dealing ---------- */
 function fresh(rng, hard) {
-  const x = carve(rng, Math.round(42 + 13 * hard)), s = { h: Math.round(hard * 100) / 100, x, lit: Array(N * N).fill(0), t: 0, go: 0, lives: 3, z: 0, why: null, m: start(), b: [] }, p = plan(s); s.lit[GATE] = 2;
+  const x = carve(rng, Math.round(42 + 13 * hard)), s = { h: Math.round(hard * 100) / 100, x, lit: Array(N * N).fill(0), t: 0, at: 0, go: 0, lives: 3, z: 0, why: null, m: start(), b: [] }, p = plan(s); s.lit[GATE] = 2;
   const n = hard < .25 ? 2 : hard < .75 ? 3 : 4, D = flow(p, [GATE], () => true), far = rng.shuffle(p.cells.filter(i => D[i] >= 6)).sort((a, b) => D[b] - D[a]), took = [];
   for (let k = 0; k < n; k++) { const i = far.find(i => took.every(j => Math.abs(i % N - j % N) + Math.abs(((i / N) | 0) - ((j / N) | 0)) >= (hard > .7 ? 3 : 4))) ?? far.find(i => !took.includes(i)); took.push(i); s.b.push(demon(k, k % 3, i, rng.int(4))); }
   return s;
