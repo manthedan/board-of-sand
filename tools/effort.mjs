@@ -18,6 +18,7 @@ export const HAND = {
   // the second twenty. In those that ask for a sure hand, how often one try is won is a guess as well: the hand that plays here never misses
   babel: o => [o.k * 1.8, lerp(.95, .45, o.x)], ziggurat: o => [o.k * lerp(1.1, 1.3, o.x), lerp(.92, .35, o.x)], pinball: o => [lerp(28, 60, o.x), lerp(.95, .6, o.x)], billiards: o => [o.k * 1.5 * 9, lerp(.97, .6, o.x)],
   beams: o => [o.k * lerp(2.5, 6, o.x) + 5, 1], lyre: o => [o.k * 1.0 + 6, lerp(.97, .6, o.x)], locusts: o => [o.k * 1.0, lerp(.95, .4, o.x)], stars: o => [o.k * 1.1, lerp(.95, .45, o.x)],
+  backgammon: o => [o.k * 3, o.w], fleet: o => [o.k * 2.6, o.w],
 };
 const AT = [0, .25, .5, .75, 1], FINE = Array.from({ length: 21 }, (_, i) => i / 20), mean = l => l.reduce((a, b) => a + b, 0) / l.length;
 /** The time a board of this game takes at its own hardness x: seconds until it is won, and the chance of winning one try. */
