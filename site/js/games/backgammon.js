@@ -255,7 +255,7 @@ const game = {
       if (w) { walk(s, s.sel, w[1], ctx); return true; } if (i < 0 || !l.some(m => m[0] === p)) return choose(-1);
     }
     if (i >= 0 && p) {
-      const m = l.filter(o => o[0] === p), to = [...new Set(m.map(o => o[2]))]; if (!m.length) return no(s.a.includes(BAR) && p !== BAR ? 'Your man on the bar has to come in first.' : p <= HOME && s.a.some(q => q > HOME) && left(s).every(d => p - d <= 0) ? 'He can leave the board when all your men are in the row on your side.' : 'He cannot go there with these dice.');
+      const m = l.filter(o => o[0] === p), to = [...new Set(m.map(o => o[2]))]; if (!m.length) return no(s.a.includes(BAR) && p !== BAR ? 'Your man on the bar has to come in first.' : p <= HOME && s.a.some(q => q > HOME) && left(s).every(d => p - d <= 0) ? 'He can leave the board when all your men are in the row on your side.' : 'He cannot move with these dice.');
       if (to.length > 1) return choose(i); walk(s, i, [Math.min(...m.map(o => o[1]))], ctx); return true;
     }
     if (p < 0) return false; const from = [...new Set(l.filter(o => o[2] === p).map(o => o[0]))]; if (from.length !== 1) return from.length ? no('More than one of your men can go there. Tap the one you mean.') : false;      // a point: the only man who can go there goes
