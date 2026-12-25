@@ -179,6 +179,13 @@ The whole labyrinth (and for the well, see The descent):
   is a place, nothing is forgotten) on the real page with a pretended clock. 30 s; deep, 10 min. `tools/interrupt.mjs`: the same in a real browser.
 - `node tools/fit.mjs [folder]`: every game on 16 screens: words, buttons and board inside the window and clear of each other.
 - `node tools/keys.mjs`: the game from the first board on with a keyboard and nothing else.
+- `xvfb-run -a node tools/others.mjs [webkit firefox]`: the same game in the engines of Safari and Firefox. `BY=webkit` in front of most other tools does it too.
+- `node tools/offline.mjs [chromium webkit firefox]`: without a network; a new version behind the old one; half a version. `node tools/seal.mjs` writes the
+  list in `site/sw.js` and has to be run after every change to `site/`; `tools/deploy.mjs` refuses to go on if it is not true.
+- `node tools/sent.mjs`: the Share button, and a stranger who opens a link to a board. `node tools/oldsave.mjs [commit]`: a labyrinth begun in an older version, opened in this one.
+- `node tools/promo.mjs share | lamps | icons`: the picture a link shows and the icons, made from the game itself, into `site/share/`.
+- `node tools/film.mjs fall [w=1920 h=1080 fps=60 dpr=2] [out=…]`: the film, drawn frame by frame on a held clock, with the game's own sounds to the same clock.
+- `node tools/deploy.mjs`: checks, puts `site/` where people play it, then looks at it there (`tools/live.mjs`). `node tools/deploy.mjs preview` on another branch gives that branch an address of its own.
 - `node --no-warnings --experimental-vm-modules tools/feel.mjs [reduced]`: how it feels in the hand, in numbers: presses that come before the camera
   or the other side is ready, fingers that slip or miss, a flight hurried or turned round. `tools/grip.mjs [folder]`: the same hands in a real browser.
 - `node tools/chaos.mjs <seconds> <seed> [flat]`: a visitor with bad manners and worse luck.

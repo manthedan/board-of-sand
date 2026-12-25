@@ -1,5 +1,6 @@
-import { open } from '../tools/browser.mjs';
-// git archive <old commit> site | tar -x -C shots/before   first, then: node tools/oldsave.mjs
+import fs from 'node:fs'; import { execSync } from 'node:child_process'; import { open } from '../tools/browser.mjs';
+// node tools/oldsave.mjs [commit of the version before]      the version before is taken out of the repository, into shots/before
+const OLD = process.argv[2] || 'a222b7d'; fs.rmSync('shots/before', { recursive: true, force: true }); fs.mkdirSync('shots/before', { recursive: true }); execSync(`git archive ${OLD} site | tar -x -C shots/before`);
 // a save made by the version before, opened by this one. Some of the visitors have already been in the cell where the well is now.
 for (const [name, seed] of [['a', 1], ['b', 2], ['c', 3]]) {
   const { p, errors, close, base } = await open({ url: '/shots/before/site/index.html?flat#mixed-6', w: 1200, h: 800, wait: 500 });

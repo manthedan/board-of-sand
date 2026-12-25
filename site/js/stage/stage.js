@@ -51,7 +51,7 @@ export class Stage extends Engine {
   context(canvas) {
     const r = this.r3 = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
-    const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+    const gl = r.getContext(), info = !/Firefox/.test(navigator.userAgent) && gl.getExtension('WEBGL_debug_renderer_info'), name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '';
     this.low = /swiftshader|llvmpipe|software/i.test(name) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
     const S = this.scene = new THREE.Scene(); S.background = new THREE.Color('#0b0d16'); S.environment = environment(r); S.environmentIntensity = .62;
     this.lamps = lamps(S, this.low ? 1024 : 2048);

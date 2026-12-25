@@ -1,5 +1,8 @@
 /* Layout: the labyrinth fills the window. Words sit over the dimmed outer boards,
    strung on a red thread at the left (above and below the board on a phone). */
+/* Piazzolla by Juan Pablo del Peral, Huerta Tipográfica: fonts/OFL.txt */
+@font-face { font-family: Piazzolla; font-weight: 400 800; font-display: swap; src: url(../fonts/piazzolla.woff2) format("woff2"); }
+@font-face { font-family: Piazzolla; font-style: italic; font-weight: 400 600; font-display: swap; src: url(../fonts/piazzolla-italic.woff2) format("woff2"); }
 :root {
   --bitumen: #17120f;
   --shell: #ece4d3;
@@ -27,6 +30,11 @@ button:focus-visible, .keys #world:focus-visible { outline: 2px solid var(--gold
 .where { position: fixed; left: var(--edge); top: max(22px, env(safe-area-inset-top)); width: 256px; pointer-events: none; transition: opacity .8s; }
 .where button { pointer-events: auto; }
 .mark { font-weight: 700; font-size: 17px; letter-spacing: .01em; }
+/* to send this board to somebody: at the end of the first line, and the words flow around it */
+#share { float: right; position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; margin: -4px 0 4px 10px; min-height: 32px; padding: 0 10px 1px 8px; border-radius: 4px; background: rgb(23 18 15 / .5); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .2); color: var(--quiet); font-weight: 600; font-size: 14px; transition: color .12s, box-shadow .12s, opacity .8s; }
+#share::after { content: ""; position: absolute; inset: -7px -6px; }      /* easier to hit than it looks */
+#share:hover, #share:focus-visible { color: var(--shell); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .6); }
+#share svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 #thread { list-style: none; padding: 34px 0 0 0; margin-top: 12px; position: relative; -webkit-mask: linear-gradient(transparent, #000 56px); mask: linear-gradient(transparent, #000 56px); }
 #thread li { position: relative; padding: 0 0 13px 24px; font-size: 15px; line-height: 1.25; color: var(--quiet); }
@@ -117,7 +125,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #inside.on, #say.on { opacity: 1; }
 #say { font-weight: 650; font-size: 18px; box-shadow: inset 0 -3px 0 var(--gold); z-index: 2; }
 
-.opening .controls, .opening #thread, .opening .here { opacity: 0; visibility: hidden; }
+.opening .controls, .opening #share, .opening #thread, .opening .here { opacity: 0; visibility: hidden; }
 /* the first thing anybody sees: a board and a sentence */
 .opening .mark, .opening .veil { opacity: 0; }
 .opening #say { left: 50%; bottom: auto; top: var(--under, 90vh); transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 24px); padding: .5em min(2.2em, 5vw) .6em; background: radial-gradient(closest-side, rgb(12 7 4 / .74), rgb(12 7 4 / .5) 55%, transparent); box-shadow: none; font-size: clamp(23px, 3.6vmin, 38px); line-height: 1.15; font-weight: 600; letter-spacing: -.012em; color: #fbeed6; text-shadow: 0 1px 2px rgb(10 5 2 / .9), 0 0 .9em rgb(10 5 2 / .8); transition: opacity .35s; }
@@ -234,6 +242,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .low .veil { width: calc(var(--col) + 40px); }
 .low .where, .low .controls { width: min(256px, calc(var(--col) - var(--edge) - 10px)); }
 .low .where { top: 10px; }
+.low #share { min-height: 28px; padding: 0 7px; } .low #share span { display: none; } @media (max-width: 359px) { #share { padding: 0 8px; } #share span { display: none; } }
 .low h1 { font-size: 22px; letter-spacing: -.008em; }
 .low #rule, .low #stake, .low #way { margin-top: 3px; font-size: 14px; line-height: 1.22; }
 .low #law { margin-top: 4px; font-size: 13px; line-height: 1.22; }

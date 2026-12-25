@@ -1,0 +1,23 @@
+// The game in the other browsers: the opening, the title, a fall and a climb, moves on several games, the atlas, the link to a board.
+// xvfb-run -a node tools/others.mjs [firefox webkit chromium]      pictures in shots/w/. Slow: these browsers draw on the processor here.
+import { open } from './browser.mjs'; const list = process.argv.slice(2); let faults = 0;
+for (const by of list.length ? list : ['webkit', 'firefox']) {
+  const phone = by === 'webkit', [w, h] = phone ? [320, 568] : [820, 560], { p, errors, close, base } = await open({ url: '/site/index.html', w, h, touch: phone, by, wait: 0 }), shot = n => p.screenshot({ path: `shots/w/${by}-${n}.png` }), t0 = Date.now();
+  const say = (n, ok, ...x) => { if (!ok) faults++; console.log(by.padEnd(9), ((Date.now() - t0) / 1000).toFixed(0).padStart(4) + ' s', ok ? '  ' : 'NO', n, ...x); }, until = (f, ms = 90000) => p.waitForFunction(f, null, { timeout: ms, polling: 250 }).then(() => true, () => false);
+  say('it lights up', await until(() => window.sand && !document.body.classList.contains('dark'), 180000)); say('in three dimensions', await p.evaluate(() => sand.engine.constructor.name === 'Stage'));
+  // the last lamp, by hand
+  await until(() => sand.engine.settled && !sand.engine.lock); await p.waitForTimeout(1500); await shot('opening'); let titled = false;
+  for (let i = 0; i < 40 && !titled; i++) { const q = await p.evaluate(() => { const e = sand.engine; if (e.lock || !e.settled || sand.mem.begun) return null; const a = e.hint?.a || e.askHint(); if (!a?.slot) return a ? { x: innerWidth / 2, y: innerHeight / 2 } : null; const m = e.cellM(e.cam.place.core, a.slot), s = e.toScreen(m[0] * 500 + m[2] * 500 + m[4], m[1] * 500 + m[3] * 500 + m[5]); return { x: s[0] / e.dpr, y: s[1] / e.dpr }; }); if (q) phone ? await p.touchscreen.tap(q.x, q.y) : await p.mouse.click(q.x, q.y); await p.waitForTimeout(1500); titled = await p.evaluate(() => !document.getElementById('title').hidden); }
+  say('the opening leads to the title', titled); await p.waitForTimeout(6000); await shot('title'); await p.locator('#begin').click(); say('play', await until(() => !document.body.classList.contains('opening') && sand.engine.settled));
+  // a few games, played by themselves, each with a fall and a climb
+  for (const at of ['mixed-7', 'mixed-9', 'mixed-10', 'mixed-13', 'mixed-18', 'mixed-22']) {
+    await p.evaluate(a => { location.hash = '#' + a; }, at); await until(() => sand.engine.settled && !sand.engine.lock); await p.waitForTimeout(700); const r = await p.evaluate(async () => { const e = sand.engine, c = e.cam.place.core, n = c.n; for (let i = 0; i < 3; i++) { const a = !c.over && c.game.auto(c.s, e.ctx(c, true).rng); if (a) e.play(a); await new Promise(ok => setTimeout(ok, 300)); } return { type: c.type, played: c.n > n, over: c.over }; });
+    await until(() => sand.engine.settled && !sand.engine.lock); await p.evaluate(() => { const e = sand.engine; e.dive(e.slotToward(null, 'up')); }); const fell = await until(() => sand.engine.settled && !sand.engine.lock); await p.waitForTimeout(800); await shot(at); await p.locator('#climb').click(); const out = await until(() => sand.engine.settled && !sand.engine.lock); say(at + ' ' + r.type, (r.played || r.over) && fell && out, (r.played || r.over) && fell && out ? '' : JSON.stringify({ ...r, fell, out }));
+  }
+  await p.locator('#atlas').click(); await p.waitForTimeout(3000); await shot('atlas'); await p.locator('#leaf-games').click(); await p.waitForTimeout(2500); await shot('games'); say('the atlas', await p.evaluate(() => document.querySelectorAll('#cards li').length > 18)); await p.locator('#book-close').click();
+  say('the letters are ours', await p.evaluate(() => document.fonts.check('700 20px Piazzolla') && [...document.fonts].some(f => f.status === 'loaded')));
+  // with a link from a friend
+  const q = await p.context().browser().newContext({ viewport: { width: w, height: h } }).then(c => c.newPage()); q.on('pageerror', e => errors.push(String(e))); await q.goto(base + '/site/index.html#mixed-12'); const met = await q.waitForFunction(() => window.sand && !document.getElementById('title').hidden, null, { timeout: 180000 }).then(() => true, () => false); await q.waitForTimeout(5000); await q.screenshot({ path: `shots/w/${by}-sent.png` }); say('a stranger with a link meets the title over that board', met && await q.evaluate(() => sand.engine.cam.place.core.addr === '12'));
+  const bad = [...new Set(errors)].filter(e => !/JavaScript Warning|GPU stall/.test(e)); say('no errors', !bad.length, bad.slice(0, 5).join(' | ')); await close();
+}
+console.log(faults ? faults + ' faults' : 'all fine'); process.exit(faults ? 1 : 0);
