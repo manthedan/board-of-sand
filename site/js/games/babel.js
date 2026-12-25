@@ -33,13 +33,13 @@ function mend(s, i) {
 const DEEP = mix(INK, CLAY, .18), DARK = mix(INK, M.slate, .5), FIRE = mix(CLAY, SHELL, .45), DUST = mix(SHELL, CLAY, .5), ROPE = mix(CLAY, SHELL, .3), SKIN = mix(CLAY, INK, .35), BRONZE = mix(mix(GOLD, CLAY, .45), INK, .32), WOOD = mix(CLAY, INK, .45);
 const HUES = [mix(CLAY, INK, .38), mix(CLAY, INK, .24), mix(CLAY, SHELL, .18), DARK, mix(CLAY, GOLD, .22), mix(M.carnelian, INK, .16), mix(M.malachite, INK, .1), M.turquoise, M.lapis, SHELL];      // clay below, and then a colour for each of the seven wanderers of the sky
 const deep = i => (i ? 58 : 84), sky = pal => mix(mix(pal.bg, M.carnelian, .16), M.slate, .34), LAMP = i => [76 + i * 54, i === 1 ? 136 : 118], LAST = 640;
-const FOLK = [[62, 0], [98, 1], [150, 2], [842, 1], [884, 0], [938, 2]];
+const HOUSES = [[70, 1, 1], [132, .8, 2], [930, 1.05, 2], [866, .78, 1]], FOLK = [[62, 0], [98, 1], [150, 2], [842, 1], [884, 0], [938, 2]];
 const S = (g, name, x, y, z, color, rim = color, o) => g.solid('babel ' + name, { x, y, z, s: 100, color, rim, ...o });
 const parse = (s, id) => (id[1] === '0' ? 0 : s.t.findIndex(t => t[3] === id));
 /** The tower gives a little when something lands on it, and the storeys under it a moment later. */
 const jolt = (v, now, i) => { const j = v.jolt; if (!j || v.calm) return 0; const t = (now - j.t0) / 1000 - max(0, j.i - i) * .022; return t < 0 || t > .4 ? 0 : j.k * exp(-t * 11) * sin(t * 34); };
 /** Where each storey is to be seen now: [middle, upper edge]. */
-function seen(s, v, now, i) { const t = s.t[i], f = v.fall; let x = t[0], y = top(i) + jolt(v, now, i); if (f && f.id === t[3] && now < f.t1 && !v.calm) { const p = clamp((now - f.t0) / (f.t1 - f.t0)), q = f.slow ? ss(0, .55, p) : p; x = f.x + (t[0] - f.x) * (f.slow ? q : ss(.5, 1, p)); y = top(i) - HANG * (1 - (f.slow ? ss(.55, 1, p) ** 2 : p * p)); } return [x, y]; }
+function seen(s, v, now, i) { const t = s.t[i], f = v.fall; let x = t[0], y = top(i) + jolt(v, now, i); if (f && f.id === t[3] && now < f.t1 && !v.calm) { const p = clamp((now - f.t0) / (f.t1 - f.t0)), q = f.slow ? ss(0, .55, p) : p; if (f.slow || t[4]) x = f.x + (t[0] - f.x) * (f.slow ? q : ss(.5, 1, p)); y = top(i) - HANG * (1 - (f.slow ? ss(.55, 1, p) ** 2 : p * p)); } return [x, y]; }
 /** And the one on the crane. */
 const swung = (s, v, now) => { const p = v.calm ? 1 : ss(0, REST + 90, now - (v.hung ?? -1e9)), q = s.e && !v.calm ? clamp((now - (v.born ?? now)) / 7600) : 0; return [hx(s) + 5 * sin(q * PI * 6), top(s.t.length) - HANG - 26 * (1 - p), p]; };
 
@@ -55,7 +55,7 @@ function shard(s, v, now, a, b, y, i, dir, wait) {
   const w = b - a, x = (a + b) / 2, f = { t0: now + wait, x, y: y + H / 2, w, dir, c: HUES[i], z: deep(i) + 34 }; let t = 0; for (; t < 1.4; t += .01) { const [X, Y] = whereto(f, t), k = s.t.findLastIndex((u, j) => j < i && abs(X - u[0]) < u[1] / 2); if (Y + 20 > (k < 0 ? GROUND : top(k)) && t > .2) break; }
   f.T = t; (v.falls ||= []).push(f); if (v.falls.length > 5) v.falls.shift(); v.busy = now + wait + t * 1000;
 }
-const whereto = (f, t) => [f.x + f.dir * (38 * t + 250 * t * t), f.y + 40 * t + 1050 * t * t, f.dir * (1.1 * t + 6.5 * t * t)];
+const whereto = (f, t) => (t < 0 ? [f.x, f.y - HANG * (1 - (1 + t * 1000 / FALL) ** 2), 0] : [f.x + f.dir * (38 * t + 250 * t * t), f.y + 40 * t + 1050 * t * t, f.dir * (1.1 * t + 6.5 * t * t)]);      // first it falls with its storey
 function fling(v, t0, n, x, y, c, z, wide, up, size, spread = 10) { const L = v.bits ||= []; if (L.length > 110) L.splice(0, 50); v.busy = max(v.busy || 0, t0); for (let i = 0; i < n; i++) { const h = q => { const e = sin((v.luck = (v.luck || 0) + 1) * 12.9898 + q) * 43758.5453; return e - floor(e); }; L.push({ t0, x: x + (h(1) - .5) * 2 * spread, y, dx: (h(2) - .5) * 2 * wide, dy: -up * (.3 + h(3)), z, s: size * (.55 + .8 * h(4)), a: h(5) * 6, c }); } }
 
 export default {
@@ -89,8 +89,8 @@ export default {
   },
   /** Houses, palms, and people who look up. */
   town(g, v, now, night) {
-    const joy = v.joy && !v.calm ? now - v.joy : 1e9; if (g.carve) { for (const [x, k, c] of [[70, 1, 0], [132, .8, 1], [930, 1.05, 1], [866, .78, 0]]) S(g, 'house', x, GROUND, 0, HUES[1 + c], INK, { s: 100 * k }); for (const [x, k] of [[172, 1], [826, 1.1], [46, .8]]) S(g, 'palm', x, GROUND, 8, M.malachite, WOOD, { s: 100 * k }); }
-    else if (fine(g, 60, 8)) for (const [x, w, h, c] of [[70, 74, 52, 1], [132, 52, 40, 2], [930, 60, 54, 2], [866, 58, 40, 1]]) { g.fillStyle = HUES[c]; g.fillRect(x - w / 2, GROUND - h, w, h); g.fillStyle = INK; g.fillRect(x - 6, GROUND - 24, 12, 24); }
+    const joy = v.joy && !v.calm ? now - v.joy : 1e9; if (g.carve) { for (const [x, k, c] of HOUSES) S(g, 'house', x, GROUND, 0, HUES[c], INK, { s: 100 * k }); for (const [x, k] of [[172, 1], [826, 1.1], [46, .8]]) S(g, 'palm', x, GROUND, 8, M.malachite, WOOD, { s: 100 * k }); }
+    else if (fine(g, 60, 8)) for (const [x, k, c] of HOUSES) { g.fillStyle = HUES[c]; g.fillRect(x - 35 * k, GROUND - 52 * k, 70 * k, 52 * k); g.fillStyle = INK; g.fillRect(x - 6, GROUND - 24, 12, 24); }
     for (const [x, k] of FOLK) { const t = joy - k * 70, up = t > 0 && t < 900, y = GROUND + 12 - (up ? 20 * abs(sin(t / 900 * PI * 3)) : 0), c = [SHELL, M.carnelian, M.turquoise][k]; if (g.carve) S(g, 'folk' + (up ? ' up' : ''), x, y + 8, 30, c, SKIN); else if (fine(g, 30, 5)) { poly(g, [[x - 8, y], [x + 8, y], [x + 4, y - 20], [x - 4, y - 20]], c); disc(g, x, y - 25, 5, SKIN); } }
   },
   crane(g, s, v, now) {
@@ -102,13 +102,13 @@ export default {
   cell(g, s, k) { if (!g.carve) return tile(g, 0, 0, 1000, 1000, mix(k.tint, INK, .3), k.i, 60); g.solid('babel gate', { z: 0, color: shade(k.tint, k.i === 9 ? -.08 : .06), rim: k.i === 8 ? SHELL : k.i < BASE ? M.turquoise : M.lapis }); g.top = 60; g.brim = 190; },
   face(g, s, k) { if (g.carve) return; g.fillStyle = k.i === 8 ? SHELL : M.lapis; g.beginPath(); g.roundRect(0, 0, 1000, 1000, [420, 420, 20, 20]); g.roundRect(110, 110, 780, 890, [330, 330, 0, 0]); g.fill('evenodd'); },
   over(g, s, pal, v, now) {
-    for (const f of v.falls || []) { const t = (now - f.t0) / 1000; if (t <= f.T) bricks(g, f, max(0, t)); }
+    for (const f of v.falls || []) { const t = (now - f.t0) / 1000; if (t <= f.T && t > -FALL / 1000) bricks(g, f, t); }
     for (const b of v.bits || []) { const t = (now - b.t0) / 1000; if (t < 0 || t * 1000 > LAST) continue; const x = b.x + b.dx * t, y = min(GROUND + 20, b.y + b.dy * t + 520 * t * t), q = b.s * (1 - ss(.5, 1, t * 1000 / LAST)); if (q < .6) continue; if (g.carve) g.solid('ziggurat crumb', { x, y, z: b.z, s: q, color: b.c, turn: b.a + t * 7 }); else disc(g, x, y, q * .42, b.c); }
   },
 
   act(s, a, ctx) {
     if (over(s)) return false; const v = ctx.v, now = ctx.now; if (a.step) { this.fall(s, tip(s)[0] + (a.x || 0), ctx, true); return true; }
-    if (!(a.type === 'press' || a.type === 'tap' || a.type === 'swipe' && a.dir === 'down' || a.type === 'key' && this.keys.includes(a.key))) return false; v.idle = 0;
+    if (!['press', 'tap'].includes(a.type) && !this.keys.includes(a.key ?? a.dir)) return false; v.idle = 0;
     if (!s.e && (v.tk === undefined || now - v.tk > 600)) { v.tk = now; ctx.sound('tick'); return true; }      // after a while away the first touch sets it swinging again
     if (now >= (v.hung ?? -1e9) + 60) this.fall(s, hx(s), ctx); return true;      // the second half of a double tap is not meant for the next one
   },

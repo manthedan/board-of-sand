@@ -19,7 +19,7 @@ const kind = (s, k, c) => (k < 0 || k > TOP || c < 0 || c >= N ? '.' : s.w[k][c]
 /** How long ago a brittle block was stepped on, ms; 0 if it is whole. */
 const worn = (s, id) => { const n = s.r[id]; if (n === undefined) return 0; const t = (s.n - n) * MS; return t < s.u + BACK ? t + 1 : 0; };
 const gone = (s, k, c) => worn(s, idOf(k, c)) > s.u;
-const solid = (s, k, c) => { const t = kind(s, k, c); return t !== '.' && t !== '_' && !(t === 'c' && gone(s, k, c)); };
+const solid = (s, k, c) => { const t = kind(s, k, c); return !'._'.includes(t) && !(t === 'c' && gone(s, k, c)); };
 /** Where a scorpion is and which way it walks, by the clock alone. z: terrace, from, to, where it began, units a step, alive. */
 function crawl(z, n) { const w = z[2] - z[1], p = (z[3] + n * z[4]) % (2 * w); return p < w ? [z[1] + p, 1] : [z[2] + w - p, -1]; }
 const prowled = (s, k, x, d = 30) => s.z.some(z => z[5] && z[0] === k && x > z[1] - d && x < z[2] + d);
@@ -83,7 +83,7 @@ function knock(s, k, c, see) {
 /* ---------- how it plays itself, and how a way is proved ---------- */
 /** Every safe place on the way from the first block to the door: [x, y, terrace, column]. */
 function stops(s) {
-  const out = []; for (let k = 0; k <= TOP; k++) { const d = way(s, k); for (let i = k; i < N - k; i++) { const c = d > 0 ? i : N - 1 - i, h = stair(s, k, c), x = mid(c), t = kind(s, k, c); if (k === TOP && (x - DOOR) * d > -C * .6) { out.push([DOOR, floor(k), k, c]); return out; } if (h) out.push([x, floor(k) - h * C, k, c]); else if (t !== '_' && t !== '.' && t !== 'c' && t !== 'p' && !prowled(s, k, x)) out.push([x, floor(k), k, c]); } }
+  const out = []; for (let k = 0; k <= TOP; k++) { const d = way(s, k); for (let i = k; i < N - k; i++) { const c = d > 0 ? i : N - 1 - i, h = stair(s, k, c), x = mid(c), t = kind(s, k, c); if (k === TOP && (x - DOOR) * d > -C * .6) { out.push([DOOR, floor(k), k, c]); return out; } if (h) out.push([x, floor(k) - h * C, k, c]); else if (!'._cp'.includes(t) && !prowled(s, k, x)) out.push([x, floor(k), k, c]); } }
   return out;
 }
 const far = (s, x, k) => k * 2000 + (way(s, k) > 0 ? x : 1000 - x);
