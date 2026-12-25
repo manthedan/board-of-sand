@@ -35,12 +35,15 @@ import gems from './gems.js';
 const LIST = [[ur, 1.3], [chess, 1.4], [cube, 1.4], [tetris, 1.4], [g2048, 1.2], [mancala, 1.1], [tictactoe, .7], [lights, .7], [snake, .9],
   [fifteen, 1], [mines, 1.1], [nonogram, .9], [reversi, 1.1], [four, 1], [pegs, .9], [hanoi, .8], [sokoban, 1.1], [maze, 1.1]];
 
-/** Those that came later. They stand in for some of the boards above and leave the rest where they were (World.pickType). */
-const NEW = [[word, 1.1], [kin, .7], [sudoku, 1.1], [towers, 1], [canals, 1.1], [bridges, 1], [mahjong, 1.1], [patience, 1], [morris, 1], [hex, 1], [bricks, .9], [gems, 1]].filter(([g]) => g);
+/** Those that came later, round by round. Each round stands in for some of the boards there were and leaves the rest where they lay (World.pickType). A round that people have played in is closed: to add games, begin another. */
+const NEW = [[[word, 1.1], [kin, .7], [sudoku, 1.1], [towers, 1], [canals, 1.1], [bridges, 1], [mahjong, 1.1], [patience, 1], [morris, 1], [hex, 1], [bricks, .9], [gems, 1]]];
 
-export const GAMES = Object.fromEntries([...LIST, ...NEW].map(([g]) => [g.id, g]));
+const ALL = [...LIST, ...NEW.flat()];
+export const GAMES = Object.fromEntries(ALL.map(([g]) => [g.id, g]));
 export const WELL = well;      // a board, but not a game: it is in none of these lists
-export const IDS = [...LIST, ...NEW].map(([g]) => g.id);
+export const IDS = ALL.map(([g]) => g.id), OFTEN = ALL.map(([, w]) => w);
 export const FIRST = LIST.map(([g]) => g.id), WEIGHTS = LIST.map(([, w]) => w);      // the eighteen that have a shaft in the well
-export const LATER = NEW.map(([g]) => g.id), LATER_WEIGHTS = NEW.map(([, w]) => w);
-export const SHARE = .4;      // of all boards: how many are newcomers
+/** share: how many of all boards the games of a round have taken over. salt: what sets its dice apart from those of the other rounds. */
+export const ROUNDS = NEW.map((l, i) => ({ ids: l.map(([g]) => g.id), weights: l.map(([, w]) => w), share: [.4][i], salt: i ? i + 1 : '' }));
+/** What a game is called in an address, where that is not its id. */
+export const PLACES = { tetris: 'stones', sokoban: 'storehouse' };

@@ -51,7 +51,11 @@ Games that came after the first eighteen also have:
   types: true,              // optional: letters are typed on this board. a to z come as {type:'key', key}, before the page takes E, H, R and M; with Shift they are the page's
   sign(g, ink, gap)         // the mark of the game in a square of 1000, like those in signs.js: few strong shapes in one colour, legible at 24 px
 ```
-They stand in the list `NEW` of `games/index.js`. Which game lies at an address never changes for a board that has been played (`World.pickType`, `World.old`).
+They stand in the list `NEW` of `games/index.js`, round by round. **Rounds**: 0 is the first eighteen games, and every round after it takes over a share of the boards (`World.pickType`, `World.taken`).
+A board stays in the round it was played in (`World.settle`, kept in `mem.worlds.mixed.stay`), and an address says which rounds its boards belong to (`World.rounds`): `#mixed1-12-c4`, or a figure for each board from
+the outermost in, the last standing for the rest. `#mixed-12-c4` is from before the second round, `mixed9-` in the tools means the newest. So a link never leads to another board, however many games have come since.
+A round people have played in is closed: more games are another round. `node tools/rounds.mjs` holds all that, with a round nobody has seen yet.
+What a game is called in addresses where that is not its id: `PLACES`.
 
 ### slot
 `{ id, x, y, s, tint, label }`: square of side `s`, top-left at x, y. Optional: `m` (an affine
@@ -205,6 +209,7 @@ The whole labyrinth (and for the well, see The descent):
 - `node tools/offline.mjs [chromium webkit firefox]`: without a network; a new version behind the old one; half a version. `node tools/seal.mjs` writes the
   list in `site/sw.js` and has to be run after every change to `site/`; `tools/deploy.mjs` refuses to go on if it is not true.
 - `node tools/sent.mjs`: the Share button, and a stranger who opens a link to a board. `node tools/oldsave.mjs [commit]`: a labyrinth begun in an older version, opened in this one.
+- `node tools/rounds.mjs`: links and old labyrinths after more games have come.
 - `node tools/promo.mjs share | lamps | icons`: the picture a link shows and the icons, made from the game itself, into `site/share/`.
 - `node tools/film.mjs fall [w=1920 h=1080 fps=60 dpr=2] [out=…]`: the film, drawn frame by frame on a held clock, with the game's own sounds to the same clock.
 - `node tools/deploy.mjs`: checks, puts `site/` where people play it, then looks at it there (`tools/live.mjs`). `node tools/deploy.mjs preview` on another branch gives that branch an address of its own.

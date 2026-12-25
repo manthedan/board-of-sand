@@ -5,7 +5,7 @@
 // Nothing is asked of any server: a day is worked out from its date.
 import { World } from './world.js';
 import { Well, GIFTS, NUM, floorsOf } from './descent.js';
-import { GAMES, WEIGHTS, LATER_WEIGHTS } from './games/index.js';
+import { GAMES, OFTEN } from './games/index.js';
 import MONTH, { START, clock, monthOf, idOf, dateOf, weekday, called, monthName, isDay, stateOf, gameOfDay, idsOf } from './games/month.js';
 
 /** Monday is the shallowest, Sunday the deepest. want: how hard, as if so many tablets were home in the well. */
@@ -30,7 +30,7 @@ class Shafts extends Well {
   get home() { return Object.values(this.hub.s.days).filter(d => d.home).length; }
   named(shaft) { return gameOfDay(shaft, this.world.seed); }
   called(shaft) { return super.called(shaft).replace(/^The /, 'the '); }
-  games(shaft) { return [idsOf(monthly(shaft)), [...WEIGHTS, ...LATER_WEIGHTS]]; }
+  games(shaft) { return [idsOf(monthly(shaft)), OFTEN]; }
   found() { return true; }
   plan(shaft) { const { floors, want } = WEEK[weekday(shaft)]; return { day: shaft, floors, T: want, cap: LAMPS, out: 0, dead: [], hints: HINTS, knife: 0, gifts: [], got: {}, offers: {}, rose: {}, fell: {}, tablet: false, over: false, best: 0, won: 0, paid: '' }; }
   run(shaft) { return this.book(shaft).runs[shaft] || (this.plans[shaft] ||= this.plan(shaft)); }

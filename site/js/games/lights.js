@@ -1,4 +1,4 @@
-// Lights Out. Reference module: a pure puzzle with no opponent.
+// Lights. Reference module: a pure puzzle with no opponent.
 import { grid, tray, tile, rosette, disc, mix, shade, M, fine, fade } from '../lib.js';
 
 const TOP = 90;                 // thickness of a tile, in relief
@@ -42,7 +42,7 @@ function key(s) {
 }
 
 export default {
-  id: 'lights', name: 'Lights Out', age: 'New Jersey, 1995',
+  id: 'lights', name: 'Lights', age: 'New Jersey, 1995',
   rule: 'Tap a lamp to flip it and the lamps beside it. Light them all.',
   boonRule: 'Win inside a dark lamp and it lights, without touching its neighbours. Win inside a lit one and its fire leaps to a dark one.',
   relief: { tile: TOP, inset: .95 }, dusk: .72,        // the room goes dark around the lamps

@@ -64,7 +64,7 @@ const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 export const num = n => NUM[n] || (n > 20 && n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUM[n % 10] : '') : n.toLocaleString('en-US'));
 const floor = l => (l === 0 ? 'on the ground floor' : l > 0 ? 'on floor ' + num(l) : l === -1 ? 'one floor underground' : num(-l) + ' floors underground');
-const NOUN = { ur: 'game of Ur', chess: 'chess game', cube: 'cube', tetris: 'Tetris', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'board of lamps', snake: 'snake', fifteen: 'fifteen puzzle', mines: 'minefield', nonogram: 'nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'tower', sokoban: 'warehouse', maze: 'labyrinth' };
+const NOUN = { ur: 'game of Ur', chess: 'chess game', cube: 'cube', tetris: 'falling stones', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'board of lamps', snake: 'snake', fifteen: 'fifteen puzzle', mines: 'minefield', nonogram: 'nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'tower', sokoban: 'storehouse', maze: 'labyrinth' };
 export const nameOf = t => NOUN[t], whereIs = floor;
 const WORTH = { Q: 9, R: 5, B: 3, N: 3, P: 1 }, WORD = { Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
 
@@ -127,7 +127,7 @@ function stats(o) {
   return out;
 }
 
-/** 'a lost game of Tetris', 'a labyrinth'. */
+/** 'a lost game of falling stones', 'a labyrinth'. */
 const some = (t, how = '') => `a ${how}${['tetris', '2048', 'mancala', 'tictactoe', 'snake', 'reversi', 'four', 'pegs'].includes(t) ? 'game of ' : ''}${NOUN[t]}`, times = n => (n === 2 ? 'twice' : num(n) + ' times');
 /** What happened between the floors, if it did. key: so that it is told once, and not again until there is something new to tell. brief: the same in one breath. */
 export function deeds(d) {

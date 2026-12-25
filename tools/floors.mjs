@@ -13,7 +13,7 @@ const errs = (p, how) => { for (const x of p.errors.splice(0)) no('error', x.spl
 const around = p => { const out = []; for (let q = p.e.cam.place, i = 0; i < 40; i++) { q = p.e.up(q); out.push(q.core); } return out; };
 
 /* ---------- the chain and the stake ---------- */
-{ const spots = []; for (let i = 6; i < (long ? 60 : 36); i++) spots.push('mixed-' + i, `mixed-${i}-?`); for (const g of ids) for (let i = 2; i < (long ? 22 : 12); i++) spots.push(`${g}-${i}`, `${g}-${i}-?`);
+{ const spots = []; for (let i = 6; i < (long ? 60 : 36); i++) spots.push('mixed9-' + i, `mixed9-${i}-?`); for (const g of ids) for (let i = 2; i < (long ? 22 : 12); i++) spots.push(`${g}-${i}`, `${g}-${i}-?`);
   for (const at of spots) { const p = await Page.open({ hash: '#' + at.replace('-?', ''), random: spots.indexOf(at) + 2 }); await lit(p); await p.run(200);
     if (at.endsWith('?')) { const s = p.slots(), slot = s[spots.indexOf(at) * 7 % s.length]; p.go(`#${at.slice(0, -2)}-${slot}`); await p.run(300); }
     const e = p.e, here = p.location.hash; if (p.at.over) { p.close(); continue; } const place = e.cam.place, u = e.up(place), said = e.fuse(), outs = around(p), was = new Map(outs.map(c => [c, c.over])), ver = u.core.ver, stake = p.el('stake').textContent;

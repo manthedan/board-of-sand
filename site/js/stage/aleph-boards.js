@@ -62,7 +62,7 @@ export class Boards {
   /** A second labyrinth, from the same seed and with the same boards in it, so that looking changes nothing. What has been played since it was made is dealt anew. */
   mirrorOf(law, saved) {
     const w = this.stage.world, all = this.stage.hooks.memory?.().worlds || {}, o = law === 'mixed' ? { stay: all.mixed?.stay, ...(this.opening || w) } : { intro: ['', ''], landing: null }; let m = this.mirrors.get(law); if (m && m.seed !== w.seed) m = null;
-    if (!m) this.mirrors.set(law, m = new World({ seed: w.seed, law, intro: o.intro, landing: o.landing, saved, stay: law === w.law ? w.stay : o.stay }));
+    if (!m) this.mirrors.set(law, m = new World({ seed: w.seed, law, intro: o.intro, landing: o.landing, saved, stay: law === w.law ? w.stay : o.stay })); else if (law === w.law) m.stay = w.stay;
     else if (m.saved !== saved) { let new_ = false; for (const a of m.cores.keys()) { const x = saved[a], y = m.saved[a]; if (x !== y && (x?.t !== y?.t || x?.n !== y?.n || x?.deal !== y?.deal || x?.over !== y?.over)) { m.cores.delete(a); m.homes.delete(+a); new_ = true; } } m.saved = saved; if (new_) for (const c of m.cores.values()) c.kids.clear(); }
     return m;
   }

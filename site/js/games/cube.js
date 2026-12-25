@@ -1,4 +1,4 @@
-// Rubik's cube. A true cube in 3D, seen without perspective, so that every sticker
+// The turning cube. A true cube in 3D, seen without perspective, so that every sticker
 // is an exact parallelogram and a small cube is exactly the picture of a big one.
 //
 // In a mixed world the slots are the stickers. In a world of nothing but cubes the
@@ -394,7 +394,7 @@ const scramble = (rng, n) => { let m = '', was = -1; while (m.length < n) { let 
 const fresh = (m, pure) => (pure ? { m, pure: 1, d: m } : { m });
 
 export default {
-  id: 'cube', name: "Rubik's cube", age: 'Budapest, 1974',
+  id: 'cube', name: 'The cube', age: 'Budapest, 1974',
   rule: 'Drag a sticker to twist its layer, until every face is one colour. Drag beside the cube to look behind it.',
   boonRule: 'Win inside any part of the cube and it takes back one twist, a true step toward solved.',
   relief: { inset: .8 },                                   // a broad rim of its own colour stays round the board on a sticker

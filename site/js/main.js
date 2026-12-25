@@ -5,7 +5,7 @@ import { Day, told as tellDay, called } from './day.js';
 import { Lamps } from './lamps.js';
 import { Engine } from './engine.js';
 import { Stage } from './stage/stage.js';
-import { GAMES, IDS } from './games/index.js';
+import { GAMES, IDS, ROUNDS, PLACES } from './games/index.js';
 import { Sound } from './audio.js';
 import { Omens, num } from './omens.js';
 import { Thread } from './map.js';
@@ -34,6 +34,8 @@ const load = () => {
   const raw = stored(); Object.assign(mem, read(raw)); mark(raw); if (isMap(mem.lamps)) { if (isMap(mem.lamps.mine)) lamps.recall(mem.lamps.mine); mem.lamps.mine = lamps.mine; } else delete mem.lamps;
   const w = mem.worlds.mixed, b = w?.boards[w.at]; if (!mem.begun && b?.over === 'won') b.owed = true;      // the first version did not write down that a win was cut short, and left people here
 };
+/** Which boards belong to an earlier round of games (World.round). At first that was a list, and there was one round. */
+const gone = s => (Array.isArray(s) ? Object.fromEntries(s.map(a => [a, 0])) : isMap(s) ? s : {});
 /** Another page has written since we last looked: keep what either has done. For each board, whoever played it last. */
 function merge(raw) {
   const o = read(raw); mem.begun ||= !!o.begun;
@@ -42,19 +44,19 @@ function merge(raw) {
   if (o.aleph) mem.aleph = { ...o.aleph, n: o.aleph.n + (mem.aleph?.n || 0) - since.n, seen: [...new Set([...(mem.aleph?.seen || []), ...(o.aleph.seen || [])])].slice(0, 34) };
   if (isMap(o.deeds)) mem.deeds = { ...o.deeds, ...mem.deeds, chain: Math.max(o.deeds.chain || 0, mem.deeds?.chain || 0), mirror: Math.max(o.deeds.mirror || 0, mem.deeds?.mirror || 0) };
   if (isMap(o.lamps)) { if (isMap(o.lamps.mine)) lamps.recall(o.lamps.mine); mem.lamps = { yes: mem.lamps?.yes ?? o.lamps.yes, mine: lamps.mine }; }
-  for (const l in o.worlds) { const a = mem.worlds[l] ||= { ...o.worlds[l], boards: {} }, b = o.worlds[l].boards; for (const k in b) if (!(a.boards[k]?.t >= b[k].t)) a.boards[k] = b[k]; }
+  for (const l in o.worlds) { const a = mem.worlds[l] ||= { ...o.worlds[l], boards: {} }, b = o.worlds[l].boards; for (const k in b) if (!(a.boards[k]?.t >= b[k].t)) a.boards[k] = b[k]; if (l === 'mixed') a.stay = { ...gone(o.worlds[l].stay), ...gone(a.stay) }; }
 }
 /** Room for more: the same without the half of all boards that has not been played for longest. */
 function thin(m) {
   const all = Object.values(m.worlds).flatMap(w => Object.values(w.boards)).sort((a, b) => (a.t || 0) - (b.t || 0)), old = new Set(all.slice(0, all.length >> 1).filter(b => !b.owed && !b.keep)), few = o => Object.fromEntries(Object.entries(o).filter(([, b]) => !old.has(b)));
-  return { ...m, worlds: Object.fromEntries(Object.entries(m.worlds).map(([l, w]) => [l, { ...w, boards: few(w.boards) }])) };
+  return { ...m, worlds: Object.fromEntries(Object.entries(m.worlds).map(([l, w]) => { const boards = few(w.boards), left = Object.keys(boards); return [l, { ...w, boards, ...(w.stay && { stay: Object.fromEntries(Object.entries(w.stay).filter(([a]) => left.some(k => k === a || k.startsWith(a + '-')))) }) }]; })) };
 }
 let saveAt = 0, took = 0;
 function save() {
   clearTimeout(saveAt); saveAt = 0; const t = performance.now(), raw = stored();
   mem.law = world.law; (mem.worlds[world.law] ||= { boards: world.saved }).at = engine.cam.place.core.addr;
   if (raw !== last && raw) merge(raw);
-  mem.worlds[world.law].boards = world.serialize(); if (mem.worlds.mixed) mem.worlds.mixed.wave ||= 1;
+  mem.worlds[world.law].boards = world.serialize(); if (world.law === 'mixed') Object.assign(mem.worlds.mixed, { wave: ROUNDS.length, stay: Object.fromEntries(world.stay) });
   let m = mem; for (let i = 0; i < 4; i++) try {
     const s = JSON.stringify(m); localStorage.setItem(KEY, s); if (m !== mem) for (const l in m.worlds) for (const k in mem.worlds[l].boards) if (!m.worlds[l].boards[k]) delete mem.worlds[l].boards[k];      // forgotten only once the rest is safe: where nothing may be stored at all, nothing is lost while the page is open
     mark(s); break;
@@ -70,18 +72,21 @@ const deed = d => { mem.deeds = { ...mem.deeds, ...d }; saveSoon(); };
 const sound = new Sound(), lamps = new Lamps(document.querySelector('meta[name="lamps"]')?.content, () => { spread(); engine.touch(500); saveSoon(); });
 function makeWorld(law) {
   const old = mem.worlds[law] || {}; if (law === 'mirror') return new Mirror({ seed: SEED, saved: old.boards || {} }); if (law === 'day') return new Day({ seed: SEED, saved: old.boards || {} });
-  return new World({ seed: SEED, law, intro: law === 'mixed' ? INTRO : ['', ''], landing: law === 'mixed' ? LANDING : null, saved: old.boards || {}, stay: old.stay || [] });
+  return new World({ seed: SEED, law, intro: law === 'mixed' ? INTRO : ['', ''], landing: law === 'mixed' ? LANDING : null, saved: old.boards || {}, stay: gone(old.stay) });
 }
-/** The newcomers have moved in since this was saved: what was played, and the way to it, stays as it was. */
-function welcome() { const w = mem.worlds.mixed; if (!w || w.wave) return; w.wave = 1; w.stay = makeWorld('mixed').old([...Object.keys(w.boards), ...(w.at ? [w.at] : [])]); }
+/** More games may have moved in since this was saved: what was played, and the way to it, stays as it was. */
+function welcome() { const w = mem.worlds.mixed; if (!w) return; const old = makeWorld('mixed'); old.settle([...Object.keys(w.boards), ...(w.at ? [w.at] : [])], w.wave || 0); w.wave = ROUNDS.length; w.stay = Object.fromEntries(old.stay); }
+/** The first word of an address: the law, by the name it goes by, and in the great labyrinth the rounds its boards belong to (World.round). An address without them is from before the second round. */
+const spell = (law, addr) => (law === 'mixed' ? law + world.rounds(addr) : PLACES[law] || law) + '-' + addr;
+const lawOf = w => { const own = Object.keys(PLACES).find(k => PLACES[k] === w); return own ? { law: own } : isLaw(w) ? { law: w, rounds: '0' } : /^mixed\d+$/.test(w) ? { law: 'mixed', rounds: w.slice(5) } : null; };
 const fromHash = () => {
   if (location.hash === '#day') return { law: 'day', addr: null };      // whichever day it is
   const m = /^#([a-z0-9]+)-(\d{1,6}(?:-[a-z][a-z0-9]*)*)$/.exec(location.hash);
-  return m && isLaw(m[1]) ? { law: m[1], addr: m[2] } : null;
+  const it = m && lawOf(m[1]); return it && { ...it, addr: m[2] };
 };
-function enter(law, addr) {
+function enter(law, addr, rounds) {
   if (engine.cam.place && world) save(); if (rising) begin();
-  world = engine.world = makeWorld(law); engine.thumbs.clear(); engine.awake.clear();
+  world = engine.world = makeWorld(law); if (addr && law === 'mixed' && rounds) world.sent(addr, rounds); engine.thumbs.clear(); engine.awake.clear();
   let at = addr || (mem.worlds[law] || {}).at; if (law === 'day' && !addr && at && !at.includes('-')) at = null;
   const go = at && world.exists(at) ? at : String(law === 'mixed' && !mem.begun ? 0 : world.land), debt = world.debt();
   if (debt && (go === debt.addr || go === world.parent(debt).core.addr || !addr && world.well?.full(debt))) { engine.goTo(debt.addr); engine.cascade(lit); }      // the page went away in the middle of a win: here it goes on
@@ -91,6 +96,8 @@ function enter(law, addr) {
 /* ---------- words ---------- */
 /** What a board is called. */
 const nameOf = core => world.name?.(core) || core.game.name;
+/** The same in the middle of a sentence. */
+const amid = name => name.replace(/^The /, 'the ');
 function describe() {
   const p = engine.cam.place, core = p.core;
   $('name').textContent = nameOf(core);
@@ -112,7 +119,7 @@ function describe() {
   $('law').textContent = ''; $('law').className = '';
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
-    const s = document.createElement('span'); s.textContent = world.falls || world.law === 'day' ? '' : `Nothing but ${core.game.name}, for ever. `;
+    const s = document.createElement('span'); s.textContent = world.falls || world.law === 'day' ? '' : `Nothing but ${amid(core.game.name)}, for ever. `;
     if (world.law === 'day' && !world.well.of(core).hub) { const up = make('button', 'door', 'Up to the days'); up.onclick = () => { if (!engine.lock && engine.settled) engine.travel(world.well.addr); }; $('law').className = 'doorway'; $('law').append(up); } else $('law').append(s, b);
   } else if (world.well && mem.begun) { road(core); leaving(core); }
   sight(); if (held) canvas.focus({ preventScroll: true }); stake(); document.title = 'The Board of Sand';
@@ -272,8 +279,8 @@ const lit = new Promise(up => {
   setTimeout(() => missing || up(), 15000);
 }).then(() => { document.body.classList.remove('dark'); }); engine.lit = lit;
 let ownHash = '';
-function setHash() { ownHash = '#' + world.law + '-' + engine.cam.place.core.addr; try { if (mem.begun && location.hash !== ownHash) location.replace(ownHash); } catch {} }
-addEventListener('hashchange', () => { if (location.hash === ownHash) return; const h = fromHash(); if (h) enter(h.law, h.addr); });
+function setHash() { ownHash = '#' + spell(world.law, engine.cam.place.core.addr); try { if (mem.begun && location.hash !== ownHash) location.replace(ownHash); } catch {} }
+addEventListener('hashchange', () => { if (location.hash === ownHash) return; const h = fromHash(); if (h) enter(h.law, h.addr, h.rounds); });
 
 let gliding = 0;
 /** Some hosts pin their badge to the lower right corner: our buttons stand above it then. */
@@ -528,8 +535,8 @@ function toSend() {
   const p = engine.cam.place, home = top === self && location.protocol === 'https:' ? location.origin + location.pathname : HOME, title = 'The Board of Sand', name = (n, q = p, o = []) => { for (; n--; q = engine.up(q)) o.push(q.core.game.name); return o; };
   if (world.falls) return { url: home, title, text: 'Every cell of every board is another board.', what: 'the labyrinth' };
   if (world.law === 'day') { const at = world.well.tally(p.core), d = at.hub && at.done; return d ? { url: home + '#day', title, text: tellDay(d.id, d), what: 'this day', whole: true } : { url: home + '#day', title, text: 'Everybody gets the same shaft today, and one try.', what: 'today’s shaft' }; }
-  if (world.well?.of(p.core)) return { url: `${home}#mixed-${world.well.addr}`, title, text: 'There is a well in the labyrinth, and it goes down a long way.', what: 'the well' };
-  return { url: `${home}#${world.law}-${p.core.addr}`, title, text: world.law === 'mixed' ? name(3).join(' inside ') + ', and so on for ever.' : `Nothing but ${name(1)}, for ever.`, what: 'this board' };
+  if (world.well?.of(p.core)) return { url: `${home}#${spell('mixed', world.well.addr)}`, title, text: 'There is a well in the labyrinth, and it goes down a long way.', what: 'the well' };
+  return { url: `${home}#${spell(world.law, p.core.addr)}`, title, text: world.law === 'mixed' ? name(3).map((x, i) => (i ? amid(x) : x)).join(' inside ') + ', and so on for ever.' : `Nothing but ${amid(name(1)[0])}, for ever.`, what: 'this board' };
 }
 $('share').onclick = async () => {
   sound.unlock(); const { what, whole, ...it } = toSend();
@@ -633,7 +640,7 @@ resize();
 const sent = fromHash();
 if (mem.begun) document.body.classList.remove('opening');
 resize();
-enter(sent ? sent.law : mem.begun ? mem.law : 'mixed', sent && sent.addr);
+enter(sent ? sent.law : mem.begun ? mem.law : 'mixed', sent && sent.addr, sent?.rounds);
 if (sent && !mem.begun && (sent.law === 'day' && world.law === 'day' || engine.cam.place.core.addr === sent.addr)) landed();      // a stranger with somebody's link: the name of the thing first, over the board they were sent to
 document.fonts.load('700 40px Piazzolla', '0123456789').then(() => { engine.thumbs.clear(); engine.touch(400); });
 document.fonts.ready.then(() => { engine.thumbs.clear(); engine.touch(400); });

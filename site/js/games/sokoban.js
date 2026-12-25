@@ -1,4 +1,4 @@
-// Sokoban. The rooms were invented by tools/gen-sokoban.mjs: random rooms, searched backwards from the
+// The storehouse: boxes to be pushed home. The rooms were invented by tools/gen-sokoban.mjs: random rooms, searched backwards from the
 // solved position, kept when the boxes get in each other's way. `auto` solves any position by search.
 import { grid, tray, tile, rosette, disc, line, poly, rr, mix, shade, lab, M, fine, fade, clamp } from '../lib.js';
 
@@ -255,7 +255,7 @@ function sage(g, pal, f) {      // a worshipper from Eshnunna: folded hands, lon
 }
 
 export default {
-  id: 'sokoban', name: 'Sokoban', age: 'Takarazuka, Japan, 1982',
+  id: 'sokoban', name: 'The storehouse', age: 'Takarazuka, Japan, 1982',
   rule: 'Push every box onto a rosette. You cannot pull, but a tap on your figure takes back a push.',
   boonRule: 'Win inside a box and it flies to a rosette; a floor cell grows a rosette, a wall crumbles, and your figure makes three good pushes.',
   keys: ['left', 'right', 'up', 'down', 'z'], tween: 130,

@@ -1,11 +1,11 @@
-// Tetris. Every mino is a board of its own, so a tetromino is four boards side by side
+// Falling stones. Every mino is a board of its own, so a tetromino is four boards side by side
 // falling into a larger one. Minos keep their ids for life; the engine glides them.
 import { M, clamp, lerp, tray, mix, shade, fine, fade, line, rr } from '../lib.js';
 import { made } from '../stage/place.js';
 
 const N = 10, P = 50, C = (1000 - 2 * P) / N;
-const TINT = [M.turquoise, M.shell, M.amethyst, M.malachite, M.carnelian, M.lapis, M.jasper];
-const NAME = ['a turquoise stone', 'a shell stone', 'an amethyst stone', 'a malachite stone', 'a carnelian stone', 'a lapis stone', 'a jasper stone'];
+const TINT = [M.shell, M.lapis, M.carnelian, M.amethyst, M.turquoise, M.jasper, M.malachite];
+const NAME = ['a shell stone', 'a lapis stone', 'a carnelian stone', 'an amethyst stone', 'a turquoise stone', 'a jasper stone', 'a malachite stone'];
 const BOX = [4, 2, 3, 3, 3, 3, 3];
 // I O T S Z J L. The order of the four minos is kept through every rotation.
 const SHAPE = ['01112131', '00100111', '01112110', '01111020', '00101121', '00011121', '20011121'].map((z, t) => {
@@ -189,7 +189,7 @@ function chevron(g, x, y, a, pal) {
 }
 
 export default {
-  id: 'tetris', name: 'Tetris', age: 'Moscow, 1984',
+  id: 'tetris', name: 'Falling stones', age: 'Moscow, 1984',
   rule: 'Drag or tap beside the piece to move it, tap on it to turn it, and flick down to drop it. Fill one row for every mark in the frame.',
   boonRule: 'Win inside any stone and its whole row fills in and clears, as soon as its piece has landed.',
   keys: ['left', 'right', 'up', 'down', 'space', 'z'], drag: true, tween: 120,

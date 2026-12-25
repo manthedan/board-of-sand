@@ -374,7 +374,7 @@ export class Well {
   lowestTouched(shaft) { let d = 1; for (const c of [...this.world.cores.values(), ...Object.keys(this.world.saved).map(addr => ({ addr, touched: true }))]) if (c.touched && (c.addr + '-').startsWith(`${this.addr}-${shaft}-`)) d = Math.max(d, this.where(c.addr).d); return d; }
 }
 /** What the tablet is the tablet of. */
-const CALLED = { ur: 'the Royal Game of Ur', chess: 'chess', cube: 'the cube', tetris: 'Tetris', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'Lights Out', snake: 'Snake', fifteen: 'the fifteen puzzle', mines: 'Minesweeper', nonogram: 'the nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'the Tower of Hanoi', sokoban: 'Sokoban', maze: 'the labyrinth' };
+const CALLED = { ur: 'the Royal Game of Ur', chess: 'chess', cube: 'the cube', tetris: 'the falling stones', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'the lights', snake: 'the snake', fifteen: 'the fifteen puzzle', mines: 'the minefield', nonogram: 'the nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'the Tower of Hanoi', sokoban: 'the storehouse', maze: 'the labyrinth' };
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen'];
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const floorsOf = n => `${NUM[n] || n} ${n === 1 ? 'floor' : 'floors'}`;

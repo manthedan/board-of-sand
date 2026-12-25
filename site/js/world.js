@@ -7,7 +7,7 @@
 // Boards are made only when somebody looks.
 
 import { Rng, hash, clamp, palette, M } from './lib.js';
-import { GAMES, FIRST, WEIGHTS, LATER, LATER_WEIGHTS, SHARE, WELL } from './games/index.js';
+import { GAMES, FIRST, WEIGHTS, ROUNDS, WELL } from './games/index.js';
 import { Well } from './descent.js';
 
 const PAL = palette(M.lapis);
@@ -21,16 +21,18 @@ export const parentAddr = addr => {
 /** Does a saved board still have every part that a board of its game has today? One that does not is dealt afresh. */
 const kind = x => (Array.isArray(x) ? 'array' : typeof x);
 const whole = (game, now, old) => {
-  // null may stand where a thing was (the falling piece of a finished Tetris), but not where a list or a number was
+  // null may stand where a thing was (the falling piece of a finished game), but not where a list or a number was
   if (!old || Object.keys(now).some(k => now[k] != null && kind(old[k]) !== kind(now[k]))) return false;
   try { game.status(old); return game.slots(old, PAL, {}).length > 0; } catch { return false; }
 };
 
+/** A board and all that lie around it by its address, from the outermost in. */
+const way = addr => { const p = addr.split('-'); return p.map((_, i) => p.slice(0, i + 1).join('-')); };
 const draw = (ids, weights, x) => { x *= weights.reduce((a, b) => a + b, 0); for (let i = 0; i < ids.length; i++) if ((x -= weights[i]) < 0) return ids[i]; return ids[0]; };
 
 export class World {
   constructor({ seed = 'ur', law = 'mixed', intro = [], landing = null, saved = {}, stay = [] }) {
-    this.stay = new Set(stay); this.seed = seed; this.law = law; this.intro = intro; this.landing = landing;
+    this.stay = new Map(Array.isArray(stay) ? stay.map(a => [a, 0]) : stay instanceof Map ? stay : Object.entries(stay)); this.seed = seed; this.law = law; this.intro = intro; this.landing = landing;
     this.land = intro.length;            // the first board that is not one win away from done
     this.cores = new Map(); this.homes = new Map(); this.saved = saved; this.frame = 0;
     this.well = law === 'mixed' && landing ? new Well(this) : null;      // the one place with a bottom (descent.js)
@@ -41,17 +43,31 @@ export class World {
   /** Another world just like this one, with these boards in it: to look at, and to try things in. */
   twin(saved) { return new World({ seed: this.seed, law: this.law, intro: this.intro, landing: this.landing, saved, stay: this.stay }); }
 
-  pickType(addr, parent) {
+  pickType(addr, parent, round = this.round(addr)) {
     if (this.law !== 'mixed') return this.law;
     const r = new Rng(hash(this.seed + '/' + addr + '/type'));
     if (parent && r.chance(.14)) return parent;
-    if (this.isNew(addr) && !this.stay.has(addr)) return draw(LATER, LATER_WEIGHTS, new Rng(hash(this.seed + '/' + addr + '/new')).f());
+    for (let i = round; i > 0; i--) if (this.taken(addr, i)) { const { ids, weights, salt } = ROUNDS[i - 1]; return draw(ids, weights, new Rng(hash(this.seed + '/' + addr + '/new' + salt)).f()); }
     return draw(FIRST, WEIGHTS, r.f());
   }
-  /** Does one of the games that came later lie here? The first boards out of the opening stay what they always were. */
-  isNew(addr) { return LATER.length > 0 && !(+addr <= this.land + 3) && new Rng(hash(this.seed + '/' + addr + '/late')).chance(SHARE); }
-  /** A labyrinth from before the newcomers came. Every board on the way to one that was played stays the game it was: those are the addresses that have to be remembered. */
-  old(addrs) { const out = new Set(); for (let a of addrs) for (; !out.has(a); a = parentAddr(a)) { if (this.isNew(a) && !this.well?.has(a)) out.add(a); if (!a.includes('-')) break; } return [...out]; }
+  /** Has one of the games of round i moved in here? The first boards out of the opening stay what they always were. */
+  taken(addr, i) { return !(+addr <= this.land + 3) && new Rng(hash(this.seed + '/' + addr + '/late' + ROUNDS[i - 1].salt)).chance(ROUNDS[i - 1].share); }
+  /** The games came in rounds (games/index.js), and which of them lies at an address depends on the round: 0 for the first eighteen. A board stays in the round it was played in or sent from. */
+  round(addr) { return Math.min(this.stay.get(addr) ?? ROUNDS.length, ROUNDS.length); }
+  keep(addr, round) { while (round < ROUNDS.length && !this.taken(addr, round + 1)) round++; if (round < ROUNDS.length && !this.well?.has(addr)) this.stay.set(addr, round); }
+  /** More games may have come since this labyrinth was saved, in round `was`. Every board that was played, and all around it, stays the game it was: those are the addresses that have to be remembered. */
+  settle(addrs, was) {
+    const seen = new Set(), now = ROUNDS.length;
+    for (const at of addrs) for (const a of way(at)) {
+      if (seen.has(a) || this.well?.has(a)) continue; seen.add(a); const type = this.saved[a]?.type; let i = now;
+      if (type) { if (this.typeOf(a) === type) continue; const up = a.includes('-') ? this.typeOf(parentAddr(a)) : undefined; while (i > 0 && this.pickType(a, up, i) !== type) i--; }
+      else if (this.stay.has(a)) continue; else { while (i > was && !this.taken(a, i)) i--; i = i > was ? was : now; }
+      this.stay.delete(a); this.keep(a, i);
+    }
+  }
+  /** The way to a board as somebody else sees it: a figure for each board from the outermost in, the last standing for all that follow. Boards of one's own, and what lies around them, stay as they are. */
+  sent(addr, rounds) { const mine = Object.keys(this.saved); way(addr).forEach((a, i) => { if (!mine.some(k => k === a || k.startsWith(a + '-'))) { this.stay.delete(a); this.keep(a, +(rounds[i] ?? rounds.at(-1) ?? 0)); } }); }
+  rounds(addr) { return way(addr).map(a => this.round(a)).join('').replace(/(.)\1+$/, '$1'); }
 
   typeOf(addr) {
     const { n, path } = parse(addr);
