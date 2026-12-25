@@ -213,7 +213,7 @@ export default {
   },
   number(g, s, slot, i, pal, v) {
     const L = look(pal), f = full(s, i), z = (SEA + STAND) * 1000 / slot.s + 1, on = s.on === i; g.solid(made('bridges dais'), { z, color: f > 0 ? L.bad : f ? L.dais : L.well, rim: on ? L.glow : L.stone, glow: 0 }); if (on) g.solid(made('bridges ring'), { z, color: L.glow, glow: 1.9 });
-    g.at(z + 74, 34); text(g, String(s.i[i][2]), 500, 500, 600, L.num, { weight: 800 }); g.at();
+    g.at(z + 74, 34); text(g, String(s.i[i][2]), 500, 500, 600, L.num, { weight: 800 }); g.at(); g.top = z + 250;      // the pearl that marks your own cell floats clear of the number
   },
 
   /** Lanes from an island on which something could still be built. */

@@ -231,10 +231,10 @@ export default {
     if (broken) { g.at(z, 5); line(g, CRACK, 62, L.mud); g.at(z + 5, 3); line(g, CRACK, 26, M.bitumen); g.at(); }
     g.solid(made('canals ' + (broken ? 'broken ' : '') + name), { z, turn, color: L.bank, rim: L.bank2 });
     if (runs) g.solid(made('canals water ' + name), { z: z + 70, turn, color: FROM[f.way[i] > 3 ? 4 : (f.way[i] - k) & 3], glow: f.at[i] / 1000 });
-    if (i === s.src) { g.solid(made('canals jar'), { z: z + 20, s: 1450, turn, color: L.jar, rim: L.bank }); g.solid(made('canals fall'), { z: z + 20, s: 1450, turn, color: FROM[4], glow: 0 }); }
+    if (i === s.src) { g.solid(made('canals jar'), { z: z + 20, s: 1450, turn, color: L.jar, rim: L.bank }); g.solid(made('canals fall'), { z: z + 20, s: 1450, turn, color: FROM[4], glow: 0 }); g.top = 470; }      // so high it reaches: the pearl that marks your own cell floats above it
     else if (round) {
       g.solid(made('canals soil'), { z: z + 14, turn: i * 2.4, color: mix(L.clay, L.soil, G) }); const y = z + 100, tree = i % 3 !== 1;
-      if (G < 1) g.solid(made('canals stubble'), { z: y, turn: i, s: 1000 * (1 - .8 * G), color: L.straw, rim: L.straw });
+      if (G < 1) g.solid(made('canals stubble'), { z: y, turn: i, s: 1000 * (1 - .8 * G), color: L.straw, rim: L.straw }); g.top = 130 + (tree ? 430 : 310) * ease(G);
       if (G > .02) g.solid(made(tree ? 'canals palm' : 'canals barley'), { z: y, turn: i * 1.7 + (1 - G) * .8, s: 1000 * (.16 + .84 * ease(G)) * (tree ? .92 + .05 * (i % 4) : 1), color: mix(L.straw, tree ? L.leaf : L.blade, clamp(G * 1.6)), rim: tree ? L.date : mix(L.blade, L.ear, G) });
     }
   },
