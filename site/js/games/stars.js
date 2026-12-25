@@ -105,7 +105,7 @@ function pilot(s, only) {
   return best ? { a: best.a, p: best.d > 470 ? .7 : 0, sling: abs(wrap(best.a - s.a)) < .5, i: best.i } : STILL;
 }
 /** Two thumbs on the glass: the one that moved last has the say. */
-function thumb(L, v) { if (!L?.length) return null; const was = v.at || {}, at = v.at = {}; let f = L.find(q => q.id === v.thumb) || L.at(-1); for (const q of L) { const w = was[q.id]; if (w && hypot(q.x - w[0], q.y - w[1]) < 3) at[q.id] = w; else { at[q.id] = [q.x, q.y]; f = q; } } v.thumb = f.id; return f; }
+function thumb(L, v) { if (!L?.length) return null; const was = v.felt || {}, at = v.felt = {}; let f = L.find(q => q.id === v.thumb) || L.at(-1); for (const q of L) { const w = was[q.id]; if (w && hypot(q.x - w[0], q.y - w[1]) < 3) at[q.id] = w; else { at[q.id] = [q.x, q.y]; f = q; } } v.thumb = f.id; return f; }
 /** A key that is only touched turns a little; one that stays down turns quickly. */
 const firm = (t, now) => (t ? lerp(.26, 1, ss(40, 300, now - t)) : 0);
 /** What the hands on the page want of the boat: a finger on the board is where to; one that came down beside it is a stick, and says which way. */

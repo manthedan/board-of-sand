@@ -234,7 +234,7 @@ export default {
     s.one = 1; k = 0; do one(s, see, false); while (!over(s) && s.shots.length && k++ < 300); rest(s); return true;
   },
   /** Two thumbs on the glass: the one that moved last has the say. */
-  thumb(L, v) { if (!L?.length) return null; const was = v.at || {}, at = v.at = {}; let f = L.find(q => q.id === v.thumb) || L.at(-1); for (const q of L) { const w = was[q.id]; if (w !== undefined && Math.abs(q.x - w) < 3) at[q.id] = w; else { at[q.id] = q.x; f = q; } } v.thumb = f.id; return f; },
+  thumb(L, v) { if (!L?.length) return null; const was = v.felt || {}, at = v.felt = {}; let f = L.find(q => q.id === v.thumb) || L.at(-1); for (const q of L) { const w = was[q.id]; if (w !== undefined && Math.abs(q.x - w) < 3) at[q.id] = w; else { at[q.id] = q.x; f = q; } } v.thumb = f.id; return f; },
   tick(s, dt, ctx) {
     const v = ctx.v; if (over(s)) return false; if (!s.go) { if (v.tk === undefined || !ctx.hands?.fingers?.length) return false; s.go = 1; v.tk = ctx.now; }      // it slept, and the finger is still there
     if (!(Math.abs(ctx.now - (v.tk ?? -1e9)) <= 600)) { rest(s); v.tk = ctx.now; v.led = null; return true; }      // you have been away: it waits for you
