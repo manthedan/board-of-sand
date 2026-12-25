@@ -5,7 +5,7 @@ import { M, clamp, lerp, ss, tray, tile, rosette, disc, line, poly, mix, shade, 
 import { place, raised } from '../stage/place.js';
 
 const { abs, min, max, sin, cos, hypot, sqrt, round, PI, atan2 } = Math, D = PI / 180;
-const DT = 5, FALL = .0016, GROUND = 884, LEFT = 352, RIGHT = 958, C = 84;      // one step of time; weight, in units a millisecond each millisecond; the floor, the mantlet and the frame, which stop what slides; the side of a block
+const DT = 5, FALL = .0016, GROUND = 884, LEFT = 384, RIGHT = 958, C = 84;      // one step of time; weight, in units a millisecond each millisecond; the floor, the mantlet and the frame, which stop what slides; the side of a block
 const KIND = {      // half as wide and half as high as it is, what a square unit of it weighs, how hard it holds on, and the blow that breaks it
   b: { w: C / 2 - .7, h: C / 2, d: 1, f: .62, hard: 1.0 }, s: { w: C / 2 - .7, h: C / 2, d: 2.3, f: .7 }, w: { w: C / 2 - .7, h: C / 2, d: .45, f: .5, hard: .5 },
   l: { w: C * 1.5 - .7, h: 28, d: .5, f: .5, hard: .85 }, r: { w: C * 1.5 - .7, h: 28, d: 1.6, f: .65 }, i: { w: 29, h: 39, d: .8, f: .6, hard: .34 },
@@ -107,7 +107,7 @@ const rise = s => { const w = lift(s); w.h = s.h; w.c = s.c; w.t = s.t; return w
 const down = (s, w) => { lay(s, w); s.c = w.c; s.t = w.t; };
 
 /* ---------- the engine that throws ---------- */
-const AXLE = [176, 768], ARM = 152, WAIT = 22, LOW = -6, HIGH = 80;      // where the beam turns, how long it is, how many steps it takes to come over, and how flat and steep it can throw
+const AXLE = [214, 768], ARM = 142, WAIT = 22, LOW = -6, HIGH = 80;      // where the beam turns, how long it is, how many steps it takes to come over, and how flat and steep it can throw
 const force = p => .62 + p * .0082, tip = a => [AXLE[0] - ARM * sin(a * D), AXLE[1] - ARM * cos(a * D)];      // the stone leaves where the beam stands square to its way
 const start = (a, p) => { const [x, y] = tip(a), V = force(p); return { x, y, u: V * cos(a * D), v: -V * sin(a * D) }; };
 /** Where a stone thrown like this is after t milliseconds. */
@@ -148,7 +148,7 @@ function trial(s, a, p, most = 420) { const w = rise(s), was = new Map(w.b.map(b
 const CLAY = mix(M.jasper, M.shell, .22), ROCK = mix(M.slate, M.shell, .42), CEDAR = mix(M.jasper, M.bitumen, .5), GOLD = M.gold, BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), DUST = mix(M.shell, M.jasper, .28);
 const HUE = { b: CLAY, s: ROCK, w: CEDAR, l: CEDAR, r: ROCK, i: GOLD, o: ROCK }, NAME = { b: 'a brick', s: 'a heavy stone', w: 'a block of wood', l: 'a beam of wood', r: 'a beam of stone', i: 'an idol' }, MODEL = { b: 'brick', s: 'rock', w: 'wood', l: 'beam', r: 'lintel', i: 'idol' };
 const EYE = { b: [C, 0], s: [C, 0], w: [C, 0], l: [56, 0], r: [56, 0], i: [52, 11] };      // how large the board in it is, and how far below its middle
-const hue = (n, k) => (k === 'b' ? shade(CLAY, ((n * 7) % 5 - 2) * .016) : HUE[k]), sky = pal => mix(mix(pal.bg, M.lapis, .30), M.bitumen, .42);
+const hue = (n, k) => (k === 'b' ? shade(CLAY, ((n * 7) % 5 - 2) * .016) : HUE[k]), sky = pal => mix(mix(pal.bg, pal.tint, .10), M.bitumen, .45);
 let seed = 0; const h = q => { const e = sin(seed * 12.9898 + q * 78.233) * 43758.5453; return e - Math.floor(e); };
 /** Crumbs, and a cloud of dust. */
 function fling(v, t0, n, x, y, c, k, size, spread = 8, hot = 0) { const L = v.bits ||= []; if (L.length > 150) L.splice(0, 70); for (let i = 0; i < n; i++) { seed = v.luck = (v.luck || 0) + 1; L.push({ t0, x: x + (h(1) - .5) * 2 * spread, y: y + (h(2) - .5) * 2 * spread, z: 14 + 26 * h(9), dx: (h(3) - .5) * 1.1 * k, dy: -(.15 + .85 * h(4)) * k * .8, up: .08 * h(5), a: h(6) * 6, w: (h(7) - .5) * .024, s: size * (.55 + .9 * h(8)), c, hot }); } }
@@ -174,7 +174,7 @@ function shown(s, v, now) {
 }
 const pose = (s, v, now) => { const w = shown(s, v, now), r = w ? 0 : s.r || 0, out = (w || s.b).map(e => (w ? { n: e.k === 'o' ? -1 : e.e[0], k: e.k, x: e.x, y: e.y, a: e.a } : { n: e[0], k: e[1], x: e[2] + (e[6] || 0) * r, y: e[3] + (e[7] || 0) * r, a: e[4] + (e[8] || 0) * r })); if (!w && s.o) out.push({ n: -1, k: 'o', x: s.o[0] + (s.o[4] || 0) * r, y: s.o[1] + (s.o[5] || 0) * r, a: s.o[2] }); return out; };
 /** How far back the beam leans, in degrees from upright, and how much it is bent. */
-const cocked = p => 58 + p * .58;
+const cocked = p => 48 + p * .70;
 function lean(s, v, now) {
   const g = v.grip, p = g?.p ?? s.p; if (s.d) { const t = 1 - (s.d - (s.r || 0) / DT) / WAIT, c = cocked(s.p); return [lerp(c, s.a, clamp(t) ** 2.4), 16 * sin(PI * clamp(t)) + s.p * .1 * (1 - t)]; }
   const t = now - (v.loosed ?? -1e9), at = g && g.a === undefined ? cocked(20) : cocked(p), bent = (g?.a !== undefined ? .13 : .06) * p; if (!(t >= 0 && t < 1300) || v.calm) return [at, bent]; const k = ss(420, 1250, t), swing = s.l[0] - 22 * (1 - Math.exp(-t / 40)) * Math.exp(-t / 330) * cos(t / 95); return [lerp(swing, at, k), lerp(-26 * Math.exp(-t / 150) * cos(t / 34), bent, k)];
@@ -209,16 +209,16 @@ export default {
     g.fillStyle = mix(pal.bg, pal.tint, .34); g.fillRect(38, GROUND, 924, 962 - GROUND); g.fillStyle = mix(pal.bg, pal.tint, .55); g.fillRect(38, GROUND, 924, 5);
     for (let i = 0; i < s.N; i++) { const x = 82 + i * 46; disc(g, x, 926, 17, i < this.heap(s, v, now) ? ROCK : mix(pal.bg, M.bitumen, .4)); }
     const w = mix(CEDAR, M.shell, .12); g.fillStyle = CEDAR; g.fillRect(LEFT - 34, GROUND - 104, 18, 104);
-    if (fine(g, 100, 6)) { const x = kick(v, now); line(g, [[60 + x, 832], [300 + x, 832]], 18, w); line(g, [[110 + x, 832], [AXLE[0] + x, AXLE[1]], [246 + x, 832]], 14, w); for (const q of [98, 264]) { disc(g, q + x, 852, 32, CEDAR); disc(g, q + x, 852, 22, night); line(g, [[q + x - 24, 852], [q + x + 24, 852]], 7, CEDAR); line(g, [[q + x, 828], [q + x, 876]], 7, CEDAR); disc(g, q + x, 852, 8, BRONZE); } } else { g.fillStyle = w; g.fillRect(60, 800, 240, 80); }
+    if (fine(g, 100, 6)) { const x = kick(v, now); line(g, [[90 + x, 832], [342 + x, 832]], 18, w); line(g, [[148 + x, 832], [AXLE[0] + x, AXLE[1]], [284 + x, 832]], 14, w); for (const q of [136, 296]) { disc(g, q + x, 852, 32, CEDAR); disc(g, q + x, 852, 22, night); line(g, [[q + x - 24, 852], [q + x + 24, 852]], 7, CEDAR); line(g, [[q + x, 828], [q + x, 876]], 7, CEDAR); disc(g, q + x, 852, 8, BRONZE); } } else { g.fillStyle = w; g.fillRect(96, 800, 240, 80); }
   },
   /** How many stones lie on the heap: the next one is in the cup already. */
   heap: (s, v, now) => max(0, s.n - (s.d || now - (v.loosed ?? -1e9) < 900 ? 0 : 1)),
   base3(g, s, pal, v, now) {
     const night = sky(pal); g.fillStyle = night; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
-    for (const [x, y, q, z] of [[236, 884, 300, -14], [690, 884, 420, -12], [905, 884, 260, -13]]) g.solid('siege hill', { x, y, s: q, z, color: mix(night, pal.tint, .22) });
+    for (const [x, y, q, z] of [[250, 884, 380, -14], [600, 884, 520, -12], [842, 884, 236, -13], [440, 884, 200, -8]]) g.solid('siege hill', { x, y, s: q, z, color: mix(night, pal.tint, .22) });
     g.fillStyle = mix(pal.bg, pal.tint, .42); g.at(-12, 52); g.fillRect(36, GROUND, 928, 82); g.at(); g.solid('siege band', { x: 500, y: GROUND, s: 924, z: 36, color: mix(pal.bg, pal.tint, .62), rim: BRONZE });
     for (let i = 0; i < s.N; i++) { const x = 82 + i * 50; g.solid('siege nest', { x, y: 930, s: 46, z: 38, color: mix(pal.bg, M.bitumen, .3) }); if (i < this.heap(s, v, now)) g.solid('siege shot', { x, y: 930, s: 42, z: 34, color: ROCK, turn: i * 1.7 }); }
-    g.solid('siege mantlet', { x: LEFT - 30, y: GROUND, s: 100, z: -10, color: mix(CEDAR, M.gold, .22), rim: CEDAR });
+    g.solid('siege mantlet', { x: LEFT - 28, y: GROUND, s: 100, z: -10, color: mix(CEDAR, M.gold, .22), rim: CEDAR });
     const x = AXLE[0] + kick(v, now); g.solid('siege cart', { x, y: AXLE[1], s: 100, z: -10, color: CEDAR, rim: BRONZE }); for (const q of [-78, 82]) g.solid('siege wheel', { x: x + q, y: 850, s: 100, z: -10, color: mix(CEDAR, M.shell, .10), rim: BRONZE, turn: -(x - AXLE[0]) / 34 });
   },
 
@@ -236,7 +236,7 @@ export default {
 
   over(g, s, pal, v, now) {
     const stone = g.carve, all = pose(s, v, now), has = new Set(s.b.map(e => e[0])), dot = (x, y, r, k) => { if (stone) { g.at(64, 5); g.glow = 1.2 * k; disc(g, x, y, r, GOLD); g.glow = 0; g.at(); } else fade(g, k, () => disc(g, x, y, r, GOLD)); };
-    if (stone) for (const b of all) if (b.k === 'i') { const x = b.x + sin(b.a) * 46, y = b.y - cos(b.a) * 46; g.solid('flame', { x, y: y + 4, s: 44, z: 30, color: FIRE }); g.solid('pool', { x: b.x, y: b.y - 18, s: 170, z: 6, glow: 0 }); }
+    if (stone) for (const b of all) if (b.k === 'i') { const x = b.x + sin(b.a) * 46, y = b.y - cos(b.a) * 46; g.solid('flame', { x, y: y + 4, s: 44, z: 30, color: FIRE }); g.solid('pool', { x: b.x, y: b.y - 18, s: 118, z: 4, glow: 0 }); }
     for (const b of all) if (b.k !== 'o' && !has.has(b.n)) { const [q, low] = EYE[b.k]; if (stone) g.solid('siege ' + MODEL[b.k], { x: b.x - sin(b.a) * low, y: b.y + cos(b.a) * low, s: q, z: 0, turn: -b.a, color: hue(b.n, b.k), rim: b.k === 'i' ? M.lapis : BRONZE }); else { g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.scale(q / 1000, q / 1000); g.translate(-500, -500 + low * 1000 / q); this.block(g, b.k, hue(b.n, b.k), b.n); g.restore(); } }
     // where the last one went, and where this one would begin to go
     if (g.px > .3) {
