@@ -125,13 +125,13 @@ function scatter(s, rng, hard, keep = -1) {
 /* ---------- how it moves ----------
    Nothing of this is in the board. `v.flow` remembers what was seen last; when something is different now it says since when: every piece of light has the moment
    its front set out, and one that is gone the moment its end did. */
-const SPIN = 170, ease = t => 1 - (1 - t) ** 3;
+const SPIN = 170, PACE = 45, ease = t => 1 - (1 - t) ** 3;
 function flow(s, v = {}, now = 0) {
   let f = v.flow; const key = s.m.join('') + s.c + s.at; if (f && f.key === key) return f;
   const T = trace(s), N = s.c.length, calm = v.calm;
-  if (!f || f.c !== s.c + s.at) { f = v.flow = { key, c: s.c + s.at, m: s.m.slice(), runs: T.runs.map(r => ({ ...r, t: 0 })), gone: [], open: T.open, at: Array(N).fill(0), hit: Array(N).fill(-1), spin: Array(N).fill(-1e9), until: 0, pace: 60 }; for (const r of T.runs) if (r.b >= 0) f.hit[r.b] = 0; return f; }
+  if (!f || f.c !== s.c + s.at) { f = v.flow = { key, c: s.c + s.at, m: s.m.slice(), runs: T.runs.map(r => ({ ...r, t: 0 })), gone: [], open: T.open, at: Array(N).fill(0), hit: Array(N).fill(-1), spin: Array(N).fill(-1e9), off: Array(N).fill(0), until: 0 }; for (const r of T.runs) if (r.b >= 0) f.hit[r.b] = 0; return f; }
   const old = new Map(f.runs.map(r => [r.key, r])), fresh = new Set(T.runs.map(r => r.key)), born = T.runs.filter(r => !old.has(r.key)), dead = f.runs.filter(r => !fresh.has(r.key)), b0 = Math.min(...born.map(r => r.far)), d0 = Math.min(...dead.map(r => r.far));
-  const long = Math.max(0, ...born.map(r => r.far + r.len - b0)), pace = f.pace = Math.min(70, 780 / Math.max(1, long)), t0 = now + (calm ? 0 : SPIN * .45); let end = now + SPIN;
+  const pace = PACE, t0 = now + (calm ? 0 : SPIN * .45); let end = now + SPIN;
   for (let i = 0; i < N; i++) if (s.m[i] !== f.m[i]) f.spin[i] = calm ? -1e9 : now;
   f.gone = calm ? [] : f.gone.filter(r => r.end + 700 > now).concat(dead.map(r => ({ ...r, end: Math.max(now, r.t) + (r.far - d0) * pace * .5 }))); for (const r of f.gone) end = Math.max(end, r.end + r.len * pace * .5 + 120);
   const was = f.open, hit = Array(N).fill(-1), at = Array(N).fill(0);
@@ -139,6 +139,7 @@ function flow(s, v = {}, now = 0) {
     for (const [i, k] of r.over) { const x = calm ? 0 : t + (k - .5) * pace, full = wants(s.c[i], r.hue) ? 2 : 1; if (full === T.open[i] && was[i] === full) at[i] = f.at[i]; else if (full === T.open[i]) at[i] = at[i] ? Math.min(at[i], x) : x; }
     if (r.b >= 0) { const x = t && t + r.len * pace; hit[r.b] = hit[r.b] < 0 ? x : Math.min(hit[r.b], x); } return { ...r, t }; });
   for (let i = 0; i < N; i++) if (!T.open[i]) at[i] = was[i] ? now + 40 : f.at[i];
+  for (let i = 0; i < N; i++) if (hit[i] < 0 && f.hit[i] >= 0) f.off[i] = calm ? 0 : now + 60;
   f.shut = was; f.key = key; f.m = s.m.slice(); f.open = T.open; f.at = at; f.hit = hit; f.until = Math.max(f.until, end); return f;
 }
 /** 0 to 1: how far an eye is open. One that gets the wrong light only blinks at it. */
@@ -147,14 +148,14 @@ const wide = (f, i, now) => { const o = f.open[i], t = f.at[i], to = o > 1 ? 1 :
 const lean = (f, i, now) => { const t = (now - f.spin[i]) / SPIN; return t >= 1 || t < 0 ? 0 : (1 - ease(t)) * Math.PI / 2; };
 const shake = (v, i, now) => { const x = v?.no; if (!x || x.i !== i || v.calm) return 0; const t = (now - x.t0) / 330; return t < 0 || t > 1 ? 0 : Math.sin(t * Math.PI * 4) * (1 - t) * .13; };
 /** How much of a piece of light is there: [from, to] in cells along it. */
-const extent = (f, r, now) => [r.end ? clamp((now - r.end) / (f.pace * .5), 0, r.len) : 0, r.t ? clamp((now - r.t) / f.pace, 0, r.len) : r.len];
+const extent = (f, r, now) => [r.end ? clamp((now - r.end) / (PACE * .5), 0, r.len) : 0, r.t ? clamp((now - r.t) / PACE, 0, r.len) : r.len];
 
 /* ---------- colours ---------- */
 const PAD = 62, TILE = 60, BEAM = .235, geom = s => grid(s.n, s.n, PAD), looks = new Map();
 const SUN = mix(M.shell, M.gold, .42), LIGHTS = [SUN, mix(M.carnelian, M.jasper, .25), mix(M.turquoise, M.shell, .12)], BRONZE = '#b07f3e';
 function look(pal) {
   let o = looks.get(pal.tint); if (o) return o; const d = pal.dark, floor = mix(pal.cell, M.bitumen, d ? .22 : .34);
-  o = { floor, floor2: mix(floor, d ? M.shell : M.bitumen, .055), eye: mix(floor, M.bitumen, .30), wall: mix(pal.bg, pal.tint, .16), socket: mix(M.bitumen, M.lapis, .12), lid: mix(mix(M.jasper, M.shell, .42), pal.tint, .18), white: M.shell, iris: M.lapis, bronze: mix(BRONZE, M.shell, .30), bronze2: mix(BRONZE, M.bitumen, .30), rust: mix(M.turquoise, M.malachite, .45), rust2: mix(M.malachite, M.bitumen, .35),
+  o = { floor, floor2: mix(floor, d ? M.shell : M.bitumen, .055), eye: mix(floor, M.bitumen, .30), wall: mix(pal.bg, pal.tint, .16), socket: mix(M.bitumen, M.lapis, .12), lid: mix(mix(M.jasper, M.shell, .74), pal.tint, .10), white: M.shell, iris: M.lapis, bronze: mix(BRONZE, M.shell, .30), bronze2: mix(BRONZE, M.bitumen, .10), rust: mix(M.turquoise, M.malachite, .45), rust2: mix(M.malachite, M.bitumen, .35),
     post: mix(mix(M.jasper, M.shell, .5), M.slate, .35), post2: mix(M.carnelian, M.bitumen, .2), crystal: mix(M.shell, M.amethyst, .16), nail: M.lapis, nail2: M.shell, shaft: mix(BRONZE, M.bitumen, .15) };
   looks.set(pal.tint, o); return o;
 }
@@ -172,6 +173,8 @@ function eyeFlat(g, L, hue, k, light) {
 }
 const plate = (g, a, hw, color) => line(g, [[500 - Math.cos(a) * 372, 500 - Math.sin(a) * 372], [500 + Math.cos(a) * 372, 500 + Math.sin(a) * 372]], hw, color, 'butt');
 function nails(g, L) { for (const [x, y] of [[110, 110], [890, 110], [110, 890], [890, 890]]) { disc(g, x, y, 60, L.nail2); disc(g, x, y, 38, L.nail); } }
+/** What a model has to turn by, if it looks down the board, to look along each of the four ways. */
+const WAY = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
 /** Angle of a mirror's plate, as seen from above. */
 const angle = m => (m ? 1 : -1) * Math.PI / 4;
 
@@ -210,12 +213,17 @@ export default {
     g.fillStyle = M.bitumen; const a = G.s * .30; g.fillRect(cx - (z[0] ? PAD / 2 : a), cy - (z[1] ? PAD / 2 : a), z[0] ? PAD : 2 * a, z[1] ? PAD : 2 * a);
     g.fillStyle = SUN; const b = G.s * .12; g.fillRect(cx - (z[1] ? PAD / 2 : b), cy - (z[0] ? PAD / 2 : b), z[1] ? PAD : 2 * b, z[0] ? PAD : 2 * b);
   },
-  wall(g, s, L, G) { g.solid('frame 40', { z: 0, color: L.wall, rim: L.wall }); },
+  /** The wall in stone: stepped niches all along its inner side, as every temple of theirs had, and the gate with the slit in it. */
+  wall(g, s, L, G) {
+    const E = PAD - 16, K = 12, w = (1000 - 2 * E) / K, side = []; for (let k = 0; k < K; k++) for (const [x, y] of [[0, 0], [.30, 0], [.30, 9], [.38, 9], [.38, 18], [.62, 18], [.62, 9], [.70, 9], [.70, 0]]) side.push([E + (k + x) * w, E - y]);
+    g.at(0, 32); g.fillStyle = L.wall; g.beginPath(); g.moveTo(4, 4); g.lineTo(996, 4); g.lineTo(996, 996); g.lineTo(4, 996); g.closePath(); for (let q = 0; q < 4; q++) for (let j = 0; j < side.length; j++) { let [x, y] = side[j]; for (let t = 0; t < q; t++) [x, y] = [1000 - y, x]; q || j ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fill('evenodd'); g.at();
+    const [x, y] = G.at(s.at % s.n + .5 - DX[s.d] * .5, ((s.at / s.n) | 0) + .5 - DY[s.d] * .5), k = Math.min(G.s, 135); for (const [m, color, glow] of [['gate', mix(L.wall, L.post, .16), 0], ['day', SUN, 2.6]]) g.solid('beams ' + m, { x: x - DX[s.d] * PAD * .52, y: y - DY[s.d] * PAD * .52, s: k, z: 2, turn: WAY[s.d], color, glow });
+  },
   cell(g, s, slot) { tile(g, 0, 0, 1000, 1000, slot.tint, +slot.id.slice(1), 60); },
   face(g, s, slot, pal, v, now = 0) {
     const i = +slot.id.slice(1), k = s.c[i], f = flow(s, v, now), L = look(pal), on = f.hit[i] >= 0 && now >= f.hit[i]; if (k === '.' && !s.two) return;
     const rod = this.shaft(s, i); if (rod && !g.carve) { const [a, b] = rod, P = [[500, 500], [500 + DX[a] * 516, 500 + DY[a] * 516]], Q = [[500, 500], [500 + DX[b] * 516, 500 + DY[b] * 516]]; for (const [w, c] of [[104, M.bitumen], [66, L.shaft]]) { line(g, P, w, c, 'butt'); if (b >= 0) line(g, Q, w, c, 'butt'); } }
-    if (k === '.') return; if (g.carve) return this.laid(g, s, i, k, f, L, v, now, on);
+    if (g.carve) return this.laid(g, s, i, k, f, L, v, now, on); if (k === '.') return;
     if (k === 'm') {
       const a = angle(s.m[i]) + lean(f, i, now) * (s.m[i] ? -1 : 1) + shake(v, i, now), stuck = s.f[i] === STUCK, big = fine(g, 100, 3); if (s.f[i] === SET) nails(g, L);
       disc(g, 500, 500, 300, mix(L.floor, M.bitumen, .42)); if (big) ring(g, 500, 500, 262, 20, stuck ? L.rust2 : L.bronze2); plate(g, a, 176, M.bitumen); plate(g, a, 122, stuck ? L.rust : L.bronze2); plate(g, a, 58, stuck ? L.rust2 : on ? SUN : L.bronze);
@@ -226,7 +234,40 @@ export default {
     if (k === 'x') { const P = (r, t = 0) => [0, 1, 2, 3, 4, 5].map(j => [500 + r * Math.cos(j * Math.PI / 3 + t), 500 + r * Math.sin(j * Math.PI / 3 + t)]); poly(g, P(380), M.bitumen); poly(g, P(338), on ? mix(L.crystal, SUN, .5) : L.crystal); for (let j = 0; j < 6; j += 2) poly(g, [[500, 500], P(338)[j], P(338)[j + 1]], mix(L.crystal, M.amethyst, .4)); disc(g, 500, 500, 92, on ? SUN : M.shell); return; }
     const h = HUE[k]; sigil(g, 500, h === 1 ? 540 : 500, 360, h, M.bitumen); sigil(g, 500, h === 1 ? 540 : 500, 300, h, mix(LIGHTS[h], M.bitumen, on ? 0 : .35)); sigil(g, 500, h === 1 ? 540 : 500, 150, h, mix(LIGHTS[h], M.shell, on ? .6 : .2));
   },
-  laid(g, s, i, k, f, L, v, now, on) { },
+  /** The same in stone. */
+  laid(g, s, i, k, f, L, v, now, on) {
+    const z = TILE, h = HUE[k] || 0, lamp = f.hit[i] >= 0 ? f.hit[i] / 1000 || .001 : f.off[i] ? -f.off[i] / 1000 : 0, rod = this.shaft(s, i); g.top = z + 60;
+    if (rod) for (const d of rod) if (d >= 0) g.solid('beams shaft', { z, turn: WAY[d] + Math.PI, color: L.shaft });
+    if (k === '.') return; if (k === 'm') {
+      const stuck = s.f[i] === STUCK, turn = -(angle(s.m[i]) + lean(f, i, now) * (s.m[i] ? -1 : 1) + shake(v, i, now)); g.top = z + 480;
+      if (s.f[i] === SET) for (const [x, y] of [[105, 105], [895, 105], [105, 895], [895, 895]]) { g.solid('bead', { x, y, z, s: 130, color: L.nail2 }); g.solid('bead', { x, y, z: z + 28, s: 84, color: L.nail }); }
+      if (rod) g.solid('beams wheel', { z: z + 2, turn, color: L.shaft }); g.solid(stuck ? 'beams rust' : 'beams mirror', { z, turn, color: stuck ? L.rust : L.bronze, rim: stuck ? L.rust2 : L.bronze2, glow: on && !stuck ? .35 : 0 }); return;
+    }
+    if (isEye(k)) {
+      const w = wide(f, i, now), t = (a, b) => a + (b - a) * w, hue = h ? LIGHTS[h] : L.iris, look = t(1.05, .40); g.top = z + 270;
+      g.solid('beams socket', { z, color: L.socket, rim: h ? mix(hue, M.bitumen, .35) : L.nail }); g.solid('beams eye ' + h, { z, tilt: look, color: L.white, rim: hue }); g.solid('beams pupil ' + h, { z, tilt: look, color: w > .5 ? LIGHTS[h] : M.bitumen, glow: w > .5 ? (w - .5) * 3.2 : 0 });
+      const c = h ? mix(L.lid, hue, .38) : L.lid; g.solid('beams lid ' + h, { z, tilt: t(.55, -.60), color: c, rim: L.socket }); g.solid('beams lid 0', { z, turn: Math.PI, tilt: t(-.55, -1.32), color: c, rim: L.socket }); return;
+    }
+    if (k === 'p') { g.top = z + 570; g.solid('beams pillar', { z, turn: i, color: L.post, rim: L.post2 }); return; }
+    if (k === 'x') { g.top = z + 560; g.solid('beams crystal', { z, turn: i * .7, color: mix(M.shell, M.amethyst, .10), glow: lamp }); return; }
+    g.top = z + 430; g.solid('beams glass ' + h, { z, color: LIGHTS[h], rim: L.bronze2, glow: lamp });
+  },
+  /** The light itself, over everything. */
+  shine(g, s, f, G, mid, now) {
+    const S = G.s, up = (TILE * .976 / 1000 + .232) * S, sec = t => t / 1000, star = (x, y, hue, glow, k, points, z = up) => g.solid('beams star', { x, y, z, s: S * k, kz: points, color: LIGHTS[hue], glow });
+    for (const r of [...f.gone, ...f.runs]) {
+      const [x, y] = this.start(s, r, G, mid), u = r.a < 0 ? .5 - PAD / S * .9 : 0, t = r.len - (r.b < 0 ? .5 - (PAD - 46) / S * .5 : s.c[r.b] === 'p' ? .33 : 0), glow = r.end ? -sec(r.end) : sec(r.t);
+      g.solid('beams ray', { x: x + DX[r.d] * u * S, y: y + DY[r.d] * u * S, z: up, s: S, kz: t - u, tilt: Math.PI / 2, turn: WAY[r.d], color: LIGHTS[r.hue], glow });
+      if (r.b < 0 || s.c[r.b] === 'p') star(x + DX[r.d] * t * S, y + DY[r.d] * t * S, r.hue, r.end ? glow : r.t ? sec(r.t + t * PACE) : 0, .62, 0);
+      if (r.a < 0) star(x + DX[r.d] * u * S, y + DY[r.d] * u * S, 0, 0, 1.15, .25);
+    }
+    const hue = new Map(f.runs.map(r => [r.b, r.hue]));
+    for (let i = 0; i < s.c.length; i++) {
+      const k = s.c[i], [x, y] = mid(i); if (isEye(k)) { if (f.open[i] > 1) star(x, y + S * .07, HUE[k] || 0, sec(f.at[i]), .95, .16, up + S * .06); continue; }
+      if (k === 'p' || k === '.') continue; const on = f.hit[i] >= 0; if (on || f.off[i] && now < f.off[i] + 200) star(x, y, on ? hue.get(i) || 0 : 0, on ? sec(f.hit[i]) : -sec(f.off[i]), k === 'x' ? .8 : 1, k === 'm' ? 1 : .5);
+    }
+  },
+  start(s, r, G, mid) { if (r.a >= 0) return mid(r.a); const [x, y] = mid(s.at); return [x - DX[s.d] * G.s, y - DY[s.d] * G.s]; },
   /** Does the shaft between two mirrors pass here? The one or two ways it leaves this cell. */
   shaft(s, i) {
     if (!s.two) return null; const [a, b] = s.two, n = s.n, d = ((a / n) | 0) === ((b / n) | 0) ? 0 : 1; if (i === a) return [d, -1]; if (i === b) return [d + 2, -1]; if (i < a || i > b) return null;
@@ -234,9 +275,9 @@ export default {
   },
   over(g, s, pal, v, now = 0) {
     const G = geom(s), f = flow(s, v, now), L = look(pal), mid = i => { const [x, y] = G.at(i % s.n + .5, ((i / s.n) | 0) + .5); return [x, y]; };
-    if (g.carve) return;
+    if (g.carve) return this.shine(g, s, f, G, mid, now);
     for (const [w, a, c] of [[.34, .13, 0], [.19, .26, 0], [.085, .95, .35]]) for (const r of [...f.gone, ...f.runs]) {
-      const [p, q] = extent(f, r, now); if (q <= p) continue; const [x, y] = r.a >= 0 ? mid(r.a) : (([x, y]) => [x - DX[s.d] * G.s, y - DY[s.d] * G.s])(mid(s.at)), cut = r.a < 0 ? .5 - PAD / G.s : 0, end = r.b < 0 ? .5 : 0, u = Math.max(p, cut), t = Math.min(q, r.len - end); if (t <= u) continue;
+      const [p, q] = extent(f, r, now); if (q <= p) continue; const [x, y] = this.start(s, r, G, mid), cut = r.a < 0 ? .5 - PAD / G.s : 0, end = r.b < 0 ? .5 : 0, u = Math.max(p, cut), t = Math.min(q, r.len - end); if (t <= u) continue;
       fade(g, a, () => line(g, [[x + DX[r.d] * u * G.s, y + DY[r.d] * u * G.s], [x + DX[r.d] * t * G.s, y + DY[r.d] * t * G.s]], w * G.s, c ? mix(LIGHTS[r.hue], M.shell, c) : LIGHTS[r.hue], 'butt'));
     }
   },
