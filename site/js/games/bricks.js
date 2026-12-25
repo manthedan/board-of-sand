@@ -72,7 +72,7 @@ function aim(s) { let x = 0, y = 0, n = 0; s.w.forEach((w, i) => { if (w) { x +=
 const towards = (s, x, y) => aimed(Math.atan2(x - s.x, Math.max(40, s.y - y)));
 
 /* ---------- looks ---------- */
-const BRONZE = mix(M.gold, M.bitumen, .35), FIRE = mix(M.jasper, M.shell, .45), CLAY = mix(M.jasper, M.bitumen, .42);
+const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), CLAY = mix(M.jasper, M.bitumen, .42);
 const HEART = 105, middle = s => TOP + s.m * size(s) / 2;      // what the wall has been hiding: half as wide as this, and in the middle
 const spares = s => s.balls - 1;      // the one in play is not in the frame
 const wood = pal => (pal.dark ? mix(M.jasper, M.bitumen, .5) : mix(M.jasper, M.bitumen, .62));
@@ -145,16 +145,17 @@ export default {
   base3(g, s, pal, v, now) {
     const floor = mix(pal.bg, M.bitumen, .4); g.fillStyle = floor; g.at(-60, 50); g.fillRect(0, 0, 1000, PIT); g.fillStyle = M.bitumen; g.at(-120, 20); g.fillRect(0, PIT - 10, 1000, 80); g.at();
     g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
-    for (let i = 0; i < BALLS - 1; i++) { const on = i < spares(s), x = 500 + (i - (BALLS - 2) / 2) * 56; g.solid('b stud', { x, y: 25, s: 38, z: 22, color: on ? FIRE : M.bitumen, rim: on ? M.gold : M.shell, glow: on ? 1.1 : 0 }); }
+    for (let i = 0; i < BALLS - 1; i++) { const x = 500 + (i - (BALLS - 2) / 2) * 62; g.solid('bricks cup', { x, y: 25, s: 38, z: 18, color: BRONZE }); if (i < spares(s)) g.solid('bricks ball', { x, y: 25, s: 32, z: 20, turn: i * 2, color: FIRE, glow: .8 }); }
     const y = BAR + this.sag(v, now), n = Math.round((s.wd - 2 * CAP) / SEG), wd = wood(pal), put = (name, d, o) => { const u = d * 2 / s.wd; g.solid(name, { x: s.p + d, y: y + THICK / 2 + BOW * u * u, s: SEG, z: -8, color: wd, rim: M.gold, turn: -Math.atan(BOW * 4 * u / s.wd), ...o }); };
     for (let i = 0; i < n; i++) put('bricks beam', (i - (n - 1) / 2) * SEG); for (const q of [-1, 1]) put('bricks cap', q * (s.wd - CAP) / 2, q < 0 ? { turn: Math.PI + Math.atan(BOW * 4 / s.wd) } : {});
   },
   cell(g, s, k, pal) {
+    if (k.heart && g.carve) { g.solid('bricks hard', { z: -50, kz: .32, color: M.lapis, rim: M.gold, glow: .15 }); g.top = 100; g.brim = 112; return; }
     if (g.carve) { const c = k.h === 3 ? mix(k.tint, M.bitumen, .22) : k.tint, hard = k.h > 1; g.solid(k.h === 3 ? 'bricks cracked' : hard ? 'bricks hard' : 'bricks brick', { z: -8, color: c, rim: hard ? BRONZE : mix(k.tint, k.tint === M.shell ? M.jasper : M.shell, .5) }); g.top = 470; g.brim = 500; return; }
     tile(g, 0, 0, 1000, 1000, k.tint, k.i, 70);
   },
   face(g, s, k, pal) {
-    if (g.carve) return; const c = k.h === 3 ? mix(k.tint, M.bitumen, .3) : k.tint, edge = mix(k.tint, k.tint === M.shell ? M.jasper : M.shell, .5);
+    if (g.carve) return; if (k.heart) { g.fillStyle = M.lapis; g.beginPath(); g.roundRect(0, 0, 1000, 1000, 70); g.rect(170, 170, 660, 660); g.fill('evenodd'); g.strokeStyle = M.gold; g.lineWidth = 34; g.strokeRect(162, 162, 676, 676); if (fine(g, 1000, 40)) for (const [x, y] of [[85, 85], [915, 85], [85, 915], [915, 915]]) rosette(g, x, y, 70, M.gold, M.lapis); return; } const c = k.h === 3 ? mix(k.tint, M.bitumen, .3) : k.tint, edge = mix(k.tint, k.tint === M.shell ? M.jasper : M.shell, .5);
     fade(g, .5, () => { g.fillStyle = c; g.fillRect(100, 100, 800, 800); });
     g.fillStyle = c; g.beginPath(); g.roundRect(0, 0, 1000, 1000, 70); g.rect(120, 120, 760, 760); g.fill('evenodd');
     if (fine(g, 1000, 22)) { g.strokeStyle = k.h > 1 ? BRONZE : edge; g.lineWidth = k.h > 1 ? 46 : 26; g.strokeRect(108, 108, 784, 784); }
@@ -170,8 +171,8 @@ export default {
     const tail = v.tail || [], hot = s.go && now - (v.tk ?? -1e9) < 90 && !v.calm;
     if (g.carve) {
       if (hot) tail.forEach(([X, Y], i) => { const q = (i + 1) / tail.length; g.solid('bricks spark', { x: X, y: Y, s: 30 * q, z: 14 + 12 * (1 - q), color: FIRE, glow: .3 + 1.2 * q * q }); });
-      if (!dead) { g.solid('bricks ball', { x, y, s: 2 * R, z: s.go || s.balls ? 4 : 0, turn: x * .04, tilt: y * .04, color: FIRE, rim: M.bitumen, glow: 2.1 }); g.solid('pool', { x, y, s: 190, z: 6, glow: 0 }); }
-      if (fell) { const t = (now - fell.t0) / 500; g.solid('bricks ball', { x: fell.x, y: Math.min(940, fell.y + 6), s: 2 * R * (1 - t * .4), z: -90 * t, color: FIRE, rim: M.bitumen, glow: 2.1 * (1 - t) }); }
+      if (!dead) { g.solid('bricks ball', { x, y, s: 2 * R, z: 4, turn: x * .012, color: FIRE, glow: 1.5 }); g.solid('flame', { x, y: y + 4, s: 74, z: 22, color: FIRE }); g.solid('pool', { x, y, s: 190, z: 6, glow: 0 }); }
+      if (fell) { const t = (now - fell.t0) / 500; g.solid('bricks ball', { x: fell.x, y: Math.min(940, fell.y + 6), s: 2 * R * (1 - t * .4), z: -90 * t, color: FIRE, glow: 1.5 * (1 - t) }); }
       return;
     }
     if (dead) return; if (hot && fine(g, R, 5)) tail.forEach(([X, Y], i) => { const q = (i + 1) / tail.length; fade(g, .5 * q, () => disc(g, X, Y, R * q * .9, M.jasper)); });
