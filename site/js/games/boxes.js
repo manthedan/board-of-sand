@@ -217,7 +217,7 @@ const game = {
   face(g, s, slot, pal, v, now) {
     const i = at(slot.id), p = s.b[i]; if (!p) return; const e = v?.won?.[i], t = e ? since(v, e.t0, now, FILL) : 1; if (t <= 0) return; const u = easeOut(t);
     if (!g.carve) { seal(g, p, pal, 500, 500, 385 * u); return; }
-    g.solid(p === 1 ? 'boxes rose' : 'boxes star', { x: 500, y: 500, s: 860 * lerp(.45, 1, u), z: DECK / slot.s * 1000 + 2 + 700 * (1 - t) ** 2, turn: (p === 1 ? 1 : -1) * (1 - u) * 1.6, color: hue(pal, p), rim: trim(pal, p), glow: i === s.at && s.run && p === 2 ? .12 : 0 }); g.top = DECK / slot.s * 1000 + 130;
+    g.solid(p === 1 ? 'boxes rose' : 'boxes star', { x: 500, y: 500, s: (p === 1 ? 860 : 800) * lerp(.45, 1, u), z: DECK / slot.s * 1000 + 2 + 700 * (1 - t) ** 2, turn: (p === 1 ? 1 : -1) * (1 - u) * 1.6, color: hue(pal, p), rim: trim(pal, p), glow: i === s.at && s.run && p === 2 ? .12 : 0 }); g.top = DECK / slot.s * 1000 + 130;
   },
 
   over(g, s, pal, v) {
