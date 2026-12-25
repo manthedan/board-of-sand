@@ -189,7 +189,7 @@ export default {
   id: 'ziggurat', name: 'The ziggurat', age: 'Japan, 1981',
   rule: 'Run and jump up the terraces to the door with the rosette. Mind the gaps, and jump on the scorpions from above.',
   boonRule: 'Win inside a block and you stand on it at once, if it is further up, and the scorpions of its terrace turn to sand.',
-  keys: ['left', 'right', 'up', 'space', 'a', 'd', 'w'], press: true, noTween: true, cap: .8,
+  keys: ['left', 'right', 'up', 'space', 'a', 'd', 'w'], press: true, noTween: true,
 
   init(rng, { hard }) {
     const s = blank(rng.chance(.5) ? 1 : -1), tier = hard < .2 ? 0 : hard < .5 ? 1 : hard < .8 ? 2 : 3, pace = round(46 + 62 * hard); s.u = round(560 - 220 * hard);

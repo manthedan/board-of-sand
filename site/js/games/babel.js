@@ -10,8 +10,8 @@ const ROWS = 10, STAND = 6, BASE = 1, SIDE = 185, H = 74, GROUND = 916, HANG = 4
 const FALL = 115, REST = 150, GROW = 28;      // how long it falls, ms; until the next one swings; how much three in a row give back
 const LIFT = 340, tip = s => s.t[s.t.length - 1], over = s => !s.l || !!s.won, r1 = x => round(x * 10) / 10;
 const less = s => min(2 * min(s.b, 12), (s.P - 96) / (s.n - 2));      // so much narrower is each storey than the one below
-/** How many storeys lie under the picture; and where the view is now, on its way up. */
-const up = s => clamp(s.t.length - STAND, 0, max(0, s.n - ROWS)), view = (s, v, now) => { const l = v?.lift, u = up(s); return !l || v.calm || now >= l.t0 + LIFT ? u : l.u + (u - l.u) * ss(0, 1, (now - l.t0) / LIFT); };
+/** How many storeys lie under the picture; and where the view is now, on its way up (asked without a time: where it comes to rest). */
+const up = s => clamp(s.t.length - STAND, 0, max(0, s.n - ROWS)), view = (s, v, now) => { const l = v?.lift, u = up(s); return !l || v.calm || !(now < l.t0 + LIFT) ? u : l.u + (u - l.u) * ss(0, 1, (now - l.t0) / LIFT); };
 /** The upper edge of storey i, seen from u. */
 const top = (i, u) => GROUND - (i + 1 - u) * H, hue = (s, i) => (i < BASE ? 0 : i >= s.n - 7 ? i - s.n + 10 : [1, 2, 4][i % 3]);
 /** How wide storey i is in the drawing. */

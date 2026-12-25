@@ -137,7 +137,7 @@ export default {
   id: 'locusts', name: 'Locusts', age: 'Clay sling bullets: Hamoukar, about 3500 BC',
   rule: 'Hold a finger down and the slinger runs under it, slinging; or use the arrows and space. Bring down the swarm before it lands, or eats the last ear of barley.',
   boonRule: 'Win inside a locust and it falls, and all that fly beside it fall with it.',
-  keys: ['left', 'right', 'up', 'space', 'enter'], press: true, drag: true, noTween: true, cap: .8,
+  keys: ['left', 'right', 'up', 'space', 'enter'], press: true, drag: true, noTween: true,
 
   init(rng, { hard }) {
     const n = hard < .12 ? 4 : hard < .28 ? 5 : 6, m = hard < .12 ? 3 : 4, w = Array(n * m).fill(1), queen = hard >= .72 && n === 6;

@@ -1,6 +1,6 @@
 // node --no-warnings --experimental-vm-modules tools/days.mjs [part …]
 // The days (site/js/day.js), held against what they promise, on the real page without a browser: the same shaft for everybody, one try, and what is over stays over.
-import { Page, GAMES, Storage } from './laws/page.mjs'; import { clock, idOf, dateOf, isDay, plan, called, monthOf, START } from '../site/js/games/month.js'; import { IDS } from '../site/js/games/index.js'; import { gameOfDay, told, untilTomorrow } from '../site/js/day.js';
+import { Page, GAMES, Storage } from './laws/page.mjs'; import { clock, idOf, dateOf, isDay, plan, called, monthOf, idsOf, START } from '../site/js/games/month.js'; import { gameOfDay, told, untilTomorrow } from '../site/js/day.js';
 const only = process.argv.slice(2), J = JSON.stringify, bad = new Map(), n = {}, t0 = Date.now(), DAY = 864e5, NOON = +new Date(2026, 11, 24, 12);
 const want = (law, ok, what, how = '') => { n[law] = (n[law] || 0) + 1; if (!ok) { const k = law + ': ' + what; bad.set(k, [...(bad.get(k) || []), how]); } };
 const errs = (p, how) => { for (const x of p.errors.splice(0)) want('error', false, x.split('\n').slice(0, 3).join(' ').slice(0, 300), how); }, now = p => p.t0 + p.t, W = p => p.world.well, floor = p => W(p).where(p.at.addr)?.d || 0, month = (p, m = monthOf(new Date(now(p)))) => p.world.core(String(m)).s;
@@ -24,7 +24,7 @@ async function through(p, id, k, how, seen = []) {
 await part('calendar', async () => {
   for (let m = START; m < START + 50; m++) {
     const P = plan(m), days = P.cells.filter(c => c.day), of = days.map(c => gameOfDay(c.id)); want('calendar', days.length === new Date(2026, m + 1, 0).getDate(), 'the wrong number of days', m); want('calendar', P.cells.every(c => c.px >= 40 && c.px + 130 <= 960 && c.py >= 40 && c.py + 130 <= 960), 'a day outside of the stone', m); want('calendar', P.y0 > 160, 'no room for the name', m);
-    want('calendar', new Set(P.cells.map(c => c.px + '/' + c.py)).size === P.cells.length, 'two days in one place', m); want('calendar', new Set(of.slice(0, IDS.length)).size === Math.min(of.length, IDS.length), 'a game twice in a month', `${m} ${of}`); want('calendar', of.every(g => GAMES[g]), 'a day without a game', m);
+    want('calendar', new Set(P.cells.map(c => c.px + '/' + c.py)).size === P.cells.length, 'two days in one place', m); want('calendar', new Set(of.slice(0, idsOf(m).length)).size === Math.min(of.length, idsOf(m).length), 'a game twice in a month', `${m} ${of}`); want('calendar', of.every(g => GAMES[g]), 'a day without a game', m);
     for (const c of days) { want('calendar', isDay(c.id) && idOf(dateOf(c.id)) === c.id && monthOf(dateOf(c.id)) === m && dateOf(c.id).getDate() === c.day && (dateOf(c.id).getDay() + 6) % 7 === c.col, 'a day that is another day', c.id); }
   }
   for (const x of ['d260229', 'd261301', 'd261131', 'x', 'd2612', 'last']) want('calendar', !isDay(x), 'a day that does not exist', x);

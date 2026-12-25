@@ -155,7 +155,7 @@ export default {
   id: 'stars', name: 'The boat of the stars', age: 'Its three pictures of stars: MUL.APIN, about 1000 BC',
   rule: 'Hold a finger down: the boat sails there and slings light ahead of it; or use the arrows and space. Break every rock to dust before three boats are lost.',
   boonRule: 'Win inside a rock and it goes to dust, with all the pieces it would have broken into.',
-  keys: ['left', 'right', 'up', 'down', 'space', 'enter'], press: true, drag: true, noTween: true, cap: .8,
+  keys: ['left', 'right', 'up', 'down', 'space', 'enter'], press: true, drag: true, noTween: true,
 
   init(rng, { hard }) {
     const big = hard < .12 ? 2 : hard < .28 ? 3 : 4, all = hard < .5 ? 4 : 5, s = { k: rng.int(SKY.length), rocks: [], all: 0, boats: 3, x: 500, y: 500, dx: 0, dy: 0, a: -1.5708, sh: 0, wait: 0, bolts: [], load: 0, v: round(lerp(.7, 2.0, hard ** .85) * 100) / 100, eye: round(lerp(.36, .08, sqrt(hard)) * 100) / 100, t: 0, go: 0, c: 0, last: 0, id: 0, tap: null, r: rng.int(1e9) }, turn = rng.f() * 1.2 - .6;
