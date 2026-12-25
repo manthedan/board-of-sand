@@ -1,6 +1,7 @@
 // Pinball. A ball of bronze with a fire in it, two paws that strike, and twelve boards to light on the way.
 // Time goes in steps of one millisecond, in which the ball goes three units at most and is eighteen thick: so it is never in anything, and never through it.
 import { M, B, clamp, lerp, ss, easeOut, mix, shade, tray, fine, fade, disc, ring, line, poly, rr, rosette } from '../lib.js';
+import { place, raised } from '../stage/place.js';
 
 /* ---------- the table, the left half: the right one is its picture in a mirror, but for the way in ---------- */
 export const BR = 18, WALL = 96, EDGE = 44, HIGH = 40, BOW = 200;      // the ball; the inner walls, the outer walls, the top, and how round its corners are
@@ -94,9 +95,10 @@ function plan(s, r = new Run()) {
 
 /* ---------- looks ---------- */
 const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), BRASS = mix(M.gold, M.shell, .35), FIRE = mix(M.jasper, M.shell, .45), NIGHT = mix(M.lapis, M.bitumen, .62);
-const TINT = [M.turquoise, M.lapis, M.turquoise, M.carnelian, M.carnelian, M.amethyst, M.lapis, M.malachite, M.lapis, M.malachite, M.rose, M.rose], WHAT = ['lane', 'lane', 'lane', 'drum', 'drum', 'drum', 'brick', 'brick', 'brick', 'brick', 'lamp', 'lamp'], WHERE = ['left ', 'middle ', 'right ', 'left ', 'right ', 'lower ', 'upper left ', 'lower left ', 'upper right ', 'lower right ', 'left ', 'right '];
+const PORPHYRY = mix(M.carnelian, M.bitumen, .56);
+const TINT = [M.turquoise, M.rose, M.turquoise, M.carnelian, M.carnelian, M.shell, M.amethyst, M.malachite, M.amethyst, M.malachite, M.rose, M.rose], WHAT = ['lane', 'lane', 'lane', 'drum', 'drum', 'drum', 'brick', 'brick', 'brick', 'brick', 'lamp', 'lamp'], WHERE = ['left ', 'middle ', 'right ', 'left ', 'right ', 'lower ', 'upper left ', 'lower left ', 'upper right ', 'lower right ', 'left ', 'right '];
 const AT = [...LAMPS, ...DRUMS.map(([x, y]) => [x - DRUM, y - DRUM]), ...BRICKS, ...SIDES], WIDE = WHAT.map(w => (w === 'drum' ? 2 * DRUM : 92)), TUNE = [7, 9, 11, 2, 4, 5, 0, 1, 0, 1, 6, 6];
-export const TALL = { drum: 58, brick: 40, lamp: 3 };      // how high the boards lie
+export const TALL = { drum: 57.2, brick: 34.6, lamp: 1.2 };      // how high the boards lie
 const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const angle = (s, i) => lerp(DOWN[s.k], LIFT, s.f[i * 2]);
 /** How far a brick has gone down, from 0 to 1; how brightly a lamp burns that has just been hit. */
@@ -138,7 +140,7 @@ export default {
     return now - (v.gone?.t0 ?? -1e9) < 520 || now - (v.shot ?? -1e9) < 260 || now - (v.come ?? -1e9) < 420;
   },
   slots(s, pal, v, now) { return IDS.map((id, i) => ({ id, x: AT[i][0], y: AT[i][1], s: WIDE[i], tint: TINT[i], enter: 'none', label: `the ${WHERE[i]}${WHAT[i]}, ${s.on[i] ? 'lit' : 'dark'}`, i, dim: s.m > 1 ? .8 : 1 })); },
-  relief: { inset: .64, few: true },
+  relief: { inset: .60, few: true },
   /** A brick that was hit goes down until one can roll over it. */
   slot3(THREE, k, m, s, v, now) { const d = WHAT[k.i] === 'brick' ? sunk(s, v, now, k.i) * (TALL.brick - 2) : 0; return place(THREE, m, (raised(v, k.id) * k.s - d) / 1000); },
 
@@ -156,7 +158,7 @@ export default {
   /** How far the plunger is drawn; let go, it springs. */
   bow(s, v, now) { const t = now - (v.shot ?? -1e9); return s.m === 1 ? s.p : t < 240 && !v.calm ? (v.drawn || 0) * Math.exp(-t / 40) * cos(t / 22) : 0; },
   base3(g, s, pal, v, now) {
-    g.solid('pinball table', { z: 0, color: mix(M.bitumen, pal.bg, .3), rim: BRONZE });
+    g.solid('pinball table', { z: 0, color: PORPHYRY, rim: BRONZE });
     for (const i of [0, 1]) { const t = now - (v.whip?.[i] ?? -1e9), q = t < 200 && !v.calm ? 1 - t / 200 : 0; g.solid(i ? 'pinball sling r' : 'pinball sling l', { z: 0, color: mix(M.jasper, M.shell, .3 * q), rim: BRASS, glow: 1.4 * q }); g.solid('pinball bar', { x: i ? 881 : 119, y: 640, s: 100, z: s.shut[i] ? 0 : -34, turn: (i ? 1 : -1) * .47, color: BRASS }); }
     if (!s.k) g.solid('pinball post', { x: POST[0], y: POST[1], s: 2 * POST[2], z: 0, color: BRASS, rim: M.jasper });
     g.solid('pinball flap', { x: 932, y: 249, s: 54, z: 0, turn: .505, tilt: s.in ? 0 : .9, color: BRASS }); const p = this.bow(s, v, now); g.solid('pinball plunger', { x: 935, y: 904 + p * 46, s: 100, z: 0, color: BRASS, rim: M.jasper });
@@ -165,7 +167,7 @@ export default {
   ball(g, x, y, z, q, glow) { g.solid('pinball ball', { x, y, s: 2 * BR, z: z + BR, turn: q.turn, tilt: q.tilt, color: BRONZE, glow: Math.floor(((q.spin / TAU) % 1 + 1) % 1 * 500) + glow * .5 }); },
   cell(g, s, k, pal, v, now) {
     const i = k.i, on = s.on[i], w = WHAT[i], q = flash(v, now, i), c = on ? FIRE : mix(k.tint, M.bitumen, .5);
-    if (g.carve) { const h = TALL[w === 'lane' ? 'lamp' : w] / k.s * 1000; g.solid(w === 'drum' ? 'pinball drum' : w === 'brick' ? 'pinball brick' : 'pinball lamp', { z: 0, color: w === 'lamp' || w === 'lane' ? mix(k.tint, M.bitumen, .35) : k.tint, rim: on ? FIRE : BRONZE, glow: 0 }); g.solid(w === 'drum' ? 'pinball halo' : 'pinball rim', { z: h, color: on ? mix(M.jasper, M.shell, .4) : mix(BRONZE, M.bitumen, .4), glow: on ? 1.1 + 2 * q : 2 * q }); g.top = h; g.brim = h + 40; return; }
+    if (g.carve) { const h = TALL[w === 'lane' ? 'lamp' : w] / k.s * 1000; g.solid(w === 'drum' ? 'pinball drum' : w === 'brick' ? 'bricks brick' : 'pinball lamp', { z: 0, kz: w === 'brick' ? .8 : 1, color: k.tint, rim: w === 'brick' ? mix(M.shell, k.tint, .3) : on ? FIRE : BRONZE, glow: 0 }); g.solid(w === 'drum' ? 'pinball halo' : 'pinball rim', { z: h + (w === 'drum' ? 6 : w === 'brick' ? 10 : 20), color: on ? mix(M.jasper, M.shell, .4) : mix(BRONZE, M.bitumen, .4), glow: on ? 1.1 + 2 * q : 2 * q }); g.top = h; g.brim = h + 40; return; }
     if (w === 'drum') { disc(g, 500, 500, 500, BRONZE); disc(g, 500, 500, 450, k.tint); ring(g, 500, 500, 408, 44, on ? mix(FIRE, M.shell, q) : c); } else { const e = w === 'brick' && !on ? 40 : 90; g.fillStyle = w === 'brick' ? on ? mix(k.tint, M.bitumen, .5) : k.tint : mix(k.tint, M.bitumen, .45); rr(g, e - 30, e - 30, 1060 - 2 * e, 1060 - 2 * e, 110); g.fill(); g.strokeStyle = on ? mix(FIRE, M.shell, q) : c; g.lineWidth = 48; rr(g, 120, 120, 760, 760, 80); g.stroke(); }
   },
   face(g, s, k, pal, v, now) {
@@ -216,7 +218,7 @@ export default {
   /** Where the last ball went down: the lamp over that way out, or the drum in the middle. */
   wound: s => IDS[[10, 11, 5][s.side]],
   revive(s, id = this.wound(s), ctx) {
-    const was = s.on.slice(); let said = this.boon(s, id, ctx); if (full(s.on)) { const j = was.lastIndexOf(0); s.on[j] = 0; if (ctx.v.hit) delete ctx.v.hit[j]; said = ''; } s.n = 1; s.sv = 0; wait(s); return `${said ? said.slice(0, -1) + ', and' : ''} ${said ? 'you have' : 'You have'} one more ball.`.trim();
+    const was = s.on.slice(); let said = this.boon(s, id, ctx); if (full(s.on)) { const j = was.lastIndexOf(0); s.on[j] = 0; if (ctx.v.hit) delete ctx.v.hit[j]; said = ''; } s.n = 3; s.sv = 0; wait(s); return `${said ? said.slice(0, -1) + ', and' : ''} ${said ? 'you have' : 'You have'} three new balls.`.trim();
   },
   stake(s, id) { const i = IDS.indexOf(id), w = WHAT[i], n = [i, ...NEXT[i]].filter(j => !s.on[j]).length; return !n ? 'more boards are lit for good' : s.on[i] ? `what lies beside this ${w} is lit for good` : `this ${w} is lit for good${n > 1 ? `, and ${COUNT[n - 1]} beside it` : ''}${i > 9 && !s.shut[i - 10] ? ', and the way out below it is shut' : ''}`; },
 
