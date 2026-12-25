@@ -153,10 +153,12 @@ function loose(s, [a, p], ctx) { s.a = a; s.p = p; s.n--; s.d = WAIT; s.r = 0; c
 function trial(s, a, p, most = 420) { const w = rise(s), was = new Map(w.b.map(b => [b, b.x + b.y])); w.b = w.b.filter(b => b.k !== 'o'); s = { a, p }; hurl(s, w); let first = null; const see = { blow(c) { if (!first && c.A.R || !first && c.B?.R) first = c.A.R ? c.B : c.A; }, gone() {} }; for (let k = 0; k < most && go(w, see); k++); let m = 0; for (const b of w.b) if (b.k !== 'o') m += min(80, abs(b.x + b.y - was.get(b))); return { left: w.b.reduce((n, b) => n + (b.k === 'i'), 0), m, first }; }
 
 /* ---------- looks ---------- */
-const CLAY = mix(M.jasper, M.shell, .22), ROCK = mix(M.slate, M.shell, .42), CEDAR = mix(M.jasper, M.bitumen, .5), GOLD = M.gold, BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), DUST = mix(M.shell, M.jasper, .28);
+const CLAY = mix(M.jasper, M.shell, .22), ROCK = mix(M.slate, M.shell, .42), CEDAR = mix(M.jasper, M.bitumen, .5), GOLD = mix(M.gold, M.jasper, .14), BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), DUST = mix(M.shell, M.jasper, .28);
 const HUE = { b: CLAY, s: ROCK, w: CEDAR, l: CEDAR, r: ROCK, i: GOLD, o: ROCK }, NAME = { b: 'a brick', s: 'a heavy stone', w: 'a block of wood', l: 'a beam of wood', r: 'a beam of stone', i: 'an idol' }, MODEL = { b: 'brick', s: 'rock', w: 'wood', l: 'beam', r: 'lintel', i: 'idol' };
 const EYE = { b: [C, 0], s: [C, 0], w: [C, 0], l: [56, 0], r: [56, 0], i: [52, 11] };      // how large the board in it is, and how far below its middle
-const hue = (n, k) => (k === 'b' ? shade(CLAY, ((n * 7) % 5 - 2) * .016) : HUE[k]), sky = pal => mix(mix(pal.bg, pal.tint, .10), M.bitumen, .45);
+const hue = (n, k) => (k === 'b' ? shade(CLAY, ((n * 7) % 5 - 2) * .016) : HUE[k]), sky = pal => mix(mix(mix(M.slate, M.lapis, .3), pal.tint, .04), M.bitumen, .42);
+/** The moon and the evening star stand over it. */
+function lights(g, c) { g.fillStyle = c; g.beginPath(); g.arc(160, 176, 44, -.56, PI + .56); g.arc(160, 160, 38, PI + .196, -.196, true); g.closePath(); g.fill(); rosette(g, 268, 158, 26, c, c); }
 let seed = 0; const h = q => { const e = sin(seed * 12.9898 + q * 78.233) * 43758.5453; return e - Math.floor(e); };
 /** Crumbs, and a cloud of dust. */
 function fling(v, t0, n, x, y, c, k, size, spread = 8, hot = 0) { const L = v.bits ||= []; if (L.length > 150) L.splice(0, 70); for (let i = 0; i < n; i++) { seed = v.luck = (v.luck || 0) + 1; L.push({ t0, x: x + (h(1) - .5) * 2 * spread, y: y + (h(2) - .5) * 2 * spread, z: 14 + 26 * h(9), dx: (h(3) - .5) * 1.1 * k, dy: -(.15 + .85 * h(4)) * k * .8, up: .08 * h(5), a: h(6) * 6, w: (h(7) - .5) * .024, s: size * (.55 + .9 * h(8)), c, hot }); } }
@@ -206,14 +208,14 @@ export default {
 
   live: (s, v, now) => now - (v.tk ?? -1e9) < 90 || !!v.grip || !!v.play && v.play.of === s && now - v.play.t0 < 9000 || now - (v.loosed ?? -1e9) < 1400 || now - (v.busy ?? -1e9) < 60 && now - (v.busy ?? 0) > -5000,
   slots(s, pal, v, now) {
-    const at = new Map(pose(s, v, now).map(b => [b.n, b])); return s.b.map(e => { const b = at.get(e[0]), k = e[1], [q, low] = EYE[k], c = cos(b?.a || 0) * q, n = sin(b?.a || 0) * q, x = (b?.x ?? e[2]) - n / q * low, y = (b?.y ?? e[3]) + c / q * low; return { id: idOf(e[0], k), m: [c / 1000, n / 1000, -n / 1000, c / 1000, x - (c - n) / 2, y - (c + n) / 2], tint: hue(e[0], k), enter: 'none', label: NAME[k], k, n: e[0], hide: !b }; }).concat(s.b.length ? [] : [{ id: 'heart', x: 640, y: GROUND - 170, s: 150, tint: ROCK, label: 'a board under the rubble', k: 's', n: 99 }]);
+    const at = new Map(pose(s, v, now).map(b => [b.n, b])); return s.b.map(e => { const b = at.get(e[0]), k = e[1], [q, low] = EYE[k], c = cos(b?.a || 0) * q, n = sin(b?.a || 0) * q, x = (b?.x ?? e[2]) - n / q * low, y = (b?.y ?? e[3]) + c / q * low; return { id: idOf(e[0], k), m: [c / 1000, n / 1000, -n / 1000, c / 1000, x - (c - n) / 2, y - (c + n) / 2], tint: hue(e[0], k), enter: 'none', label: NAME[k], k, n: e[0], hide: !b, dim: k === 'i' ? .5 : .8 }; }).concat(s.b.length ? [] : [{ id: 'heart', x: 640, y: GROUND - 170, s: 150, tint: ROCK, label: 'a board under the rubble', k: 's', n: 99 }]);
   },
   relief: { inset: .78 },
   slot3: (THREE, k, m, s, v, now) => place(THREE, m, raised(v, k.id) * EYE[k.k][0] / 1000),
 
   base(g, s, pal, v, now) {
     if (g.carve) return this.base3(g, s, pal, v, now);
-    tray(g, pal); const night = sky(pal); g.fillStyle = night; g.fillRect(38, 38, 924, 924); if (fine(g, 60, 5)) for (const [x, y, r] of [[250, 900, 190], [560, 930, 250], [880, 910, 210]]) disc(g, x, y, r, mix(night, pal.tint, .10));
+    tray(g, pal); const night = sky(pal); g.fillStyle = night; g.fillRect(38, 38, 924, 924); if (fine(g, 60, 5)) for (const [x, r] of [[250, 180], [560, 226], [790, 168]]) { g.fillStyle = mix(night, CLAY, .14); g.beginPath(); g.arc(x, GROUND, r, PI, 0); g.fill(); } lights(g, mix(night, M.shell, .4));
     g.fillStyle = mix(pal.bg, pal.tint, .34); g.fillRect(38, GROUND, 924, 962 - GROUND); g.fillStyle = mix(pal.bg, pal.tint, .55); g.fillRect(38, GROUND, 924, 5);
     for (let i = 0; i < s.N; i++) { const x = 82 + i * 46; disc(g, x, 926, 17, i < this.heap(s, v, now) ? ROCK : mix(pal.bg, M.bitumen, .4)); }
     const w = mix(CEDAR, M.shell, .12); g.fillStyle = CEDAR; g.fillRect(LEFT - 34, GROUND - 104, 18, 104);
@@ -222,8 +224,8 @@ export default {
   /** How many stones lie on the heap: the next one is in the cup already. */
   heap: (s, v, now) => max(0, s.n - (s.d || now - (v.loosed ?? -1e9) < 900 ? 0 : 1)),
   base3(g, s, pal, v, now) {
-    const night = sky(pal); g.fillStyle = night; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
-    for (const [x, y, q, z] of [[250, 884, 380, -14], [600, 884, 520, -12], [842, 884, 236, -13], [440, 884, 200, -8]]) g.solid('siege hill', { x, y, s: q, z, color: mix(night, pal.tint, .22) });
+    const night = sky(pal); g.fillStyle = night; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(-10, 6); lights(g, mix(night, M.shell, .55)); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
+    for (const [x, y, q, z] of [[250, 884, 380, -14], [600, 884, 520, -12], [842, 884, 236, -13], [440, 884, 200, -8]]) g.solid('siege hill', { x, y, s: q, z, color: mix(night, M.shell, .15) });
     g.fillStyle = mix(pal.bg, pal.tint, .42); g.at(-12, 52); g.fillRect(36, GROUND, 928, 82); g.at(); g.solid('siege band', { x: 500, y: GROUND, s: 924, z: 36, color: mix(pal.bg, pal.tint, .62), rim: BRONZE });
     for (let i = 0; i < s.N; i++) { const x = 82 + i * 50; g.solid('siege nest', { x, y: 930, s: 46, z: 38, color: mix(pal.bg, M.bitumen, .3) }); if (i < this.heap(s, v, now)) g.solid('siege shot', { x, y: 930, s: 42, z: 34, color: ROCK, turn: i * 1.7 }); }
     g.solid('siege mantlet', { x: LEFT - 28, y: GROUND, s: 100, z: -10, color: mix(CEDAR, M.gold, .22), rim: CEDAR });
@@ -231,7 +233,7 @@ export default {
   },
 
   cell(g, s, k, pal) {
-    const [q] = EYE[k.k]; if (g.carve) { g.solid('siege ' + MODEL[k.k], { z: 0, color: k.tint, rim: k.k === 'i' ? M.lapis : k.k === 'w' || k.k === 'l' ? BRONZE : mix(k.tint, M.bitumen, .3) }); [g.top, g.brim] = { b: [415, 450], s: [450, 490], w: [415, 450], l: [560, 640], r: [600, 690], i: [900, 960] }[k.k]; return; }
+    const [q] = EYE[k.k]; if (g.carve) { g.solid('siege ' + MODEL[k.k], { z: 0, glow: k.k === 'i' ? .22 : 0, color: k.tint, rim: k.k === 'i' ? M.lapis : k.k === 'w' || k.k === 'l' ? BRONZE : mix(k.tint, M.bitumen, .3) }); [g.top, g.brim] = { b: [415, 450], s: [450, 490], w: [415, 450], l: [560, 640], r: [600, 690], i: [900, 960] }[k.k]; return; }
     this.block(g, k.k, k.tint, k.n);
   },
   /** A piece from the front, in the measure of its own cell. */
