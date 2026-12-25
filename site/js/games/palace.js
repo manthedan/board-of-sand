@@ -190,9 +190,9 @@ export default {
 
   base(g, s, pal, v, now) {
     if (g.carve) return this.base3(g, s, pal, v, now);
-    tray(g, pal); const p = plan(s), stone = mix(pal.tint, M.bitumen, .74); g.fillStyle = stone; g.fillRect(50, 50, 900, 900);
+    tray(g, pal); const p = plan(s), stone = mix(mix(pal.tint, M.shell, .56), M.bitumen, .16); g.fillStyle = stone; g.fillRect(50, 50, 900, 900);
     for (const i of p.cells) { const [x, y] = mid(i); g.fillStyle = s.lit[i] ? GLOW : DARK(pal); g.fillRect(x - 50, y - 50, 100, 100); }
-    if (fine(g, 100, 14)) for (let i = 0; i < N * N; i++) if (!p.floor(i)) { const [x, y] = mid(i); g.fillStyle = mix(stone, pal.tint, .3); rr(g, x - 38, y - 38, 76, 76, 9); g.fill(); g.fillStyle = stone; rr(g, x - 27, y - 27, 54, 54, 6); g.fill(); }
+    if (fine(g, 100, 14)) for (let i = 0; i < N * N; i++) if (!p.floor(i)) { const [x, y] = mid(i); g.fillStyle = mix(stone, M.bitumen, .22); rr(g, x - 38, y - 38, 76, 76, 9); g.fill(); g.fillStyle = stone; rr(g, x - 27, y - 27, 54, 54, 6); g.fill(); }
     for (let i = 0; i < 3; i++) { const x = 500 + (i - 1) * 44; disc(g, x, 975, 13, mix(pal.bg, M.shell, i < s.lives ? .5 : .15)); if (i < s.lives) disc(g, x, 974, 8, M.jasper); }
   },
   /** The house at night: walls with niches, a flower where two of them cross, and three flames in the frame for as often as you may be caught. */
@@ -215,7 +215,7 @@ export default {
   },
   over(g, s, pal, v, now) {
     if (g.carve) return this.over3(g, s, pal, v, now);
-    for (const b of s.b) { const [x, y] = spot(b), look = LOOK[b.d]; for (const [w, c] of [[6, pal.dark ? M.shell : M.shell], [0, M.bitumen]]) { disc(g, x, y, 25 + w, c); for (const e of [-1, 1]) line(g, [[x + e * 13, y - 14], [x + e * 27, y - 26], [x + e * 22, y - 42]], 9 + 2 * w, c); } if (fine(g, 30, 5)) for (const e of [-1, 1]) disc(g, x + e * 9 + Math.cos(look) * 6, y + Math.sin(look) * 6, 5, M.carnelian); }
+    for (const b of s.b) { const [x, y] = spot(b), look = LOOK[b.d]; for (const [w, c] of [[6, M.shell], [0, mix(M.jasper, M.bitumen, .5)]]) { disc(g, x, y, 25 + w, c); for (const e of [-1, 1]) line(g, [[x + e * 13, y - 14], [x + e * 27, y - 26], [x + e * 22, y - 42]], 9 + 2 * w, c); } if (fine(g, 30, 5)) for (const e of [-1, 1]) disc(g, x + e * 9 + Math.cos(look) * 6, y + Math.sin(look) * 6, 5, M.gold); }
     if (s.z && s.lives <= 0 && !s.why) return; const [x, y] = s.why ? [s.why.x, s.why.y] : spot(s.m), c = s.why ? mix(M.shell, M.bitumen, .5) : M.shell;
     disc(g, x, y, 31, M.bitumen); disc(g, x, y, 25, c); if (!s.why) { disc(g, x, y, 14, M.carnelian); disc(g, x, y, 7, M.gold); }
     if (!s.go && !over(s) && g.px > .3) for (let d = 0; d < 4; d++) if (plan(s).at[s.m.i][d] >= 0) { g.save(); g.translate(x, y); g.rotate(LOOK[d]); for (const [w, q] of [[17, M.bitumen], [9, M.shell]]) line(g, [[54, -15], [68, 0], [54, 15]], w, q); g.restore(); }
