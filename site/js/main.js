@@ -583,7 +583,6 @@ function hush(on) {
   if (!on) { delete engine.step; engine.touch(200); return; } const step = engine.step;
   engine.step = function (t) { if (!this.settled || this.lock || this.waits.length || t < stirred) step.call(this, t); else this.now = t; };
 }
-let sample;
 const wins = () => IDS.reduce((a, id) => a + (mem.wins[id] || 0), 0);
 /** What you have won, and what fell to it. */
 function gained() {
@@ -593,16 +592,11 @@ function gained() {
 function fillBook() {
   $('book-intro').textContent = `${IDS.length} games repeat without end. Winning inside a cell always does something to the board around it, shown here in gold.` + gained() + (mem.worlds.mirror || mem.deeds?.mirror ? '' : mem.aleph?.n ? ' One board is not in this book. It goes by in the light, and it can be caught.' : ' One board is not in this book. The way to it leads through a cell that holds its own board.');
   $('book-lamps')?.remove(); if (lamps.on) { const p = make('p', '', mem.lamps?.yes ? 'You leave a lamp on every board you win, for whoever comes after you. It says nothing about you. ' : 'Where somebody has won a board and left a lamp, it burns for everybody. '), b = make('button', '', mem.lamps?.yes ? 'Leave no more lamps' : 'Leave lamps, too'); p.id = 'book-lamps'; b.onclick = () => { decide(!mem.lamps?.yes); fillBook(); }; p.append(b); $('book-intro').after(p); }
-  sample ||= new World({ seed: 'atlas', law: 'mixed', intro: [], saved: {} });
   const tints = [M.lapis, M.carnelian, M.malachite, M.shell, M.amethyst, M.turquoise];
   const el = (tag, txt, cls) => { const x = document.createElement(tag); x.textContent = txt; if (cls) x.className = cls; return x; }, times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
-  $('cards').replaceChildren(...(mem.worlds.mirror || mem.deeds?.mirror ? [itself(el, times)] : []), pit(el), month(el), ...IDS.map((id, i) => {
-    const g = GAMES[id], li = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), t = document.createElement('div');
-    c.width = c.height = 216;
-    const core = { addr: 'atlas' + id, game: g, type: id, v: {}, ver: 1, s: null, kids: new Map(), over: null };
-    const w = new World({ seed: 'atlas' + id, law: id }); core.s = w.core('9').s;
-    engine.vector(c.getContext('2d'), core, [.216, 0, 0, .216, 0, 0], tints[i % tints.length], 1, false);
-    const n = mem.wins[id] || 0;
+  const shelf = []; $('cards').replaceChildren(...(mem.worlds.mirror || mem.deeds?.mirror ? [itself(el, times)] : []), pit(el), month(el), ...IDS.map((id, i) => {
+    const g = GAMES[id], li = document.createElement('li'), [c, small] = plate(id, tints[i % tints.length]), d = document.createElement('div'), t = document.createElement('div'), b = el('button', '', mem.wins[id] ? 'won' : ''), n = mem.wins[id] || 0;
+    b.append(small, el('span', g.name)); b.onclick = () => { li.scrollIntoView({ behavior: engine.reduced ? 'auto' : 'smooth', block: 'center' }); find.focus({ preventScroll: true }); li.classList.remove('here'); void li.offsetWidth; li.classList.add('here'); }; shelf.push(b);
     t.append(el('h3', g.name), el('small', g.age + (n ? `. Won ${times(n)}.` : '')));
     const go = el('div', '', 'go'), find = el('button', 'Find one'), only = el('button', `Nothing but this`);
     find.onclick = () => { $('book').close(); findOne(id); };
@@ -610,8 +604,18 @@ function fillBook() {
     go.append(find, only);
     d.append(el('p', g.rule), el('p', g.boonRule, 'boon'), go);
     li.append(c, t, d); return li;
-  }));
+  })); $('shelf').replaceChildren(...shelf);
 }
+/** The pictures in the book, a large and a small one of every game. Each is painted once, one after the other, while you are already reading. */
+const plates = new Map(), wet = []; let drying = 0;
+function plate(id, tint) {
+  let p = plates.get(id); if (!p) {
+    plates.set(id, p = [216, 128].map(n => { const c = document.createElement('canvas'); c.width = c.height = n; return c; }));
+    wet.push(() => { const s = new World({ seed: 'atlas' + id, law: id }).core('9').s; engine.vector(p[0].getContext('2d'), { addr: 'atlas' + id, game: GAMES[id], type: id, v: {}, ver: 1, s, kids: new Map(), over: null }, [.216, 0, 0, .216, 0, 0], tint, 1, false); p[1].getContext('2d').drawImage(p[0], 0, 0, 128, 128); });
+  }
+  if (wet.length) drying ||= requestAnimationFrame(dry); return p;
+}
+function dry() { const t = performance.now(); drying = 0; while (wet.length && performance.now() - t < 7) wet.shift()(); if (wet.length && $('book').open) drying = requestAnimationFrame(dry); }
 /** The one place with a bottom, and how much of it has been brought home. */
 function pit(el) {
   const li = document.createElement('li'), c = document.createElement('canvas'), d = document.createElement('div'), t = document.createElement('div'), go = el('div', '', 'go'), to = el('button', 'Go to the well'), w = (world.law === 'mixed' ? world : makeWorld('mixed')).well, core = w.hub;

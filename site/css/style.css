@@ -189,6 +189,13 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .map .ways button[hidden] { display: none; }
 
 #book-intro { max-width: 42em; margin-bottom: 24px; }
+#shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px 8px; margin-bottom: 36px; }
+#shelf button { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 5px; align-content: start; justify-items: center; font-size: 12.5px; line-height: 1.15; color: var(--quiet); text-align: center; text-wrap: balance; }
+#shelf canvas { width: 100%; max-width: 72px; aspect-ratio: 1; border-radius: 3px; transition: translate .16s; }
+#shelf span { margin-inline: -5px; }
+#shelf .won canvas { box-shadow: 0 0 0 2px #1b1411, 0 0 0 3.5px var(--gold); } #shelf .won { color: var(--shell); }
+#shelf button:hover { color: var(--shell); } #shelf button:hover canvas { translate: 0 -2px; }
+#cards .here { animation: here 1.4s; } @keyframes here { 20% { background: rgb(236 228 211 / .1); box-shadow: 0 0 0 10px rgb(236 228 211 / .1); } }
 #cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 30px 26px; }
 #cards li { display: grid; grid-template-columns: 108px 1fr; gap: 4px 16px; align-content: start; }
 #cards canvas { width: 108px; height: 108px; border-radius: 3px; grid-row: 1 / 3; }
