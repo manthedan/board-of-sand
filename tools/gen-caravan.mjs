@@ -49,7 +49,7 @@ if (what === 'pick') {
   const cells = o => { const y = open(o.id), f = up => new Set([...y.a.map(([u, q, len], i) => (u ? `${u}${q}${len}${up ? y.p[i] : y.n - len - y.p[i]}` : `${u}${up ? q : y.n - 1 - q}${len}${y.p[i]}`)), ...y.w.map(x => 'w' + (up ? x : (y.n - 1 - ((x / y.n) | 0)) * y.n + x % y.n))]); return o.c ||= [f(true), f(false)]; };
   const alike = (a, b) => { if (a.n !== b.n) return 0; const [x] = cells(a); return Math.max(...cells(b).map(y => [...x].filter(v => y.has(v)).length / Math.min(x.size, y.size))); };
   for (let k = 19; k >= 5; k--) {
-    const l = pool.filter(o => o.k === k), want = k > 15 ? 8 : 11, sorted = l.map(o => o.w).sort((a, b) => a - b), place = o => sorted.indexOf(o.w) / sorted.length;
+    const l = pool.filter(o => o.k === k && o.carts > 4), want = k > 15 ? 8 : 11, sorted = l.map(o => o.w).sort((a, b) => a - b), place = o => sorted.indexOf(o.w) / sorted.length;
     // short yards: not the ones one stumbles about in for ages; long ones: the ones that cannot be stumbled through. Always: many different carts to move, and few carts that only stand there
     const good = o => (k < 8 ? -Math.abs(place(o) - .35) : -Math.abs(place(o) - .85)) * 2 + o.moved / o.carts + (k < 7 && o.n === 5 ? .35 : 0) - (k < 8 ? Math.max(0, o.carts - 8) * .12 : 0) + (o.back ? .15 : 0);
     l.sort((a, b) => good(b) - good(a)); const mine = []; for (const limit of [.4, .5, .6, .7]) for (const o of l) { if (mine.length >= want) break; if (mine.includes(o)) continue; const y = open(o.id), row = Math.min(y.a[0][1], y.n - 1 - y.a[0][1]), key = k + '/' + row + '/' + y.n;
