@@ -67,8 +67,8 @@ const BULL = { x: 158, y: 812, r: 160 }, onBull = a => !a.slot && Math.abs(a.x -
 /* ---------- colours ---------- */
 const looks = new Map();
 function look(pal) {
-  let o = looks.get(pal.tint); if (o) return o; const wood = mix(mix(M.bitumen, M.jasper, .24), pal.tint, .06);
-  o = { wood, wood2: mix(wood, M.bitumen, .4), ground: mix(pal.bg, M.bitumen, pal.dark ? .35 : .6), mat: mix(mix(pal.bg, M.jasper, .22), M.bitumen, .5), inlay: mix(M.shell, M.jasper, .10), pitch: mix(M.bitumen, M.lapis, .10), gut: mix(M.shell, M.jasper, .30) };
+  let o = looks.get(pal.tint); if (o) return o; const board = (a, b) => mix(mix(mix(M.bitumen, M.carnelian, a), M.jasper, b), M.slate, .12), wood = board(.42, .2);      // red wood, oiled
+  o = { wood, wood2: mix(wood, M.bitumen, .4), ground: board(.38, .12), mat: board(.46, .22), inlay: mix(M.shell, M.jasper, .10), pitch: mix(M.bitumen, M.lapis, .10), gut: mix(M.shell, M.jasper, .30) };
   looks.set(pal.tint, o); return o;
 }
 const z = (g, a, b) => { if (g.carve) a === undefined ? g.at() : g.at(a, b); };
