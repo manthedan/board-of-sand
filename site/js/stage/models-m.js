@@ -77,9 +77,10 @@ const both = (f, c = new Cut()) => { for (const s of [1, -1]) f(s, c); return c;
 const leaf = (c, P, ao = 1) => { c.facet(P, ao); c.facet(P.slice().reverse(), ao); return c; };
 /** A square-edged beam or stone: its middle on the ground, half its sizes, its height. */
 const block = (x, y, z0, w, h, t, b = .02, k = 2) => { const o = slab(box(w, h, min(w, h) * .3, 0, 0, .8), 0, t, b, k), c = new Cut(); return c.add(o, T(x, y, z0)); };
-/** Ground: a net over w by h that follows f(x, y) -> height, and sinks at its rims. */
-function ground(w, h, nx, ny, f, shade = () => 1) {
-  const c = new Cut(), z = (i, j) => f((i / nx - .5) * w, (j / ny - .5) * h), dx = w / nx, dy = h / ny; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = (z(min(nx, i + 1), j) - z(max(0, i - 1), j)) / dx / 2, b = (z(i, min(ny, j + 1)) - z(i, max(0, j - 1))) / dy / 2, l = hypot(a, b, 1), x = (i / nx - .5) * w, y = (j / ny - .5) * h; c.v(x, y, z(i, j), -a / l, -b / l, 1 / l, shade(x, y)); }
+/** Ground: a net over w by h that follows f(x, y) -> height; shade: how much light gets to a height. */
+function ground(w, h, nx, ny, f, shade) {
+  const c = new Cut(), at = (i, j) => [(i / nx - .5) * w, (j / ny - .5) * h], Z = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) Z.push(f(...at(i, j))); const z = (i, j) => Z[j * (nx + 1) + i], dx = 2 * w / nx, dy = 2 * h / ny;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = (z(min(nx, i + 1), j) - z(max(0, i - 1), j)) / dx, b = (z(i, min(ny, j + 1)) - z(i, max(0, j - 1))) / dy, l = hypot(a, b, 1); c.v(...at(i, j), z(i, j), -a / l, -b / l, 1 / l, shade(z(i, j))); }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; c.tri(a, a + 1, a + nx + 2); c.tri(a, a + nx + 2, a + nx + 1); } return c;
 }
 /** Soft hills and hollows, always the same ones. */
@@ -223,9 +224,9 @@ function raft(f) {
 /* ---------- banks, gates and the temple ---------- */
 function banks() {
   const ROAD = (x, y) => { let z = .012 * rough(x, y); for (const [m, g, d] of [[1, .27, .5], [0, .455, 1], [-1, .375, .8]]) for (const e of [-1, 1]) z -= .062 * d * Math.exp(-(((y - m - e * g - .012 * sin(x * 2.2 + m)) / .055) ** 2)); return z - .02 * ss(1.40, 1.5, abs(y)); };
-  cut('road', f => { const c = ground(9, 3, f ? 48 : 9, f ? 60 : 12, ROAD, (x, y) => .30 * clamp(.95 + 9 * ROAD(x, y), .3, 1)), s = new Cut(), r = luck(12); if (f) for (let i = 0; i < 60; i++) { const x = (r() - .5) * 8.8, y = [.5, -.5, 1.42, -1.42][i & 3] + (r() - .5) * .16, w = .018 + .035 * r() * r(); s.add(lathe([[w, -.01, .5], [w * .9, w * .5], [w * .5, w * .9], [0, w]], 6), T(x, y, ROAD(x, y), r() * 6, [1, .7 + .4 * r(), .8])); } return { color: c, rim: s }; });
+  cut('road', f => { const c = ground(9, 3, f ? 48 : 9, f ? 60 : 12, ROAD, z => .30 * clamp(.95 + 9 * z, .3, 1)), s = new Cut(), r = luck(12); if (f) for (let i = 0; i < 60; i++) { const x = (r() - .5) * 8.8, y = [.5, -.5, 1.42, -1.42][i & 3] + (r() - .5) * .16, w = .018 + .035 * r() * r(); s.add(lathe([[w, -.01, .5], [w * .9, w * .5], [w * .5, w * .9], [0, w]], 6), T(x, y, ROAD(x, y), r() * 6, [1, .7 + .4 * r(), .8])); } return { color: c, rim: s }; });
   const SOFT = (x, y) => .16 + .020 * rough(x * .8, y * 1.3) + .010 * sin(y * 26 + 2.5 * sin(x * 1.3) + x * 1.5) * ss(.45, .2, abs(y)) - .15 * ss(.44, .5, abs(y)) - .1 * ss(4.44, 4.5, abs(x));
-  cut('bank', f => { const c = ground(9, 1, f ? 64 : 9, f ? 24 : 5, SOFT, (x, y) => .21 * clamp(1 + (SOFT(x, y) - .17) * 9, .3, 1)), s = new Cut(), r = luck(5); for (let i = 0; i < (f ? 23 : 0); i++) { const w = .195, x = -4.4 + i * .4 + .02 * (r() - .5); for (const y of [-.462, .462]) s.add(block(x, y, .0, w - .006, .040, .185 + .02 * r(), .016, 2), T(0, 0, 0, 0, 1, .02 * (r() - .5))); } if (!f) for (const y of [-.462, .462]) s.add(block(0, y, 0, 4.5, .04, .19, .016, 1)); return { color: c, rim: s }; });
+  cut('bank', f => { const c = ground(9, 1, f ? 64 : 9, f ? 24 : 5, SOFT, z => .21 * clamp(1 + (z - .17) * 9, .3, 1)), s = new Cut(), r = luck(5); for (let i = 0; i < (f ? 23 : 0); i++) { const w = .195, x = -4.4 + i * .4 + .02 * (r() - .5); for (const y of [-.462, .462]) s.add(block(x, y, .0, w - .006, .040, .185 + .02 * r(), .016, 2), T(0, 0, 0, 0, 1, .02 * (r() - .5))); } if (!f) for (const y of [-.462, .462]) s.add(block(0, y, 0, 4.5, .04, .19, .016, 1)); return { color: c, rim: s }; });
   cut('water', () => quad(9.06, 3), 0, 'river', OVER, 1); cut('rings', () => quad(), 0, 'rings', OVER, 4); cut('wake', () => quad(1, 1), 0, 'wake', OVER, 2);
   // a gate in the wall at the end of a lane, looking to +x: what goes in goes down behind it
   cut('gate', f => {
