@@ -117,7 +117,7 @@ function creep(s, b, d, ctx) {
 const start = () => ({ i: GATE, j: GATE, p: 0, d: -1, q: -1, f: 3 });      // from i to j, how far; the way it goes, the way it wants to go, the way it looks
 /** One beat. */
 function beat(s, d, ctx) {
-  s.t += d; if (s.z) { s.z = Math.max(0, s.z - d); if (!s.z && s.lives > 0) { s.why = 0; const q = s.m.q; s.m = start(); s.m.q = q; ctx.v.born = ctx.now; } }
+  s.t += d; if (s.z) { s.z = Math.max(0, s.z - d); if (!s.z && s.lives > 0) { s.why = null; const q = s.m.q; s.m = start(); s.m.q = q; ctx.v.born = ctx.now; } }
   else walk(s, d, ctx);
   for (const b of s.b.slice()) creep(s, b, d, ctx);
   if (s.z || over(s)) return; const [x, y] = spot(s.m);
@@ -151,7 +151,7 @@ function think(s) {
 
 /* ---------- dealing ---------- */
 function fresh(rng, hard) {
-  const x = carve(rng, Math.round(42 + 13 * hard)), s = { h: Math.round(hard * 100) / 100, x, lit: Array(N * N).fill(0), t: 0, go: 0, lives: 3, z: 0, why: 0, m: start(), b: [] }, p = plan(s); s.lit[GATE] = 2;
+  const x = carve(rng, Math.round(42 + 13 * hard)), s = { h: Math.round(hard * 100) / 100, x, lit: Array(N * N).fill(0), t: 0, go: 0, lives: 3, z: 0, why: null, m: start(), b: [] }, p = plan(s); s.lit[GATE] = 2;
   const n = hard < .25 ? 2 : hard < .75 ? 3 : 4, D = flow(p, [GATE], () => true), far = rng.shuffle(p.cells.filter(i => D[i] >= 6)).sort((a, b) => D[b] - D[a]), took = [];
   for (let k = 0; k < n; k++) { const i = far.find(i => took.every(j => Math.abs(i % N - j % N) + Math.abs(((i / N) | 0) - ((j / N) | 0)) >= (hard > .7 ? 3 : 4))) ?? far.find(i => !took.includes(i)); took.push(i); s.b.push(demon(k, k % 3, i, rng.int(4))); }
   return s;
@@ -272,7 +272,7 @@ export default {
   },
   tick(s, dt, ctx) {
     const v = ctx.v, F = v.f || {}, down = ctx.hands?.fingers; let did = false;
-    if (v.tk && ctx.now - v.tk > 600) { s.go = 0; v.f = null; }      // you have been away: it waits for you
+    if (!(ctx.now - v.tk <= 600)) { s.go = 0; v.f = null; }      // you have been away: it waits for you
     if (!s.go || over(s)) return false;
     if (down) for (const id in F) {
       const f = down.find(q => q.id == id), o = F[id]; if (!f) { delete F[id]; if (!o[2]) did = turn(s, this.toward(s, o[0], o[1]), ctx) || did; continue; }
@@ -285,13 +285,13 @@ export default {
   status: s => (s.lives <= 0 ? 'lost' : over(s) ? 'won' : null),
 
   boon(s, id, ctx) {
-    const i = cellOf(id), h = halls(s, i), n = s.b.length, old = h.every(j => s.lit[j] > 1); s.go = 0; if (s.z && s.lives > 0) { s.z = 0; s.why = 0; s.m = start(); }
+    const i = cellOf(id), h = halls(s, i), n = s.b.length, old = h.every(j => s.lit[j] > 1); s.go = 0; if (s.z && s.lives > 0) { s.z = 0; s.why = null; s.m = start(); }
     if (old) { if (!s.b.length) return 'The light stays.'; const D = flow(plan(s), [i], () => true), b = s.b.reduce((a, c) => (D[nest(c)] < D[nest(a)] ? c : a)); s.b.splice(s.b.indexOf(b), 1); dawn(s, i, ctx); return 'The demon nearest to the light goes up in smoke.'; }
     for (const j of h) { if (!s.lit[j]) (ctx.v.on ||= {})[j] = ctx.now; s.lit[j] = 2; } dawn(s, i, ctx); const gone = n - s.b.length; return gone > 1 ? 'Light runs down the halls, and the demons in them are gone.' : gone ? 'Light runs down the halls, and a demon goes up in smoke.' : 'Light runs down the halls, and stays.';
   },
   wound: s => cid(s.why ? s.why.i : GATE),
   revive(s, id, ctx) {
-    s.lives = 2; s.z = 0; s.why = 0; s.m = start(); s.go = 0; for (const b of s.b) { b.b = -1; b.c = 1500; } const was = JSON.parse(JSON.stringify(s)), say = this.boon(s, id, ctx);
+    s.lives = 2; s.z = 0; s.why = null; s.m = start(); s.go = 0; for (const b of s.b) { b.b = -1; b.c = 1500; } const was = JSON.parse(JSON.stringify(s)), say = this.boon(s, id, ctx);
     if (this.status(s) !== 'won') return say.slice(0, -1) + ', and two flames are left.';
     Object.assign(s, was, { lives: 3 }); return 'Three flames are left. The last of the dark you light yourself.';
   },

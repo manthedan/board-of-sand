@@ -73,7 +73,7 @@ function fall(s, k, ctx) { const m = s.m; s.why = { k, r: m.h > H / 2 ? m.fr : m
 /** One beat. */
 function beat(s, d, ctx) {
   s.t += d; const m = s.m;
-  if (s.z) { s.z = Math.max(0, s.z - d); if (!s.z && !over(s)) { s.why = 0; s.m = start(); ctx.v.born = ctx.now; if (s.q >= 0) { const q = s.q; s.q = -1; hop(s, q, ctx); } } return; }
+  if (s.z) { s.z = Math.max(0, s.z - d); if (!s.z && !over(s)) { s.why = null; s.m = start(); ctx.v.born = ctx.now; if (s.q >= 0) { const q = s.q; s.q = -1; hop(s, q, ctx); } } return; }
   if (m.h) {
     m.h = Math.max(0, m.h - d);
     if (!m.h) {
@@ -155,7 +155,7 @@ function fresh(rng, hard) {
     l[3] = lane(rng, 'boat', 2, 46 + 62 * h, -f, 120, .7, h < .2 ? 4 : 3); l[2] = lane(rng, 'quffa', h < .3 ? 3 : 4, 54 + 80 * h, f, 80, .7, h < .75 ? 2 : 1); l[1] = lane(rng, 'raft', h < .7 ? 2 : 3, 58 + 105 * h, -f, 130, .7, h < .3 ? 4 : h < .7 ? 3 : 2);
     if (h >= .75) l[2] = lane(rng, 'quffa', 6, 54 + 80 * h, f, 60, .5, 1);
     const swim = h < .25 ? 0 : h < .6 ? 1 : 2; l[2].w = l[2].o.map((_, i) => (i % Math.ceil(l[2].o.length / Math.max(1, swim)) === 0 && i < l[2].o.length && swim ? rng.int(SPAN / 100) * 100 : -1));
-    const q = { t: 0, go: 0, lives: 3, z: 0, why: 0, q: -1, n: c.map(() => 0), c, m: start(), l }, [a, b] = waits(q), bad = Math.max(0, a - 2600) + Math.max(0, b - 6500);
+    const q = { t: 0, go: 0, lives: 3, z: 0, why: null, q: -1, n: c.map(() => 0), c, m: start(), l }, [a, b] = waits(q), bad = Math.max(0, a - 2600) + Math.max(0, b - 6500);
     if (bad < best) { best = bad; s = q; } if (!bad) break;
   }
   return s;
@@ -345,7 +345,7 @@ export default {
   toward(s, x, y) { const m = s.m, dx = x - goalX(s, m, s.t), dy = y - Y(m.r); if (y > 1000) return 3; return Math.abs(dx) > 55 && Math.abs(dx) > (dy < 0 ? 1.3 : .8) * Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 55 ? 1 : 3; },
   tick(s, dt, ctx) {
     const v = ctx.v, F = v.f || {}, down = ctx.hands?.fingers; let did = false;
-    if (v.tk && ctx.now - v.tk > 600) { s.go = 0; v.f = null; }      // you have been away: it waits for you
+    if (!(ctx.now - v.tk <= 600)) { s.go = 0; v.f = null; }      // you have been away: it waits for you
     if (!s.go || over(s)) return false;
     if (down) for (const id in F) { const f = down.find(q => q.id == id), o = F[id]; if (f) { if (!o[2]) { const d = this.stroke(o, f.x, f.y); if (d >= 0) { o[2] = 1; did = go(s, d, ctx) || did; } } } else { delete F[id]; if (!o[2]) did = go(s, this.toward(s, o[0], o[1]), ctx) || did; } }
     v.tk = ctx.now; const was = s.lives + 9 * free(s); run(s, dt, ctx); return did || over(s) || was !== s.lives + 9 * free(s);
@@ -363,7 +363,7 @@ export default {
     const all = this.slots(s, { tint: M.lapis }).filter(k => !k.hide), w = s.why || { r: 7, x: 500 }, mid = k => k.x + k.s / 2, lane = all.filter(k => k.r === w.r); return (lane.length ? lane : all).reduce((a, b) => (Math.abs(mid(b) - w.x) < Math.abs(mid(a) - w.x) ? b : a)).id;
   },
   revive(s, id, ctx) {
-    const { n } = parse(id), last = n !== undefined && !s.n[n] && free(s) === 1; s.lives = 2; s.z = 0; s.why = 0; s.m = start(); s.go = 0; s.q = -1;
+    const { n } = parse(id), last = n !== undefined && !s.n[n] && free(s) === 1; s.lives = 2; s.z = 0; s.why = null; s.m = start(); s.go = 0; s.q = -1;
     if (last) { s.lives = 3; return 'Three gazelles are ready on the bank. The last tablet you lay yourself.'; }
     const say = this.boon(s, id, ctx); return s.lives > 2 ? 'Three gazelles are ready on the bank.' : say.slice(0, -1) + ', and two gazelles are ready on the bank.';
   },
