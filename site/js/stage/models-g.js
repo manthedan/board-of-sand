@@ -54,7 +54,19 @@ function card(k) {
   return { color: field.geo(), rim: body.geo() };
 }
 
+/** Thirteen beads in a circle, n of them raised and bright: one stone instead of thirteen, for there are many cards. */
+function pips(n, k) {
+  const on = new Cut(), off = new Cut();
+  for (let i = 0; i < 13; i++) {
+    const a = (.25 - i / 13) * TAU, x = .414 * cos(a), y = .414 * sin(a), up = i < n, c = up ? on : off, r = up ? .041 : .027, h = up ? .036 : .012, m = up ? k : k - 2; let was = null;
+    for (const [q, z, l, s, ao] of [[1, 0, 1, 0, .4], [.97, h * .45, .93, .36, .9], [.72, h * .86, .55, .83, 1]]) { const now = Array.from({ length: m }, (_, j) => { const b = j / m * TAU; return c.v(x + cos(b) * r * q, y + sin(b) * r * q, z, cos(b) * l, sin(b) * l, s, ao); }); if (was) for (let j = 0; j < m; j++) { const o = (j + 1) % m; c.tri(was[j], was[o], now[o]); c.tri(was[j], now[o], now[j]); } was = now; }
+    const top = c.v(x, y, h, 0, 0, 1); for (let j = 0; j < m; j++) c.tri(top, was[j], was[(j + 1) % m]);
+  }
+  return n < 13 ? { color: on.geo(), rim: off.geo() } : { color: on.geo() };
+}
+
 export function sculpt(pool) {
+  for (let n = 1; n < 14; n++) pool.model('pt pips ' + n, pips(n, 12), pips(n, 6));
   pool.model('pt card', card(6), card(2));
   pool.model('mj tile', tile(6), tile(2));
 }

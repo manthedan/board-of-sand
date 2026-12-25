@@ -37,7 +37,7 @@ function solve(s, most) {
 }
 const known = new Map(), keyOf = s => `${s.c.join('/')}|${s.k.length}|${open(s)}|${s.wild}|${s.r.join()}`;
 function way(s) { const key = keyOf(s); let r = known.get(key); if (!r) { r = solve(s, 900); if (known.size > 60) known.clear(); known.set(key, r); } return r; }
-/** The same question put more patiently, for a hint: all ways at once, and after each step only the fifty best are kept. The answer is remembered to its end. */
+/** The same question put more patiently, for a hint: all ways at once, and after each step only the forty best are kept. The answer is remembered to its end. */
 const plan = new Map();
 function patient(s) {
   const key = keyOf(s); if (plan.has(key)) return plan.get(key); if (plan.size > 200) plan.clear(); plan.set(key, null);
@@ -47,7 +47,7 @@ function patient(s) {
       for (let x = 0; x < n && !won; x++) if (q.at[x] < size[x]) { const r = rank[x][q.at[x]]; if (!near1(r, q.r) && (q.was || !s.wild)) continue; const at = q.at.slice(); at[x]++; const t = { at, id: q.id + 6 ** x, r, k: q.k, rest: q.rest - 1, was: q, move: x }; if (!t.rest) won = t; next.set((t.id * 16 + r) * 32 + q.k, t); }
       if (q.k < stock.length) next.set((q.id * 16 + stock[q.k]) * 32 + q.k + 1, { at: q.at, id: q.id, r: stock[q.k], k: q.k + 1, rest: q.rest, was: q, move: TURN });
     }
-    now = [...next.values()]; for (const t of now) { t.v = -2 * t.rest - 1.4 * t.k; for (let x = 0; x < n; x++) t.v -= .12 * (size[x] - t.at[x]) ** 2; } now.sort((a, b) => b.v - a.v).splice(50);
+    now = [...next.values()]; for (const t of now) { t.v = -2 * t.rest - 1.4 * t.k; for (let x = 0; x < n; x++) t.v -= .12 * (size[x] - t.at[x]) ** 2; } now.sort((a, b) => b.v - a.v).splice(40);
   }
   if (won) { const path = [], t = copy(s); for (let q = won; q.was; q = q.was) path.push(q.move); for (const m of path.reverse()) { plan.set(keyOf(t), m); if (m === TURN) turn(t); else take(t, m, 0); } } return plan.get(key);
 }
@@ -93,14 +93,14 @@ function culprit(s) {
 }
 
 /* ---------- looks ---------- */
-const TWEEN = 300, OPEN = { x: 548, y: 836, s: 186 }, STACK = { x: 46, y: 836, s: 156, to: 424 };
+const TWEEN = 300, OPEN = { x: 546, y: 836, s: 162 }, STACK = { x: 46, y: 836, s: 156, to: 424 };
 const grid = s => { const P = Math.min(908 / s.n, 640 / s.d, 158); return { P, T: P - 12, x0: 500 - s.n * P / 2, y0: 690 }; };
 const pitch = s => Math.min(30, (STACK.to - STACK.x - STACK.s) / Math.max(1, s.k0 - 1));
 const FLOOR = 14, THICK = 215, LAYER = 8, layers = n => Math.min(n, 9) * LAYER;
 const BONE = mix(M.shell, M.gold, .06), bed = pal => mix(pal.bg, pal.tint, .3), quiet = (c, k = .34) => mix(c, M.bitumen, k);
 const TAU = Math.PI * 2;
 /** Thirteen beads in a circle, as many of them bright as the card counts: after the thirteenth comes the first again. */
-function beads(g, r, on, off, all) { for (let i = 0; i < 13; i++) { const a = (i / 13 - .25) * TAU; disc(g, 500 + 414 * Math.cos(a), 500 + 414 * Math.sin(a), i < r ? 40 : 26, i < r || all ? on : off); } }
+function beads(g, r, on, off, all) { if (g.carve) return g.solid('pt pips ' + (all ? 13 : r), { z: THICK - 6, s: 1000, color: on, rim: off }); for (let i = 0; i < 13; i++) { const a = (i / 13 - .25) * TAU; disc(g, 500 + 414 * Math.cos(a), 500 + 414 * Math.sin(a), i < r ? 40 : 26, i < r || all ? on : off); } }
 /** The small picture over 1, 11, 12 and 13: a star, a bird, a flower and a crown. */
 function crest(g, r, c) {
   if (r === 1) poly(g, Array.from({ length: 16 }, (_, i) => { const a = i * TAU / 16 - TAU / 4, q = i & 1 ? 32 : 74; return [500 + q * Math.cos(a), 268 + q * Math.sin(a)]; }), c);
@@ -110,7 +110,7 @@ function crest(g, r, c) {
 }
 
 export default {
-  id: 'patience', name: 'Patience', age: 'Northern Europe, about 1780',
+  id: 'patience', name: 'Patience', age: 'Northern Europe, before 1800',
   rule: 'Tap a card in the lowest row that is one higher or one lower than the open card; 13 and 1 meet as well. If nothing fits, turn a card of the stock, and clear all the columns.',
   boonRule: 'Win inside a card and it goes to the open pile, whatever it is and wherever it lies.',
   keys: ['space'], tween: TWEEN, relief: { inset: .86, piece: 60, pieceStep: 26, bevel: 16 },
@@ -119,7 +119,7 @@ export default {
   near(rng, { hard }) {
     let s = null; while (!(s = deal(rng, hard))); const xs = rng.shuffle(s.c.map((_, x) => x)), last = s.c[xs[0]].at(-1);
     s.c.forEach((c, x) => { while (c.length && c[0] !== last) { take(s, x, 0); } }); while (s.k.length > 2) turn(s); s.run = 0;
-    if (near1(s.r[last], s.r[open(s)])) s.r[last] = (s.r[last] + 4) % 13 + 1; return { s, home: 'k' + last };
+    if (near1(s.r[last], s.r[open(s)])) s.r[last] = (s.r[last] + 4) % 13 + 1; if (s.k.length) s.r[s.k[0]] = s.r[last] % 13 + 1; return { s, home: 'k' + last };      // the last card of the stock would do it too: nobody is led into a dead end
   },
 
   slots(s, pal, v, now) {
@@ -147,7 +147,7 @@ export default {
   },
 
   base(g, s, pal, v, now) {
-    const { P, T, x0, y0 } = grid(s), wire = mix(pal.bg, pal.tint, .45), st = pitch(s), deep = mix(pal.bg, M.bitumen, .3), run = Math.min(16, s.run), sure = !v.calm && now - v.at < TWEEN * .8 ? 1 : 0, dots = i => [OPEN.x + OPEN.s / 2 + 44 + (i % 8) * 36, OPEN.y - 40 + (i >> 3) * 40];
+    const { P, T, x0, y0 } = grid(s), wire = mix(pal.bg, pal.tint, .45), st = pitch(s), deep = mix(pal.bg, M.bitumen, .3), run = Math.min(16, s.run), sure = !v.calm && now - v.at < TWEEN * .8 ? 1 : 0, dots = i => [OPEN.x + OPEN.s / 2 + 50 + (i % 8) * 40, OPEN.y - 21 + (i >> 3) * 42];
     if (g.carve) {
       g.fillStyle = mix(pal.bg, M.bitumen, .5); g.at(-60, 11); g.fillRect(0, 0, 1000, 1000); g.at(-49, 49); g.fillStyle = mix(pal.bg, M.bitumen, .25); rr(g, 8, 8, 984, 984, 10); g.fill(); g.at(); g.solid('frame 24', { z: 0, color: pal.bg, rim: pal.tint });
       g.at(0, 7); g.fillStyle = mix(pal.tint, M.shell, .25); for (const y of [y0 - P - 5, y0 + 1]) { rr(g, x0, y, s.n * P, 5, 2); g.fill(); }      // the lowest row is the one that counts
@@ -155,11 +155,11 @@ export default {
       const r = OPEN.s / 2; g.fillStyle = bed(pal); rr(g, OPEN.x - r - 10, OPEN.y - r - 10, 2 * r + 20, 2 * r + 20, 18); g.fill(); if (s.k0 > 0) { rr(g, STACK.x - 6, STACK.y - STACK.s / 2 - 6, STACK.s + 12 + (s.k0 - 1) * st, STACK.s + 12, 14); g.fill(); } g.at();
       const under = s.o.length - 1 - (this.live(s, v, now) ? 1 : 0), from = Math.max(0, s.o.length - 10); for (let i = from; i < under; i++) g.solid('pt card', { x: OPEN.x, y: OPEN.y, s: OPEN.s, kz: LAYER / (THICK / 1000 * OPEN.s), z: FLOOR + (i - from) * LAYER, color: stone(s, s.o[i]), rim: quiet(BONE, .2), turn: ((s.o[i] * 7 % 9) - 4) * .018 });
       for (let i = 0; i < s.k.length - 1; i++) g.solid('pt card', { x: STACK.x + STACK.s / 2 + i * st, y: STACK.y, s: STACK.s, kz: LAYER * 1.6 / (THICK / 1000 * STACK.s), z: FLOOR + i * LAYER, color: stone(s, s.k[i]), rim: BONE });
-      for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run - sure, card = s.o[s.o.length - run + i]; g.solid('b stud', { x, y, s: on ? 34 : 24, z: 0, color: on ? stone(s, card ?? 0) : M.bitumen, rim: on ? M.shell : wire, glow: on && run > 4 ? .25 : 0 }); }
+      for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run - sure, card = s.o[s.o.length - run + i]; g.solid('b stud', { x, y, s: on ? 27 : 21, z: 0, color: on ? stone(s, card ?? 0) : M.bitumen, rim: on ? M.shell : wire, glow: on && run > 4 ? .25 : 0 }); }
       return;
     }
     tray(g, pal); g.fillStyle = mix(pal.bg, pal.tint, .16); rr(g, x0 - 4, y0 - P - 4, s.n * P + 8, P + 8, 16); g.fill();
-    g.fillStyle = deep; rr(g, OPEN.x - 105, OPEN.y - 105, 210, 210, 22); g.fill();
+    g.fillStyle = deep; rr(g, OPEN.x - 93, OPEN.y - 93, 186, 186, 20); g.fill();
     for (let i = 0; i < s.k.length - 1; i++) { g.fillStyle = shade(BONE, -.12 - (i & 1) * .05); rr(g, STACK.x + i * st, STACK.y - STACK.s / 2, STACK.s, STACK.s, 16); g.fill(); g.fillStyle = quiet(stone(s, s.k[i]), .15); rr(g, STACK.x + i * st + 8, STACK.y - STACK.s / 2 + 8, STACK.s - 16, STACK.s - 16, 12); g.fill(); }
     for (let i = 0; i < 16; i++) { const [x, y] = dots(i), on = i < run - sure, card = s.o[s.o.length - run + i]; if (on) disc(g, x, y, 15, M.shell); disc(g, x, y, on ? 11 : 7, on ? stone(s, card ?? 0) : wire); }
   },
