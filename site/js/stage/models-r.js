@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { M, mix, clamp, lerp } from '../lib.js';
 import { LIT, ROOM } from './light.js';
 
-const TAU = Math.PI * 2, { sin, cos, abs, min, max, hypot, sign, PI, round } = Math;
+const TAU = Math.PI * 2, { exp, sin, cos, abs, min, max, hypot, sign, PI, round } = Math;
 let seed = 7; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, jit = a => (rnd() - .5) * 2 * a;
 
 /* ---------- the chisel ---------- */
@@ -154,4 +154,52 @@ function temple(pool) {
   two('crystal', crystal); dip(pool, 'beams crystal', 'color', CLEAR, 4, { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide });
 }
 
-export const sculpt = pool => { light(pool); temple(pool); };
+/* ---------- the lyre ----------
+   A string is two bands. One turns to you: the gut itself, and when it is plucked the blur of its swing, brightest at both ends of the way, for there it is slowest. The other lies on it like
+   light: it multiplies what is under it. `glow` is the second in which it was plucked, or, below zero, in which a hand was laid on it. */
+const HUM = `float hum(float t, float g) { return g == .5 ? .42 + .08 * sin(t * 2.6) : g > 0. ? step(0., t - g) * exp(-max(t - g, 0.) * 2.1) : g < 0. ? .5 * exp(-(t + g) * 16.) : 0.; }`;
+const GUT = [`${VARY} void main(){ vec3 O = vec3(iR0.w, iR1.w, iR2.w), cx = vec3(iR0.x, iR1.x, iR2.x), cz = vec3(iR0.z, iR1.z, iR2.z); float s = length(cx), L = length(cz) / s; vec3 ax = cz / (L * s), c = O + ax * position.z * L * s, side = normalize(cross(ax, uEye - c)); vP = vec2(position.x * .5, position.z); vW = c + side * vP.x * s; vL = L; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  `${AIR}${HUM} uniform vec3 uKeyC; uniform float uAmb; void main(){ float a = seen(), t = uTime, g = vFx.y, e = hum(t, g), age = t - abs(g), x = vP.x, px = fwidth(x) * .75, w = max(.026, px); if (a < .01) discard; vec3 col = vCol.rgb;
+    float bend = pow(max(sin(3.1416 * vP.y), 0.), .8) + .22 * sin(6.2832 * vP.y) * sin(age * 31.), A = g == .5 ? 0. : .20 * e * bend, at = A * sin(age * 71.), d = abs(x - at), gut = smoothstep(w + px, w - px, d), up = sqrt(max(0., 1. - (d / w) * (d / w)));
+    float q = x / max(abs(A), 1e-3), blur = abs(A) > px ? smoothstep(1.12, .98, abs(q)) * .30 / sqrt(max(.05, 1.02 - q * q)) * min(1., w * 5. / abs(A)) : 0.;
+    vec3 bone = mix(vec3(.80, .66, .46), col, .30) * (uKeyC * .20 * up + .05 * uAmb + .02), hot = mix(col, vec3(1., .95, .85), .55); float halo = exp(-x * x * 62.) * smoothstep(.5, .3, abs(x)) * smoothstep(0., .05, vP.y) * smoothstep(1., .95, vP.y);
+    vec3 c = gut * (bone * (.55 + .45 * up) + hot * e * 2.6) + (1. - gut) * (mix(col, vec3(1.), .25) * blur * (.35 + 3.4 * e) + col * halo * e * 1.3); gl_FragColor = vec4(min(c * a, vec3(9.)), a * max(gut, blur * .5)); }`];
+const WASH = [`${VARY} void main(){ vec4 p = vec4(position, 1.); vec3 cx = vec3(iR0.x, iR1.x, iR2.x), cz = vec3(iR0.z, iR1.z, iR2.z); float L = length(cz) / length(cx), u = mix(-1.75, L + .2, position.z); p.z = u / L; vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vP = vec2(position.x * 1.5, u); vL = L; vFx = iFx; vCol = iCol; vPh = 0.; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  `${AIR}${HUM} void main(){ float e = hum(uTime, vFx.y); if (e < .004) discard; float a = seen(), x = vP.x, u = vP.y, o = max(0., max(-u, u - vL)), l = (exp(-x * x * 7.) * .8 + exp(-x * x * 40.)) * exp(-o * o * 1.1) * smoothstep(1.5, 1., abs(x)) * smoothstep(-1.75, -1.2, u) * smoothstep(vL + .2, vL, u); gl_FragColor = vec4(mix(vCol.rgb, vec3(1.), .12) * l * e * a * 6., 1.); }`];
+/** The tune is home: a ring of light goes out from the bull's mouth, through the wood, the shell and the gold. It only multiplies what is there. */
+const HOME = [`${VARY} void main(){ vec4 p = vec4(position, 1.); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vP = position.xy; vL = 1.; vFx = iFx; vCol = iCol; vPh = 0.; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  `${AIR} void main(){ float t = uTime - vFx.y; if (t < 0. || t > 3.6) discard; float d = distance(vP, vec2(-.34, -.33)), l = 0., n = n0(vec3(vP * 1.7, .3)).w * .05; for (int i = 0; i < 3; i++) { float f = (t - float(i) * .42) * .78 - d - n; l += exp(-f * f * (f > 0. ? 34. : 900.)) * step(0., t - float(i) * .42) * (1. - .28 * float(i)); } l = l * smoothstep(3.6, 1.8, t) + .30 * smoothstep(0., 1.2, t) * smoothstep(3.6, 2.4, t); float e = max(abs(vP.x), abs(vP.y)); gl_FragColor = vec4(mix(vCol.rgb, vec3(1., .93, .8), .35) * l * seen() * smoothstep(.5, .485, e) * 3.2, 1.); }`];
+/** The bull of Ur, as he looks at you. x to his left, y towards his horns, z out of his face. */
+function bull(fine) {
+  const gold = heap(), blue = heap(), eye = heap(), dark = heap(), N = fine ? 72 : 18, Q = fine ? 60 : 18, bump = (x, y, a, b, r, q = r) => exp(-(((x - a) / r) ** 2) - ((y - b) / q) ** 2);
+  const P = [[.36, .10, .10], [.34, .185, .20], [.27, .220, .265], [.17, .212, .285], [.07, .190, .30], [-.03, .156, .315], [-.12, .144, .34], [-.20, .166, .365], [-.265, .170, .355], [-.31, .135, .29], [-.33, .05, .18]], along = t => { const f = t * (P.length - 1), i = min(P.length - 2, f | 0), e = f - i, s = (a, b, c, d) => .5 * (2 * b + (c - a) * e + (2 * a - 5 * b + 4 * c - d) * e * e + (3 * b - a - 3 * c + d) * e ** 3); return [0, 1, 2].map(k => s((P[i - 1] || P[i])[k], P[i][k], P[i + 1][k], (P[i + 2] || P[i + 1])[k])); };
+  gold.add(net(N, Q, (t, u) => {
+    const [y, w, d] = along(1 - t), a = (u - .5) * PI * 1.12, x = w * sign(sin(a)) * abs(sin(a)) ** .86, X = abs(x), zz = d * sign(cos(a)) * abs(cos(a)) ** .62;
+    const h = -.042 * bump(X, y, .150, .150, .062, .042) + .024 * bump(X, y, .145, .222, .080, .036) + .014 * bump(X, y, .135, .095, .06, .02) - .070 * bump(X, y, .076 + (y + .19) * .4, -.19, .028, .021) + .016 * bump(X, y, .088, -.158, .05, .024) + .016 * bump(X, y, .12, -.20, .025, .04) - .032 * exp(-(((y + .268 - X * X * 1.6) / .014) ** 2)) * (X < .15 ? 1 : 0) - .010 * exp(-((X / .012) ** 2)) * bump(0, y, 0, -.225, 1, .035) + .018 * bump(x, y, 0, -.02, .04, .16) - .012 * bump(X, y, .11, -.10, .03, .10) + .010 * (sin(y * 90) * bump(X, y, .10, .02, .05, .05));
+    return [x, y, zz + h, clamp(.80 + .20 * cos(a) + h * 4, .5, 1)];
+  }));
+  for (const s of [-1, 1]) {
+    gold.add(cord([[s * .11, .315, .15], [s * .235, .335, .165], [s * .340, .395, .185], [s * .365, .500, .215], [s * .305, .600, .245]], t => .058 * (1 - t) ** .62 + .004, fine ? 14 : 7, fine ? 26 : 10));
+    const ear = net(fine ? 14 : 6, fine ? 14 : 7, (t, u) => { const a = u * TAU, r = .072 * sin(PI * min(1, .12 + t * .88)) ** .8 * (1 - .25 * t) + .002, front = cos(a) > 0 ? 1 : 0; return [s * (.17 + .255 * t), .200 + .03 * sin(t * 3) + r * sin(a) * s, .150 - .05 * t + r * .42 * cos(a) - front * .055 * sin(PI * t) * cos(a) ** 2 * (1 - abs(sin(a))), front ? .7 + .3 * abs(sin(a)) : .9]; }, true); gold.add(ear);
+    const E = at(s * .146, .150, .176, -.10, s * .62, s * .10); eye.add(lathe(soft([[.062, 0, .5], [.056, .026], [.036, .043], [.0004, .050]], fine ? 4 : 2), fine ? 26 : 12), E.clone().multiply(at(0, 0, 0, 0, 0, 0, 1, .66, 1))); blue.add(lathe(soft([[.030, .036, .6], [.027, .049], [.016, .055], [.0004, .057]], 2), fine ? 20 : 10), E); dark.add(lathe([[.013, .052], [.010, .0600], [.0004, .061]], fine ? 12 : 7), E);
+    dark.add(net(1, fine ? 30 : 14, (v, u) => { const a = u * TAU, r = v ? 1 : 1.22, q = new THREE.Vector3(.062 * r * cos(a), .062 * .70 * r * sin(a), v ? .010 : .002).applyMatrix4(E); return [q.x, q.y, q.z, .6]; }, true));
+  }
+  for (let r = 0; r < (fine ? 4 : 2); r++) for (let i = -3; i <= 3; i++) { const x = (i + (r & 1) / 2) * .046, y = .345 - r * .036; if (abs(x) > .15 - r * .012) continue; blue.add(lathe(soft([[.025, 0, .4], [.024, .014, .8], [.012, .024], [.0004, .021]], 2), fine ? 10 : 6), at(x, y, .205 + r * .020 - x * x * 1.6, -.5, 0, 0)); }
+  for (const [K, len, up, y0] of (fine ? [[9, .33, 0, -.24], [8, .23, .040, -.25]] : [[7, .33, 0, -.24]])) for (let i = 0; i < K; i++) {
+    const q = (i - (K - 1) / 2) / ((K - 1) / 2), e = q < 0 ? -1 : 1, l = len * (1 - .26 * q * q), pts = Array.from({ length: 9 }, (_, j) => { const t = j / 8; return [q * (.118 + .075 * t) + .008 * sin(t * 9.4) * e, y0 + .06 * q * q - t * l, .235 + up + .045 * sin(t * 2.6) - .06 * q * q - .03 * t]; }), [ex, ey, ez] = pts[8];
+    for (let j = 1; j < 10; j++) { const a = j * .62, r = .021 * (1 - j / 12); pts.push([ex + e * (.021 - r * cos(a)), ey - r * sin(a) * 1.1, ez + .002 * j]); }
+    blue.add(cord(pts, t => (t < .62 ? .0205 : .0205 * (1 - (t - .62) * 1.35)) * (fine ? .93 + .07 * sin(t * 62) : 1), fine ? 8 : 5, fine ? 54 : 16));
+  }
+  return { color: gold, rim: blue, [M.shell]: eye, [M.bitumen]: dark };
+}
+/** The yoke, a round beam with gold on both its ends; and what a string is wound on. */
+const across = at(0, 0, 0, 0, PI / 2, 0), yoke = fine => ({ color: heap().add(lathe([[.021, -.44], [.0225, 0], [.021, .44]], fine ? 22 : 10), across), rim: heap().add(lathe(soft([[.0004, -.492, .8, 1], [.022, -.492, .9, 1], [.029, -.486, 1, 1], [.030, -.45], [.026, -.444, .7, 1], [.026, -.42], [.028, -.412, .8, 1], [.022, -.408, .5]], 2), fine ? 24 : 10), across).add(lathe(soft([[.022, .408, .5], [.028, .412, .8, 1], [.026, .42], [.026, .444, .7, 1], [.030, .45], [.029, .486, 1, 1], [.022, .492, .9, 1], [.0004, .492, .8]], 2), fine ? 24 : 10), across) });
+const spool = fine => { const c = heap(), n = fine ? 7 : 4; for (let i = 0; i < n; i++) c.add(net(6, fine ? 24 : 12, (v, u) => { const a = v * TAU, t = u * TAU, r = .245 + .030 * cos(a); return [(i - (n - 1) / 2) * .30 / n * 1.6 + .030 * (fine ? 1 : 1.6) * sin(a), -r * cos(t), r * sin(t), .6 + .4 * cos(a)]; }, true)); const o = heap(); for (const s of [-1, 1]) o.add(lathe([[.23, -.02], [.31, -.018, 1, 1], [.315, 0], [.31, .018, 1, 1], [.23, .02]], fine ? 24 : 12), at(s * .285, 0, 0, 0, PI / 2, 0)); return { color: c, rim: o }; };
+function lyre(pool) {
+  const over = { blendDst: THREE.OneMinusSrcAlphaFactor }, times = { blendSrc: THREE.DstColorFactor }, band = (w, y) => net(1, 1, (v, u) => [(u * 2 - 1) * w, y, v]);
+  pool.model('lyre string', parts({ color: band(1, 0), rim: band(1, -.30) })); dip(pool, 'lyre string', 'color', GUT, 5, over); dip(pool, 'lyre string', 'rim', WASH, 3, times);
+  pool.model('lyre ring', parts(net(1, 1, (v, u) => [u - .5, v - .5, 0]))); dip(pool, 'lyre ring', 'color', HOME, 8, times);
+  for (const [n, f] of [['bull', bull], ['yoke', yoke], ['spool', spool]]) pool.model('lyre ' + n, parts(f(1)), parts(f(0)));
+}
+
+export const sculpt = pool => { light(pool); temple(pool); lyre(pool); };
