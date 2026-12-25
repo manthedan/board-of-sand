@@ -10,8 +10,8 @@ const ROWS = 10, STAND = 6, BASE = 1, SIDE = 185, H = 74, GROUND = 916, HANG = 4
 const FALL = 115, REST = 150, GROW = 28;      // how long it falls, ms; until the next one swings; how much three in a row give back
 const LIFT = 340, tip = s => s.t[s.t.length - 1], over = s => !s.l || !!s.won, r1 = x => round(x * 10) / 10;
 const less = s => min(2 * min(s.b, 12), (s.P - 96) / (s.n - 2));      // so much narrower is each storey than the one below
-/** How many storeys lie under the picture; and where the view is now, on its way up (asked without a time: where it comes to rest). */
-const up = s => clamp(s.t.length - STAND, 0, max(0, s.n - ROWS)), view = (s, v, now) => { const l = v?.lift, u = up(s); return !l || v.calm || !(now < l.t0 + LIFT) ? u : l.u + (u - l.u) * ss(0, 1, (now - l.t0) / LIFT); };
+/** How many storeys lie under the picture; and where the view is now, on its way up */
+const up = s => clamp(s.t.length - STAND, 0, max(0, s.n - ROWS)), view = (s, v, now) => { const l = v?.lift, u = up(s); return !l || v.calm || now >= l.t0 + LIFT ? u : l.u + (u - l.u) * ss(0, 1, (now - l.t0) / LIFT); };
 /** The upper edge of storey i, seen from u. */
 const top = (i, u) => GROUND - (i + 1 - u) * H, hue = (s, i) => (i < BASE ? 0 : i >= s.n - 7 ? i - s.n + 10 : [1, 2, 4][i % 3]);
 /** How wide storey i is in the drawing. */
@@ -72,7 +72,7 @@ export default {
   init(rng, { hard }) { const s = { P: round(340 - 90 * hard), b: round(20 - 8 * sqrt(hard)), v: round(235 + 115 * hard), n: round(7 + 18 * hard), t: [], p: 0, w: 0, e: 1, c: 0, L: hard < .35 ? 3 : 2, l: 0, m: 0, won: 0 }; s.l = s.L; for (let i = 0; i < BASE; i++) s.t.push([500, plan(s, i), 0, 's' + i, 0]); hang(s, 1); return s; },
   near(rng, o) { const s = this.init(rng, o); while (s.t.length < s.n - 1) { drop(s, tip(s)[0] + (rng.chance(.5) ? 0 : (rng.chance(.5) ? 1 : -1) * (s.b + 2 + rng.int(9)))); } s.c = 0; s.l = s.L; hang(s, 1); return { s, home: idOf(s) }; },
 
-  slots(s, pal, v, now) {
+  slots(s, pal, v, now = Infinity) {      // asked without a time: where everything comes to rest
     const out = []; s.t.forEach(([, w, o, id], i) => { const [x, y] = seen(s, v || {}, now, i), low = i < up(s) ? ss(.62, 1, (SINK - y) / H) : 1, q = gate(w) * low, c = hue(s, i); if (low < .1) return; for (const e of i ? [0] : [0, -1, 1]) out.push({ id: id + ['l', '', 'r'][e + 1], x: x + o + e * SIDE - q / 2, y: y + H * low - q - 7 * low, s: q, tint: HUES[c], label: i < BASE ? 'a gate of the terrace' : 'the gate of a storey', enter: 'none', i: c }); });
     if (!over(s)) { const [x, y] = swung(s, v || {}, now), q = gate(s.w), i = hue(s, s.t.length); out.push({ id: idOf(s), x: x - q / 2, y: y + H - q - 7, s: q, tint: HUES[i], label: 'the storey on the crane', enter: 'none', i }); } return out;
   },
