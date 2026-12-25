@@ -46,7 +46,7 @@ await part('up', async () => {
   for (const shaft of SHAFTS) for (const k of long ? [1, 2, 3] : [1]) {
     const how = `up ${shaft} ${k}`, p = await open({ random: 20 + k }); await into(p, shaft, how); const F = runOf(p, shaft).floors;
     for (let d = 1; d < F; d++) { const s = p.slots(); await dive(p, s[(d * 5 + k * 3) % s.length], how); } want('floors', floor(p) === F, 'not at the bottom', how);
-    for (let g = 0; g < 12 && floor(p); g++) { const c = p.at, u = p.e.up(p.e.cam.place).core, ver = u.ver, was = u.over; await win(p, how + ' ' + c.addr); if (floor(p)) want('climb', p.at === u && u.ver !== ver && !was || p.at.over, 'a win did not reach the board around', how + ` ${c.addr} -> ${p.at.addr}`); }
+    for (let g = 0; g < 12 && floor(p); g++) { const c = p.at, u = p.e.up(p.e.cam.place).core, ver = u.ver, was = u.over; await win(p, how + ' ' + c.addr); if (floor(p)) want('climb', (p.at === u || u.over === 'won') && u.ver !== ver && !was || p.at.over, 'a win did not reach the board around', how + ` ${c.addr} -> ${p.at.addr}`); }
     want('home', p.at.addr === W(p).addr && W(p).home === 1, 'the tablet did not come home', how + ' ' + p.at.addr); clean(p, shaft, how, 1); p.close();
   }
 });

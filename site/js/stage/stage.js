@@ -58,7 +58,7 @@ export class Stage extends Engine {
     this.lamps = lamps(S, this.low ? 1024 : 2048);
     this.layers = this.low ? 224 : 320; this.pics = this.pictureArray(); this.picOf = new Set(); this.picFree = Array.from({ length: this.layers }, (_, i) => i);
     this.mats = makeStone({ noise: noiseTexture(r, this.low ? 48 : 80), pics: this.pics, low: this.low });
-    this.pool = new Pool(r, S, this.mats.stone, this.mats.depth, { points: 9 << 17 }); this.plates = new Pool(r, S, this.mats.picture, this.mats.depth, { points: 4, corners: 6, stones: 500, shadow: false, order: 2 });
+    this.pool = new Pool(r, S, this.mats.stone, this.mats.depth, { points: this.low ? 9 << 17 : 3 << 19 }); this.plates = new Pool(r, S, this.mats.picture, this.mats.depth, { points: 4, corners: 6, stones: 500, shadow: false, order: 2 });
     const pg = new THREE.PlaneGeometry(1, 1); pg.setAttribute('ao', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1)); this.plate = this.plates.bucket('Mplate', () => pg);
     this.eye = new THREE.PerspectiveCamera(30, 1, .05, 90); this.lens = new Lens(r, { stage: this, low: this.low, bloom: this.low ? 5 : 6 }); this.hall = new Hall(this);
     this.carver = new Carver(); this.tilt = .52; this.look = { x: 0, y: 0, tx: 0, ty: 0 }; this.rush = 0; this.lastIn = performance.now(); this.phase = 0;
@@ -228,7 +228,7 @@ export class Stage extends Engine {
   /* ---------- painting ---------- */
   render() {
     if (this.aleph.passage()) return;      // inside the Aleph nothing else is drawn
-    const c = this.cam, now = this.now; this.tick++;
+    const c = this.cam, now = this.now; if (++this.tick % 3 === 0) this.pool.stir();
     // only the light is moving: the stones may stay where they lie
     if (!this.fresh && now >= this.until && this.settled && this.laid === c.place) { this.aim(); for (const f of this.fx) f.frame(this); if (now > this.landed + 1500 && !this.lock) this.pool.bed.ease(); this.shoot(); this.budget = 7; this.wash(); this.ahead(); this.sooner(); return; }
     this.fresh = false; this.laid = c.place; this.budget = this.tick < 12 ? 60 : this.settled ? 9 : 5; this.visible = []; this.world.frame = this.tick;

@@ -167,7 +167,7 @@ export class Aleph {
   heroes(u) {
     const s = this.stage, keep = s.world; if (this.wordless) return;
     this.words.rows.forEach((r, i) => {
-      const g = r.l.game; if (this.cast?.[i] || !g || r.l.last) return; const core = this.boards.cast.find(c => c.type === g); if (!core || !this.boards.have[this.boards.layerOf(g)] || !this.heroAt(i, u, ma)) return;
+      const g = r.l.game; if (this.cast?.[i] || !g || r.l.last) return; const core = this.boards.cast.find(c => c?.type === g); if (!core || !this.boards.have[this.boards.layerOf(g)] || !this.heroAt(i, u, ma)) return;
       const W = ma.clone(); s.world = this.boards.zoo; this.boards.busy = true; s.way = []; try { s.board(core, W, core.tint || M.lapis, 1, null, 1, 1, -1); } finally { s.world = keep; this.boards.busy = false; } this.block(W);
     });
   }
@@ -256,7 +256,7 @@ export class Aleph {
   }
   /** Between frames: portraits, while nobody is waiting for anything. */
   rest() {
-    if (this.hand.got?.done) return this.hand.land(); const s = this.stage, B = this.boards, late = s.flight?.aleph && (s.reduced ? B.job || B.next() : this.t < .3 && (B.ready < 19 || (B.wish || []).some(l => B.want(l)) || B.cold())); if (!late && (!s.settled || s.lock || s.tick < 30 || document.hidden || this.on || s.now - this.seenAt > 4000)) return; if (!late && this.boards.ready && s.now - s.lastIn < 120) return;
+    if (this.hand.got?.done) return this.hand.land(); const s = this.stage, B = this.boards, late = s.flight?.aleph && (s.reduced ? B.job || B.next() : this.t < .3 && (B.ready < 19 || (B.wish || []).some(l => B.want(l)) || B.cold())); if (!late && (!s.settled || s.lock || s.tick < 30 || document.hidden || this.on || s.now - this.seenAt > 4000)) return; if (!late && this.boards.ready && s.now - s.lastIn < 120) return; if (!late && !B.warm()) return;
     if (!this.keptAt || s.now - this.keptAt > 5000) this.choose([], s.cam.place.core);
     const t0 = performance.now();
     for (let i = 0; i < (s.low ? 1 : 4) && this.boards.step(s.now) && performance.now() - t0 < 5; i++);

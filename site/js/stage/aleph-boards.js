@@ -10,6 +10,7 @@ import { World } from '../world.js';
 import { GAMES, IDS } from '../games/index.js';
 
 const TINTS = [M.lapis, M.carnelian, M.malachite, M.shell, M.amethyst, M.turquoise, M.jasper, M.slate, M.rose];
+const MOVES = { cube: 0, chess: 3, reversi: 7, four: 5, tictactoe: 2, lights: 2, pinball: 0, rally: 0, siege: 0, billiards: 1, hex: 3, tafl: 3 };      // how many moves a portrait is into its game; else six
 const ONE = new THREE.Matrix4(), NEAR = new THREE.Matrix4().makeScale(1.4, 1.4, 1.4).setPosition(-.02, .2, 0);      // the cube stands up, so it is taken from closer
 
 export class Boards {
@@ -23,25 +24,23 @@ export class Boards {
     this.copy.frustumCulled = false; this.flat = new THREE.Scene(); this.flat.add(this.copy); this.flatEye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     /** For the shaders: which layer to show for each wish, so that nothing is ever empty. */
     this.have = new Array(this.all).fill(false); this.of = new Array(this.all).fill(-1); this.lay = new Float32Array(40); this.ready = 0; this.job = null; this.gen = 0;
-    this.zoo = new World({ seed: 'aleph', law: 'mixed', intro: [], saved: {} }); this.cast = IDS.map((id, i) => this.deal(id, i)); this.kept = []; this.mirrors = new Map();
-    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of this.cast) c.v.stones = c.v.ahead = null; for (const c of [...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = c.v.ahead = null; }));      // the sculptures have arrived: everything is cut again
+    this.zoo = new World({ seed: 'aleph', law: 'mixed', intro: [], saved: {} }); this.cast = new Array(IDS.length).fill(null); this.kept = []; this.mirrors = new Map();
+    queueMicrotask(() => stage.ready.then(() => { this.gen++; for (const c of [...this.cast.filter(Boolean), ...this.kept.map(h => h.core), ...(this.nest ? [this.nest.core] : [])]) c.v.stones = c.v.ahead = null; }));      // the sculptures have arrived: everything is cut again
   }
-  /** One board of each game, some moves in. */
-  deal(id, i) {
-    const w = this.zoo, addr = `${9000 + i}-a${i}`, game = GAMES[id], rng = new Rng(hash('aleph/' + id)), c = { addr, type: id, game, level: 9000, hard: .5, deal: 0, n: 0, ver: 1, over: null, touched: true, v: {}, kids: new Map(), seen: 0 };
-    c.s = game.init(rng, { hard: .5, pure: false, law: 'mixed' }); w.cores.set(addr, c); c.tint = TINTS[i % TINTS.length]; c.fresh = true; return c;
+  /** One board of each game, some moves in. Dealt when its turn comes: fifty at once would hold up the opening. */
+  deal(i) {
+    if (this.cast[i]) return this.cast[i]; const id = IDS[i], w = this.zoo, addr = `${9000 + i}-a${i}`, game = GAMES[id], rng = new Rng(hash('aleph/' + id)), c = { addr, type: id, game, level: 9000, hard: .5, deal: 0, n: 0, ver: 1, over: null, touched: true, v: {}, kids: new Map(), seen: 0 };
+    c.s = game.init(rng, { hard: .5, pure: false, law: 'mixed' }); w.cores.set(addr, c); c.tint = TINTS[i % TINTS.length]; c.fresh = true; return this.cast[i] = c;
   }
-  /** Play it for a while, so that it looks like a game and not like a box. */
+  /** Play it for a while, so that it looks like a game and not like a box: one move each time, until fresh is false. Where a move takes long to think of, there is none. */
   play(c) {
-    if (!c.fresh) return; c.fresh = false; const keep = JSON.stringify(c.s), ctx = () => ({ rng: new Rng(hash(c.addr + '/' + c.n)), v: c.v, now: 0, level: 0, sound() {}, say() {} });
-    try {
-      for (let i = 0; i < ({ cube: 0, chess: 3, reversi: 7, four: 5, tictactoe: 2, lights: 2 }[c.type] ?? 6); i++) {
-        const before = JSON.stringify(c.s), a = c.game.auto(c.s, ctx().rng); if (!a) break; c.game.act(c.s, a, ctx()); c.n++;
-        for (let k = 0; k < 40 && !c.game.status(c.s) && c.game.pending?.(c.s); k++) { c.n++; c.game.step(c.s, ctx()); }
-        if (c.game.status(c.s)) { c.s = JSON.parse(before); break; }
-      }
-    } catch { c.s = JSON.parse(keep); }
-    c.v = {}; c.ver++;
+    const before = JSON.stringify(c.s), ctx = () => ({ rng: new Rng(hash(c.addr + '/' + c.n)), v: c.v, now: 0, level: 0, sound() {}, say() {} }), t0 = performance.now(); let on = (c.moves = (c.moves || 0) + 1) <= (MOVES[c.type] ?? 6);
+    if (on) try {
+      const a = c.game.auto(c.s, ctx().rng); if ((on = !!a)) { c.game.act(c.s, a, ctx()); c.n++; }
+      for (let k = 0; k < 40 && !c.game.status(c.s) && c.game.pending?.(c.s); k++) { c.n++; c.game.step(c.s, ctx()); }
+      if (c.game.status(c.s)) { c.s = JSON.parse(before); on = false; }
+    } catch { c.s = JSON.parse(before); on = false; }
+    if (!on || performance.now() - t0 > 12) { c.fresh = false; c.v = {}; c.ver++; }
   }
 
   /** The boards of this person: [{ addr, type, level, law, over, deal, s, n, at }]. */
@@ -94,21 +93,28 @@ export class Boards {
   want(l) { return !this.have[l] || this.of[l] !== this.gen; }
   /** One of theirs that has not been carved yet, so that it could not come by. */
   cold() { return !this.stage.reduced && this.kept.find(e => e.there && e.warm !== this.gen); }
+  one(i) { const core = this.deal(i); return { layer: 1 + i, core, world: this.zoo, tint: core.tint }; }
   next() {
     const s = this.stage, here = s.cam.place.core, tint = s.cellOf(s.up(s.cam.place).core, s.cam.place.slot).tint || M.lapis;
     if (this.want(0) || this.hereSig !== here.addr + here.ver + tint) return { layer: 0, core: here, world: s.world, tint, sig: here.addr + here.ver + tint };
-    for (const l of this.wish || []) if (this.want(l) && this.cast[l - 1]) return { layer: l, core: this.cast[l - 1], world: this.zoo, tint: this.cast[l - 1].tint };      // a line is about to be said about this one
+    for (const l of this.wish || []) if (this.want(l) && IDS[l - 1]) return this.one(l - 1);      // a line is about to be said about this one
     const cold = this.ready > 5 && this.cold(); if (cold) return { warm: cold, core: cold.core, world: cold.world, tint: cold.tint };
     const h = s.reduced && this.kept.find(e => this.want(e.layer)), own = h && { layer: h.layer, core: h.core, world: h.world, tint: h.tint }; if (h && this.ready > 5) return own;
     if (s.reduced && this.nestling() && this.want(this.self)) return { layer: this.self, nest: true, ...this.nest };
     const order = this.order ||= ['chess', 'ur', 'tetris', 'cube', 'mancala', '2048', 'reversi', 'maze', 'snake', 'four', 'lights', 'mines', 'hanoi', 'nonogram', 'sokoban', 'pegs', 'fifteen', 'tictactoe', ...IDS].map(id => IDS.indexOf(id)).filter((i, at, a) => i >= 0 && a.indexOf(i) === at);
-    const i = order.find(i => this.want(1 + i)); if (i !== undefined) return { layer: 1 + i, core: this.cast[i], world: this.zoo, tint: this.cast[i].tint };
+    const i = order.find(i => this.want(1 + i)); if (i !== undefined) return this.one(i);
     return own || null;
+  }
+  /** May the portraits begin? Once the sculptures are here and every paint is made, that of the copy too. */
+  warm() {
+    const s = this.stage, r = s.r3; if (!this.gen || !s.pool.calm()) return false; if (this.warmed) return true;
+    r.setRenderTarget(this.rt, 0); r.compile(this.flat, this.flatEye); r.setRenderTarget(null); this.warmed = true; return false;
   }
   /** One step of work. Call after the frame has been shown. Answers true if there may be time for another, false if not in this frame. */
   step(now, budget = 5) {
     const s = this.stage; let j = this.job;
-    if (!j || j.gen !== this.gen) { j = this.job = this.next(); if (!j) return false; j.gen = this.gen; if (j.core.fresh) { this.play(j.core); return true; } }
+    if (!j || j.gen !== this.gen) { j = this.job = this.next(); if (!j) return false; j.gen = this.gen; }
+    if (j.core.fresh) { this.play(j.core); return true; }
     if (j.lacks && (s.painter.out.size || s.wet.length)) return false;      // its small pictures are still being painted
     const keep = { world: s.world, visible: s.visible, budget: s.budget, way: s.way, portrait: false }; s.portrait = true; s.lacks = 0; s.world = j.world; s.visible = []; s.budget = budget; s.way = [];
     let full = false; s.stealPicture = age => { const l = Object.getPrototypeOf(s).stealPicture.call(s, age); if (l === undefined) full = true; return l; };      // no room for a small picture yet: wait for one to be forgotten
@@ -137,7 +143,7 @@ export class Boards {
     if (this.bits && this.bitsGen === this.gen) return this.bits;
     const s = this.stage, bits = [], want = { chess: [/^p/, 10, 1.5], ur: [/^[pq]/, 4, 1.1], cube: [/^s/, 6, 1], tetris: [/^m/, 7, 1], 2048: [/^t/, 5, 1], snake: [/^c/, 1, 1.3], hanoi: [/^d/, 5, 1], pegs: [/^h/, 2, .8], four: [/^h/, 2, .8], reversi: [/^c/, 2, .8], lights: [/^c/, 2, 1], sokoban: [/^(b|you)/, 3, 1], fifteen: [/^t/, 3, 1] };
     for (const c of this.cast) {
-      if (!want[c.type] || !this.have[1 + IDS.indexOf(c.type)]) continue; const [test, most, size] = want[c.type], cut = s.carving(c, c.tint), seen = new Set(); let n = most;
+      if (!c || !want[c.type] || !this.have[1 + IDS.indexOf(c.type)]) continue; const [test, most, size] = want[c.type], cut = s.carving(c, c.tint), seen = new Set(); let n = most;
       const all = [...cut.cells].filter(([id, p]) => test.test(id) && (p.face.length || ['cube', 'tetris'].includes(c.type))).sort((a, b) => b[1].h - a[1].h);
       for (const [id, p] of all) { if (!n) break; const key = p.face.map(q => q[0].key).join() + p.tile.map(q => q[6].toFixed(2)).join() + (c.type === 'hanoi' ? id : ''); if (seen.has(key)) continue; seen.add(key); n--; bits.push({ type: c.type, id, face: p.face, tile: p.tile, h: p.h / 1000, size }); }
     }

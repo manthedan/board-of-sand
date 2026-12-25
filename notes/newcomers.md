@@ -20,8 +20,8 @@ read at 90 pixels, and it wants to be made of stone.
 | bricks | Bricks | keep the ball in play until the wall is gone | the brick bursts and takes its neighbours along |
 | gems | Gems | swap two neighbours, three in a row burst | the gem bursts with its whole row and column |
 
-## The next twenty (round 2, on branch `experimental`)
-Two by two, each pair with one builder and one models file. `site/js/games/<id>.js` and `site/js/stage/models-<letter>.js` are there as stubs, listed everywhere.
+## The next twenty (round 2, public)
+Built two by two, each pair with one models file. The round is closed: its list and weights never change again, or old links would lead to other boards (`tools/rounds.mjs`). More games make a round of their own.
 
 | models | id | name | what you do | what a win inside does |
 |---|---|---|---|---|

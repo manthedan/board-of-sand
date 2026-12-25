@@ -85,7 +85,7 @@ export class Pool {
   /** points, corners: how much room to make for shapes at first; half as much again whenever they do not fit, which costs three late frames, so it had better not be in the first minute. shadow: do these stones throw one? */
   constructor(r3, scene, mat, depth, { points = 1 << 18, corners = points * 3, stones = 6000, shadow = true, order = 0 } = {}) {
     this.r3 = r3; this.scene = scene; this.mat = mat; this.depth = depth; this.shadow = shadow; this.order = order; this.map = new Map(); this.shapes = new Map(); this.tick = 0; this.models = new Map(); this.group = new THREE.Group(); scene.add(this.group);
-    this.live = []; this.apart = []; this.ids = []; this.top = this.born = this.rows = this.count = 0; this.bed = new Bed(this, points, corners); this.group.add(this.bed.mesh); this.room(stones);
+    this.live = []; this.apart = []; this.pots = []; this.ids = []; this.top = this.born = this.rows = this.count = 0; this.bed = new Bed(this, points, corners); this.group.add(this.bed.mesh); this.room(stones);
   }
   /** Room for n stones. Three textures take turns: the graphics card may still be reading the last one. */
   room(n) {
@@ -113,11 +113,15 @@ export class Pool {
   /** Have this shape ready before any stone has it. False: there has to be more room first; ask again in the next frame. */
   lay(b) { b.used = Math.max(b.used, this.tick + 1800); if (b.room || b.mesh || b.gone || !b.geo) return true; const I = b.geo.index, v = b.geo.attributes.position.count; if (!this.bed.gap(v, I ? I.count : v)) { this.bed.grow(); return false; } this.bed.take(b); return true; }
   number() { return this.ids.pop() ?? this.top++; }
-  /** The paint of the last model that got its own is handed to the driver now, not in the middle of the first flight that needs it. */
-  brew() {
-    const r = this.r3, was = r?.getRenderTarget?.(); if (!r?.compile || !this.apart.length) return;
-    r.setRenderTarget(this.ahead ||= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })); r.compile(this.apart.at(-1).mesh, this.eye0 ||= new THREE.PerspectiveCamera(), this.scene); r.setRenderTarget(was);
+  /** The paint of the last model that got its own is handed to the driver soon, not in the middle of the first flight that needs it. */
+  brew() { if (this.apart.length) this.pots.push(this.apart.at(-1).mesh); }
+  /** One of those, every few frames: whoever asks the driver for anything waits until it has done all it was given before. */
+  stir() {
+    const m = this.pots.shift(), r = this.r3, was = r?.getRenderTarget?.(); if (!m || !r?.compile) return;
+    r.setRenderTarget(this.ahead ||= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })); r.compile(m, this.eye0 ||= new THREE.PerspectiveCamera(), this.scene); r.setRenderTarget(was);
   }
+  /** Has the driver made all the paints it was given? Asking for a new one before that holds up the frame. */
+  calm() { return !this.pots.length && !!this.r3?.info?.programs?.every(p => p.isReady()); }
   /** These stones have a paint of their own: they are drawn by themselves, after the others. */
   alone(b, mat, order) {
     const g = new THREE.InstancedBufferGeometry(), m = b.mesh = new THREE.Mesh(g, mat); g.index = b.geo.index; for (const k in b.geo.attributes) g.setAttribute(k, b.geo.attributes[k]);
