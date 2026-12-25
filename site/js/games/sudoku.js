@@ -68,10 +68,10 @@ function next(s) {
 
 /* ---------- the tray of numbers ---------- */
 const EDGE = 15, LIFT = 46, TOP = 92;      // the tray hangs LIFT over the board (in thousandths of it), and its stones reach up to TOP
-/** Where it lies: beside the chosen cell, off its row and its column. */
-function trayAt(s) {
-  if (!s.up || s.at < 0) return null; const G = GEO[s.n], { n, bw, bh, key } = G, c = s.at % n, r = s.at / n | 0, w = bw * key + 2 * EDGE, h = bh * key + 2 * EDGE;
-  const x = c < n / 2 - .5 ? G.x(c) + G.s + 12 : G.x(c) - 12 - w, y = r < n / 2 - .5 ? G.y(r) + G.s + 44 : G.y(r) - 8 - h;
+/** Where it lies: beside the chosen cell, off its row and its column. deep: in the round it is seen a little further up the board than it hangs. */
+function trayAt(s, deep) {
+  if (!s.up || s.at < 0) return null; const G = GEO[s.n], { n, bw, bh, key } = G, c = s.at % n, r = s.at / n | 0, w = bw * key + 2 * EDGE, h = bh * key + 2 * EDGE, down = deep ? 36 : 0;
+  const x = c < n / 2 - .5 ? G.x(c) + G.s + 12 : G.x(c) - 12 - w, y = r < n / 2 - .5 ? G.y(r) + G.s + 10 + down : G.y(r) - 10 - h + down;
   return { x: clamp(Math.round(x), 8, 992 - w), y: clamp(Math.round(y), 8, 992 - h), w, h, bw, key };
 }
 const seat = (T, d) => [T.x + EDGE + ((d - 1) % T.bw + .5) * T.key, T.y + EDGE + (((d - 1) / T.bw | 0) + .5) * T.key];
@@ -184,7 +184,7 @@ export default {
   },
 
   over(g, s, pal, v, now) {
-    const K = look(pal, s.hue), G = GEO[s.n], calm = !v || v.calm, T = trayAt(s), small = !g.carve && g.px * B < 280;
+    const K = look(pal, s.hue), G = GEO[s.n], calm = !v || v.calm, T = trayAt(s, g.carve), small = !g.carve && g.px * B < 280;
     if (!g.carve && s.at >= 0 && !small) { const x = G.x(s.at % s.n), y = G.y(s.at / s.n | 0); g.strokeStyle = M.gold; g.lineWidth = Math.max(7, G.s * .06); rr(g, x, y, G.s, G.s, G.s * .08); g.stroke(); }
     if (T && !small) this.stones(g, s, K, T, calm || !v.open ? 1 : clamp((now - v.open) / 230), v, now);
     else if (v && v.shut && !calm && now - v.shut.t0 < 170) this.stones(g, { ...s, at: v.shut.at }, K, v.shut.T, 1 - clamp((now - v.shut.t0) / 170), v, now, v.shut.d);
@@ -215,22 +215,22 @@ export default {
   /* ---------- in the round the tray hangs over the board: what a finger touches there is what it sees there ---------- */
   spot(st, core, x, y, z) { const c = st.cam, W = st.rail3(c.place, c.slot, c.t), p = st.onPlane(st.ray(x, y), W.multiply(W.clone().makeTranslation(0, 0, z / 1000))); return p ? [(p[0] + .5) * 1000, (.5 - p[1]) * 1000] : [-1, -1]; },
   toBoard3(st, core, x, y) {
-    const T = trayAt(core.s), k = .09 * GEO[core.s.n].s; if (!T) return this.spot(st, core, x, y, k); const p = this.spot(st, core, x, y, TOP); if (on(T, ...p)) return p;
+    const T = trayAt(core.s, true), k = .09 * GEO[core.s.n].s; if (!T) return this.spot(st, core, x, y, k); const p = this.spot(st, core, x, y, TOP); if (on(T, ...p)) return p;
     const q = this.spot(st, core, x, y, k); return on(T, ...q) ? [q[0], T.y + T.h + 2] : q;      // just in front of the tray, and not on it
   },
   pick3(st, core, x, y) {
-    const { s, v } = core, T = trayAt(s), p = T && this.spot(st, core, x, y, TOP), hot = T && on(T, ...p) ? pressed(T, s.n, ...p) : 0; v.round = true; v.grip = !!hot;
+    const { s, v } = core, T = trayAt(s, true), p = T && this.spot(st, core, x, y, TOP), hot = T && on(T, ...p) ? pressed(T, s.n, ...p) : 0; v.round = true; v.grip = !!hot;
     if (hot !== (v.hot || 0)) { v.hot = hot; v.hotAt = st.now; st.touch(200); } if (hot) return null;
     const i = cellAt(GEO[s.n], ...this.spot(st, core, x, y, .09 * GEO[s.n].s)); return i < 0 ? null : 'c' + i;
   },
   arrow3(st, core, a, glow) {
-    if (a.slot || a.x == null) return !!a.slot; const C = st.carver; C.reset(1); C.glow = glow; C.at(TOP + 6, 16); C.strokeStyle = M.gold; C.lineWidth = 12; const k = GEO[core.s.n].key * .46; C.beginPath(); C.roundRect(a.x - k, a.y - k, 2 * k, 2 * k, k * .6); C.stroke();
+    if (a.slot || !a.n) return !!a.slot; const { s } = core, [x, y] = seat(trayAt(s, true), a.n), C = st.carver; C.reset(1); C.glow = glow; C.at(TOP + 6, 16); C.strokeStyle = M.gold; C.lineWidth = 12; const k = GEO[s.n].key * .46; C.beginPath(); C.roundRect(x - k, y - k, 2 * k, 2 * k, k * .6); C.stroke();
     st.put(st.flat(C.ops, M.gold, 10), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], 0, 1, 3); return true;
   },
 
   /* ---------- playing ---------- */
   act(s, a, ctx) {
-    const v = ctx.v || {}, T = trayAt(s), away = () => { if (T) v.shut = { T, at: s.at, t0: ctx.now }; s.up = 0; };
+    const v = ctx.v || {}, T = trayAt(s, v.round), away = () => { if (T) v.shut = { T, at: s.at, t0: ctx.now }; s.up = 0; };
     if (a.type === 'key') {
       const d = +a.key || 0, i = a.cursor ? idx(a.cursor) : s.at >= 0 ? s.at : a.hover ? idx(a.hover) : -1;
       if (i < 0 || d > s.n || s.f[i] || s.g[i] === d) return false; if (T) away(); return this.put(s, i, d, ctx);
@@ -279,7 +279,7 @@ export default {
     return box.some(j => !s.g[j]) ? 'another cell of this box is filled in' : 'a cell nearby is put right';
   },
   auto(s) {
-    if (solved(s)) return null; if (s.up && s.at >= 0 && s.g[s.at] !== s.r[s.at]) { const [x, y] = seat(trayAt(s), s.r[s.at]); return { type: 'tap', x, y }; }
+    if (solved(s)) return null; if (s.up && s.at >= 0 && s.g[s.at] !== s.r[s.at]) { const [x, y] = seat(trayAt(s), s.r[s.at]); return { type: 'tap', x, y, n: s.r[s.at] }; }
     const bad = s.g.findIndex((d, i) => d && d !== s.r[i]), i = bad >= 0 ? bad : next(s); return { type: 'tap', slot: 'c' + i, n: s.r[i] };
   },
 
