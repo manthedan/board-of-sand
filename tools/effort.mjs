@@ -19,7 +19,7 @@ export const HAND = {
   babel: o => [o.s.n * 2.4, 1 - .66 * (Math.max(0, o.x - .35) / .65) ** 2], ziggurat: o => [o.k * lerp(1.1, 1.3, o.x), lerp(.92, .35, o.x)], pinball: o => [lerp(28, 60, o.x), lerp(.95, .6, o.x)], billiards: o => [(o.s.b.length - 1) * lerp(1.25, 1.7, o.x) * 8, lerp(.97, .6, o.x)],
   beams: o => [o.k * lerp(2.5, 6, o.x) + 5, 1], lyre: o => [o.k * 1.0 + 6, lerp(.97, .6, o.x)], locusts: o => [o.k * 1.0, lerp(.95, .4, o.x)], stars: o => [o.k * 1.1, lerp(.95, .45, o.x)],
   crossing: o => [o.k * .88, lerp(.95, .55, o.x)], palace: o => [o.k * .37, lerp(.95, .5, o.x)], go: o => [3 + o.k * lerp(3.2, 5.2, o.x), lerp(.89, .34, o.x)], boxes: o => [3 + o.k * lerp(1.9, 2.5, o.x), lerp(.91, .36, o.x)],
-  draughts: o => [o.k * 4, o.w], tafl: o => [o.k * 5.5, o.w],
+  draughts: o => [o.k * 4, o.w], tafl: o => [o.k * 5.5, o.w], siege: o => [o.k * 9.5, lerp(.95, .4, o.x)], rally: o => [o.s.g[1][0] > 1 ? 55 : 28 + 10 * o.x, lerp(.95, .55, o.x)],
 };
 const AT = [0, .25, .5, .75, 1], FINE = Array.from({ length: 21 }, (_, i) => i / 20), mean = l => l.reduce((a, b) => a + b, 0) / l.length;
 /** The time a board of this game takes at its own hardness x: seconds until it is won, and the chance of winning one try. */

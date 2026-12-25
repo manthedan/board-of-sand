@@ -191,7 +191,7 @@ export default {
   id: 'siege', name: 'The siege', age: 'Lachish, 701 BC',
   rule: 'Pull back anywhere and let go: the stone flies the other way. Bring down all three idols before your stones run out.',
   boonRule: 'Win inside a block and it goes to dust, and what stood on it comes down. Inside an idol, the idol falls.',
-  keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true, ambient: false, cap: .8,
+  keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true, ambient: false,
 
   init(rng, { hard }) {
     const step = hard < .25 ? 0 : hard < .65 ? 1 : 2, N = hard < .25 ? 6 : hard < .85 ? 5 : 4, k = rng.pick(CASTLES.map((c, i) => i).filter(i => CASTLES[i][0] === step)), b = build(CASTLES[k][1]);

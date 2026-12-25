@@ -84,7 +84,7 @@ export default {
   id: 'rally', name: 'Rally', age: 'New York, 1958',
   rule: 'Slide your shield under the fire to send it back. Every ball that gets past breaks a gate: break their five before they break yours.',
   boonRule: 'Win inside your gate and it stands whole again and stops one ball more, inside theirs and it falls, inside a pillar and their nearest gate cracks.',
-  keys: ['left', 'right', 'a', 'd', 'space', 'up', 'enter'], press: true, noTween: true, against: true, cap: .8,
+  keys: ['left', 'right', 'a', 'd', 'space', 'up', 'enter'], press: true, noTween: true, against: true,
 
   init(rng, { hard }) {
     const mine = hard < .5 ? 2 : 1, theirs = hard > .8 ? 2 : 1, n = hard < .2 ? 2 : rng.pick([2, 3]), turn = lerp(.0003, .0011, hard); const s = { h: round(hard * 100) / 100, g: [Array(5).fill(mine), Array(5).fill(theirs)], full: [mine, theirs], p: [500, 500], u: [0, 0], v: 0, to: 500, f: 500, k: 0, x: 500, y: 700, dx: 0, dy: -1, c: 0, r: 0, on: 0, wait: -1, last: [2, 2], a: [], w0: [], z: rng.int(1e9) };

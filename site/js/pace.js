@@ -18,7 +18,7 @@ export const PACE = {
   ur: [0, .1, .18, .3, .6], word: [0, .1, .2, .45, .8],
   babel: [0, .22, .5, .73, .9], beams: [.1, .4, .7, .95, 1], billiards: [0, .1, .3, .6, .95], boxes: [0, .2, .4, .75, .85],
   crossing: [0, .1, .3, .65, 1], draughts: [0, .07, .12, .3, .42], go: [.1, .15, .45, .75, .95], locusts: [.15, .25, .5, .8, 1], lyre: [0, .3, .5, .8, 1], palace: [0, .3, .7, .95, 1], pinball: [0, .05, .3, .65, 1],
-  stars: [0, .3, .65, .95, 1], tafl: [0, .1, .25, .4, .6], ziggurat: [0, .3, .65, .95, 1],
+  rally: [0, 0, .5, .8, .87], siege: [.1, .3, .7, .95, 1], stars: [0, .3, .65, .95, 1], tafl: [0, .1, .25, .4, .6], ziggurat: [0, .3, .65, .95, 1],
 };
 /** What a game is dealt with where the labyrinth asks for h. */
 export function pace(id, h) {
