@@ -2,6 +2,7 @@
 // Nine rows of a hundred units: steps, three lanes of water, a strip of rest, three lanes of road, the bank.
 // Where everything is follows from the time alone (s.t), so the same sums say what you see, what hits you, and what will be.
 import { M, clamp, lerp, ss, tray, tile, disc, ring, line, poly, rr, mix, shade, fine, fade } from '../lib.js';
+import { made } from '../stage/place.js';
 
 const H = 150, DT = 10, DIE = 900, HOME = 380, CY = 48000;      // one hop; one beat of the clock; how long a fall is seen, and a tablet; every lane is back where it was after this long
 const KEYS = ['right', 'down', 'left', 'up'], DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
@@ -12,7 +13,7 @@ const EDGE = 9, LOW = 58, HIGH = 942;                           // the gates at 
 /* ---------- what is on the move ---------- */
 /** Its parts, from front to back: how far ahead of its middle, half as long as it is, and how wide the board on it. */
 const PARTS = { donkey: [[0, 48, 64]], ox: [[54, 42, 0], [-44, 46, 84]], war: [[46, 40, 0], [-34, 38, 70]] };
-const WIDE = { boat: 84, quffa: 74, goat: 68, raft: 84 };
+const WIDE = { boat: 84, quffa: 66, goat: 68, raft: 84 };
 const chains = {};
 const parts = l => PARTS[l.k] || (chains[l.k + l.n] ||= Array.from({ length: l.n }, (_, j) => [((l.n - 1) / 2 - j) * 100, 50, WIDE[l.k]]));
 const wrap = (u, L) => ((u + 200) % L + L) % L - 200;
@@ -186,13 +187,19 @@ const TINT = { donkey: M.carnelian, ox: M.malachite, war: M.amethyst, boat: mix(
 const kind = (l, i) => (isGoat(l, i) ? 'goat' : l.k);
 /** How high it is in its hop, 0 to 1. */
 const leap = m => (m.h ? Math.sin(Math.PI * (1 - m.h / H)) : 0);
-const FACE = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+const FACE = [0, Math.PI / 2, Math.PI, -Math.PI / 2], TURN = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
+/** Models (stage/models-m.js) that belong together: they stand round x, y, look where turn says, and are k big. Sizes and places in units of the board, as if they looked to you. */
+const crew = (g, x, y, turn, k = 1, z0 = 0) => (name, lx, ly, z, o = {}) => { const c = Math.cos(turn), q = Math.sin(turn); g.solid(made('crossing ' + name), { x: x + (lx * c - ly * q) * k, y: y - (lx * q + ly * c) * k, z: z0 + z * k, turn, ...o, s: (o.s ?? 100) * k }); };
+/** What moves on the water moves up and down a little. */
+const bob = (s, r, i, j) => 1.6 * Math.sin(s.t / 640 + i * 2.1 + r * 1.3 - j * .55) - 5;
+/** How high one stands there. */
+const ground = r => (!r ? 32 : wet(r) ? 13 : r === 4 || r === 8 ? 16 : 1);
 
 export default {
   id: 'crossing', name: 'The crossing', age: 'Messengers and their tablets: Girsu, about 2040 BC',
   rule: 'Tap ahead of the gazelle, or swipe, to leap over the road and from boat to boat over the river. Lay a tablet in every niche of the temple.',
   boonRule: 'Win inside a cart or a boat and its whole lane stands still for good, inside a niche and a tablet lies in it.',
-  keys: ['left', 'right', 'up', 'down'], drag: true, press: true, noTween: true,
+  keys: ['left', 'right', 'up', 'down'], drag: true, press: true, noTween: true, dusk: .34,
 
   init: (rng, { hard }) => fresh(rng, hard),
   near(rng, { hard }) { const s = fresh(rng, hard), k = rng.int(s.n.length); s.n = s.n.map((_, i) => +(i !== k)); s.lives = 2; return { s, home: 'n' + k }; },
@@ -217,7 +224,7 @@ export default {
     if (fine(g, 100, 9)) {
       for (const r of [5, 6]) for (let x = 70; x < 930; x += 60) { g.fillStyle = mix(way, M.shell, .16); g.fillRect(x, Y(r) + 48, 32, 4); }
       for (let r = 1; r < 4; r++) for (let i = 0; i < 9; i++) { const x = 90 + (i * 137 + r * 71) % 800, y = Y(r) - 34 + (i * 53 + r * 29) % 70, w = 22 + 12 * Math.sin(s.t / 900 + i); line(g, [[x - w, y], [x + w, y]], 4, mix(WATER, M.shell, .2)); }
-      for (let c = 0; c < 9; c++) { const k = s.c.indexOf(c); if (k < 0) { g.fillStyle = mix(pal.tint, M.bitumen, .16); g.fillRect(X(c) - 40, 60, 80, 82); g.fillStyle = mix(pal.tint, M.bitumen, .42); for (const q of [-22, 0, 22]) g.fillRect(X(c) + q - 4, 66, 8, 70); } }
+      const E = [50, ...s.c.flatMap(c => [X(c) - 46, X(c) + 46]), 950]; for (let i = 0; i < E.length; i += 2) { const x = E[i] + 5, w = E[i + 1] - x - 5; if (w < 8) continue; g.fillStyle = mix(pal.tint, M.bitumen, .16); g.fillRect(x, 60, w, 82); g.fillStyle = mix(pal.tint, M.bitumen, .42); const n = Math.max(1, Math.round(w / 24)); for (let q = 0; q < n; q++) g.fillRect(x + (q + .5) * w / n - 4, 66, 8, 70); }
     }
     for (let i = 0; i < 3; i++) { const x = 500 + (i - 1) * 44; disc(g, x, 975, 13, mix(pal.bg, M.shell, i < s.lives ? .5 : .15)); if (i < s.lives) disc(g, x, 974, 8, M.jasper); }
     for (let r = 1; r < 8; r++) { const l = s.l[r]; if (!l) continue; if (l.f && wet(r)) { g.fillStyle = mix(M.jasper, M.shell, .35); g.fillRect(54, Y(r) - 16, 892, 32); } l.o.forEach((_, i) => parts(l).forEach((p, j) => this.part(g, s, l, r, i, j, pal))); }
@@ -238,8 +245,50 @@ export default {
       else { g.fillStyle = mix(M.jasper, M.bitumen, .25); for (let a = 0; a < 5; a++) g.fillRect(-49, -45 + a * 18.4, 98, 16); g.fillStyle = mix(M.shell, M.jasper, .3); g.fillRect(-44, -46, 6, 92); g.fillRect(38, -46, 6, 92); }
     }); g.restore();
   },
-  base3(g, s, pal, v, now) { g.fillStyle = pal.bg; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint }); },
-  cell(g, s, k, pal) { if (g.carve) { g.solid('b slab', { z: 0, color: k.tint }); g.top = 80; return; } tile(g, 0, 0, 1000, 1000, k.tint, k.n ?? k.i * 5 + k.j); },
+  base3(g, s, pal, v, now) {
+    const put = (name, x, y, z, o = {}) => g.solid(made('crossing ' + name), { x, y, z, s: 100, ...o }), rock = mix(pal.tint, M.bitumen, .34), clay = mix(mix(M.jasper, M.shell, .30), pal.tint, .30), pale = mix(clay, M.shell, .42), sand = SAND(pal), way = ROAD(pal), slab = (x, y, w, h, z0, z1, c) => { g.at(z0, z1 - z0); g.fillStyle = c; g.fillRect(x, y, w, h); g.at(); };
+    slab(0, 0, 1000, 1000, -90, -40, mix(M.bitumen, M.lapis, .12)); slab(0, 452, 1000, 548, -40, -6, pal.bg); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
+    put('road', 500, 700, 0, { color: way, rim: mix(way, M.shell, .3) }); for (const [y, turn] of [[900, 0], [500, Math.PI]]) put('bank', 500, y, 0, { color: sand, rim: mix(clay, M.bitumen, .15), turn }); put('water', 500, 300, -7, { color: WATER });
+    for (let r = 1; r < 8; r++) if (r !== 4) for (const e of [0, 1]) put('gate', e ? 970 : 30, Y(r), 0, { turn: e * Math.PI, color: clay, rim: mix(pal.tint, pale, .35) });
+    // the temple: a terrace, piers with half columns between the niches, a lamp on either side of each
+    slab(50, 144, 900, 13, -40, 15, clay); slab(50, 50, 900, 95, -40, 30, mix(clay, M.bitumen, .1));
+    const edges = [50, ...s.c.flatMap(c => [X(c) - 45, X(c) + 45]), 950];
+    for (let i = 0; i < edges.length; i += 2) { const a = edges[i], w = edges[i + 1] - a; if (w < 6) continue; slab(a, 50, w, 84, 30, 92, clay); slab(a - 2, 50, w + 4, 88, 92, 98, pale); const n = Math.floor((w - 4) / 25); for (let k = 0; k < n; k++) put('column', a + w / 2 + (k - (n - 1) / 2) * (w - 4) / n, 134, 30, { s: 20, color: clay, rim: pale }); const m = Math.max(1, Math.round(w / 32)); for (let k = 0; k < m; k++) put('merlon', a + (k + .5) * w / m, 126, 98, { s: Math.min(28, w / m), color: clay }); }
+    s.c.forEach((c, k) => { const lit = s.n[k], at = v.laid?.k === k ? v.laid.at / 1000 : 0; for (const e of [-1, 1]) { const x = X(c) + e * 36, o = { x, y: 146 }; g.solid(made('palace lamp'), { ...o, z: 15, s: 17, color: lit ? M.gold : mix(clay, M.bitumen, .3) }); if (lit) g.solid('flame', { ...o, z: 28, s: 50, glow: at }); } if (lit) g.solid('pool', { x: X(c), y: 140, z: 33, s: 150, glow: at }); });
+    for (const [x, y, turn, q] of [[84, 452, 0, 74], [150, 455, 2, 52], [912, 451, 1, 80], [862, 455, 4, 50], [76, 160, 3, 46], [926, 160, 5, 50]]) put('reeds', x, y, 6, { turn, s: q, color: mix(M.malachite, M.jasper, .34), rim: mix(M.jasper, M.bitumen, .45) });
+    for (let i = 0; i < 3; i++) { const o = { x: 500 + (i - 1) * 46, y: 974 }; g.solid(made('palace lamp'), { ...o, z: 22, s: 19, color: mix(M.jasper, M.shell, .2) }); if (i < s.lives) { g.solid('flame', { ...o, z: 37, s: 50 }); g.solid('pool', { ...o, z: 26, s: 74 }); } }
+    for (let r = 1; r < 8; r++) { const l = s.l[r]; if (!l) continue; if (l.f && wet(r)) for (let c = 0; c < 9; c++) if (!l.o.some((_, i) => parts(l).some((_, j) => Math.abs(at(l, i, j, s.t) - X(c)) < 60))) put('plank', X(c), Y(r), 2, { color: mix(M.jasper, M.shell, .2), rim: mix(M.jasper, M.bitumen, .4) }); l.o.forEach((_, i) => this.thing(g, s, l, r, i, now)); }
+  },
+  /** One thing on the move, carved: beasts, wheels, hulls, a lantern, and what it stirs up. */
+  thing(g, s, l, r, i, now) {
+    const P = parts(l), sg = Math.sign(l.v), turn = sg * Math.PI / 2, kd = kind(l, i), wood = mix(M.jasper, M.bitumen, .42), rope = mix(M.jasper, M.shell, .42), run = l.f ? 0 : 1;
+    P.forEach(([, h, w], j) => {
+      const u = at(l, i, j, s.t), [x, k] = seen(u, h); if (k < .1) return; const d = deep(l, i, s.t), put = crew(g, x + (kd === 'goat' ? 2.4 * uneasy(l, i, s.t) * Math.sin(s.t / 22) : 0), Y(r), turn, k, wet(r) ? bob(s, r, i, j) - 64 * d : 1), go = u * sg;
+      /** Four legs that keep step with the ground. */
+      const legs = (x0, z, wide, front, hind, size, stride, c) => { for (const [a, b, ph] of [[-1, 0, 0], [1, 0, .5], [-1, 1, l.k === 'war' ? .35 : .5], [1, 1, l.k === 'war' ? .85 : 0]]) put('leg', x0 + a * wide, b ? hind : front, z, { s: size, tilt: run * .52 * Math.sin((go / stride + ph + i * .3) * 2 * Math.PI), color: c }); };
+      const light = (lx, ly, z, low) => { const c = Math.cos(turn), q = Math.sin(turn), o = { x: x + (lx * c - ly * q) * k, y: Y(r) - (lx * q + ly * c) * k }; g.solid('flame', { ...o, z: z * k, s: 36 * k }); g.solid('pool', { ...o, z: low, s: 130 * k }); };
+      if (kd === 'donkey') { const c = mix(M.slate, M.shell, .42); put('ass', 0, 0, run * 1.2 * Math.abs(Math.sin(go / 9)), { color: c }); legs(0, 34, 7.5, -17, 27, 100, 62, c); }
+      else if (kd === 'ox' && !w) for (const e of [-1, 1]) { const c = mix(M.jasper, M.bitumen, e < 0 ? .38 : .52); put('ox', e * 21, 0, run * Math.abs(Math.sin(go / 11 + e)), { color: c, rim: M.shell, s: 98 }); legs(e * 21, 35, 7.5, -15, 26, 102, 66 + e, c); }
+      else if (kd === 'ox') { put('cart', 0, 0, 0, { color: wood, rim: rope }); for (const a of [-1, 1]) for (const b of [-27, 27]) put('wheel', a * 47, b, 17, { s: 34, tilt: go / 17, color: mix(wood, M.shell, .16), rim: M.bitumen }); light(-41, -47, 47, 5); }
+      else if (kd === 'war' && !w) for (const e of [-1, 1]) { const c = mix(M.shell, M.jasper, e < 0 ? .30 : .42); put('ass', e * 17, 0, run * 2.4 * Math.abs(Math.sin(go / 15 + e)), { color: c, s: 94, tilt: run * .05 * Math.sin(go / 15 + e) }); legs(e * 17, 33, 6.5, -16, 25, 96, 92, c); }
+      else if (kd === 'war') { put('war', 0, 0, run * .7 * Math.sin(go / 13), { color: mix(TINT.war, M.bitumen, .22), rim: M.gold }); for (const a of [-1, 1]) put('wheel', a * 42, 4, 24, { s: 48, tilt: go / 24, color: wood, rim: M.gold }); light(33, 33, 100, 6); }
+      else if (kd === 'boat') { const c = mix(M.gold, M.jasper, .3), o = { color: mix(c, M.bitumen, .22), rim: mix(M.bitumen, M.jasper, .3) }; if (!j) { put('prow', 0, 0, 0, o); light(0, -46, 30, 1); } else if (j === l.n - 1) put('prow', 0, 0, 0, { ...o, turn: turn + Math.PI }); else put('reed', 0, 0, 0, o); }
+      else if (kd === 'quffa') put('quffa', 0, 0, 0, { color: mix(M.bitumen, M.jasper, .22), rim: rope, turn: turn + .3 * Math.sin(s.t / 2300 + i + j) });
+      else if (kd === 'goat') put('goatfish', 0, 0, 0, { color: mix(M.turquoise, M.bitumen, .22), rim: M.shell });
+      else put('raft', 0, 0, 0, { color: mix(M.jasper, M.shell, .12), rim: rope });
+      if (!run || d > .5) return; if (wet(r)) { if (j === P.length - 1) put('wake', 0, 96, 0, { s: 116, z: -5, color: M.shell }); }
+      else if (now && !w === (l.k !== 'donkey')) { const T = l.k === 'war' ? 170 : 330; for (let q = 0; q < (l.k === 'war' ? 5 : 3); q++) { const t = Math.floor(s.t / T - q) * T, [a, b] = seen(at(l, i, j, t), h); if (t > 0 && b > .5) g.solid(made('crossing puff'), { x: a - sg * 26, y: Y(r) + 24 - (t / T % 3) * 17, z: 8, s: l.k === 'war' ? 58 : 42, color: mix(M.jasper, M.shell, .5), glow: (now - s.t + t) / 1000 }); } }
+    });
+  },
+  cell(g, s, k, pal) {
+    if (g.carve) {
+      const deck = (z, w) => { const q = 1000 / w; g.solid('b slab', { z: z * q - 80, color: k.tint }); g.top = z * q; return q; };
+      if (k.n !== undefined) { const q = deck(35, 84); if (s.n[k.n]) g.solid(made('crossing tablet'), { x: 500, y: 200, z: g.top + 230, s: 600, tilt: 1.05, color: mix(M.gold, M.shell, .25) }); return; }
+      const z = wet(k.r) ? bob(s, k.r, k.i, k.j) - 64 * k.d : 1, w = WIDE[k.kd] || parts(s.l[k.r])[k.j][2]; if (k.kd !== 'donkey') { deck({ ox: 34, war: 38, boat: 15, quffa: 24, goat: 26, raft: 24 }[k.kd] + z, w); return; }
+      const q = deck(62, w), c = shade(k.tint, -.1); g.fillStyle = c; g.at(33 * q, 23 * q); for (const y of [-90, 700]) { rr(g, 60, y, 880, 390, 120); g.fill(); } g.fillStyle = mix(M.jasper, M.shell, .4); g.at(32 * q, 25 * q); for (const x of [240, 700]) for (const y of [-110, 1010]) g.fillRect(x, y, 60, 24); g.at(); return;
+    }
+     tile(g, 0, 0, 1000, 1000, k.tint, k.n ?? k.i * 5 + k.j);
+  },
   face(g, s, k, pal) {
     if (g.carve) return;
     if (k.n !== undefined && s.n[k.n]) { g.fillStyle = mix(M.shell, M.jasper, .25); rr(g, 220, 140, 560, 720, 130); g.fill(); if (fine(g, 1000, 26)) for (let i = 0; i < 5; i++) { g.fillStyle = M.bitumen; g.fillRect(320, 270 + i * 110, 360 - (i * 97) % 130, 36); } }
@@ -255,7 +304,21 @@ export default {
     if (!s.go && !over(s) && g.px > .3) this.ways(g, s, pal);
   },
   ways(g, s) { const m = s.m, x = here(s, m, s.t), y = Y(m.r); g.save(); g.translate(x, y - 66); for (const [w, c] of [[17, M.bitumen], [9, M.shell]]) line(g, [[-17, 9], [0, -9], [17, 9]], w, c); g.restore(); },
-  over3(g, s, pal, v, now) { const m = s.m, x = here(s, m, s.t); g.at(90 + 60 * leap(m), 60); disc(g, x, lerp(Y(m.fr), Y(m.r), m.h ? 1 - m.h / H : 1), 30, M.shell); g.at(); },
+  over3(g, s, pal, v, now) {
+    const m = s.m, w = s.why, coat = M.shell, o = { color: coat, rim: M.gold }; if (s.z && !w) return;
+    if (w) {
+      const age = v.fell ? now - v.fell : 600, wetly = w.k !== 'hit'; if (!wetly) { const a = clamp(age / 260); crew(g, w.x, Y(w.r) + 16 * a, TURN[w.d], .92, 2 + 40 * Math.sin(Math.PI * a))('fallen', 0, 0, 0, { ...o, color: mix(coat, M.bitumen, .2) }); if (v.fell) for (let q = 0; q < 4; q++) g.solid(made('crossing puff'), { x: w.x + 34 * Math.cos(q * 1.7), y: Y(w.r) + 20 * Math.sin(q * 1.7), z: 12, s: 84, color: mix(M.jasper, M.shell, .5), glow: v.fell / 1000 + .05 * q }); }
+      else { const a = clamp(age / 620), put = crew(g, w.x, Y(w.r), TURN[w.d], .92, 8 - 120 * a * a); this.gazelle(put, .3 - .9 * a, .6, o); if (v.fell) g.solid(made('crossing rings'), { x: w.x, y: Y(w.r), z: -3, s: 250, glow: v.fell / 1000 }); }
+      return;
+    }
+    const p = m.h ? 1 - m.h / H : 1, x = here(s, m, s.t), y = lerp(Y(m.fr), Y(m.r), p), up = leap(m), z = lerp(ground(m.fr), ground(m.r), p) + 46 * up, born = v.born ? clamp((now - v.born) / 180, .2, 1) : 1; let turn = TURN[m.d]; if (v.bump && now - v.bump[0] < 160) turn += .22 * Math.sin((now - v.bump[0]) / 160 * 2 * Math.PI);
+    this.gazelle(crew(g, x, y, turn, .92 * born, z), m.h ? lerp(-.42, .40, p) : 0, m.h ? 1 - p * p * .9 : 0, o); if (!s.go && !over(s) && g.px > .3) { g.at(ground(m.r) + 6, 9); g.glow = .9; this.ways(g, s); g.glow = 0; g.at(); }
+  },
+  /** The gazelle: nose: how far it points down; reach: how far its legs are stretched. */
+  gazelle(put, nose, reach, o) {
+    const c = Math.cos(nose), q = Math.sin(nose), hip = (y, z) => [y * c - (z - 50) * q, 50 + y * q + (z - 50) * c], [a, b] = hip(0, 0); put('gazelle', 0, a, b, { ...o, tilt: nose });
+    for (const e of [-1, 1]) { const [fy, fz] = hip(-17, 44), [hy, hz] = hip(21, 47); put('fore', e * 5, fy, fz, { ...o, tilt: nose - reach * (1.15 + .12 * e) }); put('hind', e * 5.5, hy, hz, { ...o, tilt: nose + reach * (1.05 + .10 * e) }); }
+  },
 
   act(s, a, ctx) {
     if (over(s)) return false; const v = ctx.v;
