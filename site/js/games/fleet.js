@@ -192,17 +192,23 @@ const game = {
   /** A cell that hides one of their boats still. While the board is alive nobody may be told. */
   wound(s) { const l = s.foe.filter(b => hidden(s, b).length).sort((a, b) => hidden(s, b).length - hidden(s, a).length); return 'c' + hidden(s, l[0])[0]; },
   revive(s, id, ctx) {
-    const was = s.see, when = { ...ctx.v.when }, i = +id.slice(1); let say = this.boon(s, id, ctx);
-    if (status(s) === 'won') { s.see = was; ctx.v.when = when; const h = hidden(s, afloat(was, s.foe)[0]); if (h.length > 1) { const c = h.includes(i) ? i : h[0]; note(ctx, 'fall' + c); reveal(s, put(was, c, 'x'), c, ctx); say = 'Their last boat is struck, but it still floats.'; } else say = 'Their last boat is hurt, and it is not far.'; }      // the last boat found whole would be the win itself
-    // the smoke over your own sea: boats they thought they had sunk slip away in it, and it hides water they had looked into
-    const { w, h } = s, mean = (see, boats, wit, n) => { let m = 0; for (let q = 0; q < n; q++) m += alone(see, boats, w, h, wit, ctx.rng)[1]; return m / n; }, want = Math.max(3.8, mean(s.see, s.foe, .9, 4) + lerp(1.6, .4, s.hard)); let best = null, off = 1e9;
-    for (let n = 1; n <= s.own.length; n++) for (const smoke of [.35, .7, 1]) {
-      const order = s.own.map((_, q) => q).sort((a, b) => s.own[a][1] - s.own[b][1]).slice(0, n), stay = s.own.filter((_, q) => !order.includes(q)); let got = blind(w, h); for (const b of stay) got = sink(got, b, w);
-      const slip = anchor(ctx.rng, w, h, order.map(q => s.own[q][1]).sort((a, b) => b - a), c => got[c] === '.'); if (!slip) continue; const boat = new Set(slip.flatMap(b => cellsOf(b, w))); got = [...got].map((c, q) => (c === '.' && !boat.has(q) && s.got[q] !== '.' && !ctx.rng.chance(smoke) ? '-' : c)).join('');
-      const e = Math.abs(mean(got, [...stay, ...slip], wits(s.hard), 3) - want); if (e < off) { off = e; best = [[...stay, ...slip], got, n]; }
-    }
-    if (best) { s.own = best[0]; s.got = best[1]; if (ctx.v.when) for (const q in ctx.v.when) if (q[0] === 'l' || q[0] === 'h') delete ctx.v.when[q]; } s.shot = null; s.t = 1; const n = best ? best[2] : 0;
-    return `${say} In the smoke ${n === s.own.length ? 'all your boats have' : n === 1 ? 'one of your boats has' : `${COUNT[n] || 'some'} of your boats have`} slipped away.`;
+    const was = s.see, when = { ...ctx.v.when }, { w, h } = s, wit = wits(s.hard); let say = this.boon(s, id, ctx);
+    if (status(s) === 'won') { s.see = was; ctx.v.when = when; const l = hidden(s, afloat(was, s.foe)[0]), i = +id.slice(1), c = l.includes(i) ? i : l[0]; say = ''; if (l.length > 1) { note(ctx, 'fall' + c); reveal(s, put(was, c, 'x'), c, ctx); say = 'Their last boat is struck, but it still floats. '; } } else say += ' ';      // the last boat found whole would be the win itself
+    /** How many stones into water it takes to find these boats, in the mean; when it is hardly any, it counts for less still. */
+    const mean = (see, boats, wit, n) => { let m = 0; for (let q = 0; q < n; q++) { const k = alone(see, boats, w, h, wit, ctx.rng)[1]; m += k < 3 ? k - 3 : k; } return m / n; };
+    /** Smoke over a sea: boats that were found slip away in it, small ones first, and it hides water one had looked into. As much of it as it takes to make `want` stones of it. [boats, what is known, how many slipped away] */
+    const smoke = (see, boats, wit, want, from, to, keep = -1) => {
+      let best = null, off = 1e9; const down = boats.map((_, q) => q).filter(q => see[boats[q][0]] === '#' && q !== keep).sort((a, b) => boats[a][1] - boats[b][1]);
+      for (let n = Math.min(from, down.length); n && n <= Math.min(to, down.length); n++) for (const thick of [.35, .7, 1]) {
+        const go = down.slice(0, n).reverse(), swim = boats.filter((b, q) => !go.includes(q) && see[b[0]] !== '#').flatMap(b => cellsOf(b, w)); let got = blind(w, h); boats.forEach((b, q) => { if (!go.includes(q) && see[b[0]] === '#') got = sink(got, b, w); }); for (const c of swim) if (see[c] === 'x') got = put(got, c, 'x');
+        const slip = anchor(ctx.rng, w, h, go.map(q => boats[q][1]), c => got[c] === '.', swim.flatMap(c => [c, ...around[w][c]])); if (!slip) continue; const all = boats.map((b, q) => (go.includes(q) ? slip[go.indexOf(q)] : b)), boat = new Set(all.flatMap(b => cellsOf(b, w))); got = [...got].map((c, q) => (c === '.' && !boat.has(q) && see[q] !== '.' && !ctx.rng.chance(thick) ? '-' : c)).join('');
+        const e = Math.abs(mean(got, all, wit, 8) - want); if (e < off) { off = e; best = [all, got, n]; }
+      }
+      return best;
+    };
+    let gone = 0; if (mean(s.see, s.foe, .9, 6) < 1.5) { const r = smoke(s.see, s.foe, .9, 3.4, 1, 2, s.foe.findIndex(b => s.see[b[0]] === '#' && was[b[0]] !== '#')); if (r) [s.foe, s.see, gone] = r; }      // with one stone to go it would be no fight
+    const r = smoke(s.got, s.own, wit, Math.max(5, mean(s.see, s.foe, .9, 6) + lerp(1.8, .8, s.hard)), 2, 9), n = r ? r[2] : 0; if (r) { [s.own, s.got] = r; for (const q in ctx.v.when || {}) if (q[0] === 'l' || q[0] === 'h') delete ctx.v.when[q]; } s.shot = null; s.t = 1;
+    return `${say}In the smoke ${n === s.own.length ? 'all your boats' : n === 1 ? 'one of your boats' : `${COUNT[n]} of your boats`}${gone ? ` and ${COUNT[gone]} of theirs` : ''} ${n === 1 && !gone ? 'has' : 'have'} slipped away.`;
   },
   auto(s, rng) { if (status(s) || s.shot || s.t !== 1) return null; const i = hunt(s.see, s.w, s.h, afloat(s.see, s.foe).map(b => b[1]), 1, rng); return i < 0 ? null : { type: 'tap', slot: 'c' + i }; },
   sign(g, c) { const P = []; for (let i = 0; i <= 16; i++) { const a = .12 * Math.PI + i / 16 * .76 * Math.PI; P.push([500 + 430 * Math.cos(a), 170 + 430 * Math.sin(a)]); } for (let i = 16; i >= 0; i--) { const a = .06 * Math.PI + i / 16 * .88 * Math.PI; P.push([500 + 470 * Math.cos(a), 60 + 360 * Math.sin(a)]); } poly(g, P, c); for (const y of [760, 900]) { g.strokeStyle = c; g.lineWidth = 60; g.beginPath(); g.moveTo(110, y); g.quadraticCurveTo(305, y - 90, 500, y); g.quadraticCurveTo(695, y + 90, 890, y); g.stroke(); } },
