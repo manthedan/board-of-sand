@@ -121,4 +121,49 @@ function theWord(pool) {
   later('word seal', seal);
 }
 
-export function sculpt(pool) { theWord(pool); }
+/* ---------- kin ---------- */
+/** A round thing: [radius, height] from its foot to its top. */
+const turned = (prof, n, nu = 24, ao) => sheet((u, v) => { const t = clamp(u) * (prof.length - 1), i = min(prof.length - 2, Math.floor(t)), f = t - i, r = prof[i][0] + (prof[i + 1][0] - prof[i][0]) * f, a = -v * TAU; return [r * cos(a), r * sin(a), prof[i][1] + (prof[i + 1][1] - prof[i][1]) * f]; }, nu, n, ao);
+/** A rope along a path that runs mostly along x: at(u) -> [x, y, z], r(u) how thick. */
+const rope = (at, r, nu, nv = 7) => sheet((u, v) => { const [x, y, z] = at(u), q = at(u + .004), dx = q[0] - x, dy = q[1] - y, l = hypot(dx, dy) || 1, a = -v * TAU, k = r(u); return [x - dy / l * cos(a) * k, y + dx / l * cos(a) * k, z + sin(a) * k]; }, nu, nv, (u, v) => .5 + .5 * clamp(.6 - sin(v * TAU)));
+/** A label with hollow corners, [x, y, nx, ny] all the way round. */
+function label(w, h, r, k = 4) { const o = []; for (let q = 0; q < 4; q++) { const X = q < 2 ? w : -w, Y = q === 1 || q === 2 ? h : -h; for (let j = 0; j <= k; j++) { const a = (q + 2 - j / k) * PI / 2, c = cos(a), s = sin(a); o.push([X + r * c, Y + r * s, -c, -s]); } } return o; }
+/** The tray: a bed for each row, and below them sockets for the lamps between two cords let into the stone. kin.js has the same numbers. */
+function tray() {
+  const c = new Cut(), z = .02, e = .002, X = x => (x - 500) / 1000, Y = y => (500 - y) / 1000, lamps = [374, 458, 542, 626];
+  const flat = (x0, y0, x1, y1, path, deep) => { floor(c, box((x1 - x0) / 2000, (y1 - y0) / 2000, 0, X((x0 + x1) / 2), Y((y0 + y1) / 2), 0), 0, z, path ? [[path, e]] : []); if (path) { wall(c, path, [[0, deep, 1, 0, .25], [0, z * .6, 1, 0, .6], [0, z - e, 1, 0, .9], [e * .3, z - e * .3, .7, .7], [e, z, 0, 1]], -1); floor(c, path, 0, deep, [], .7); } };
+  flat(22, 22, 978, 30); for (let r = 0; r < 4; r++) { const y = 30 + r * 219; flat(22, y, 978, y + 219, box(.4735, .1068, .014, 0, Y(y + 109.5), 4), 0); } flat(22, 906, 332, 978); flat(668, 906, 978, 978);
+  for (const x of lamps) flat(x - 42, 906, x + 42, 978, circle(.029, 20, X(x), Y(940)), .004);
+  const r = new Cut(); for (const x of [190, 810]) for (const k of [0, 1]) r.add(rope(u => [X(x) + (u - .5) * .24, Y(940) + .0085 * sin(u * TAU * 4 + k * PI), z + .004 + .005 * cos(u * TAU * 4 + k * PI)], u => .0058 * min(1, 12 * u + .3, 12 * (1 - u) + .3), 72, 6));
+  return { color: c.geo(), rim: r.geo() };
+}
+/** How deep the shafts in the stones are, of their height: kin.js has the same number. */
+const BED = .22;
+/** One stone of a found family: straight where it meets the next. */
+function joint(side, k = 5) {
+  const w = .5593, h = .5, r = .05, path = []; for (const [x, y, nx, ny] of box(w, h, r, 0, 0, k)) path.push(side === 'l' && x > 0 || side === 'r' && x < 0 || side === 'm' ? [Math.sign(x) * w, Math.sign(y) * h, Math.sign(nx) || Math.sign(x), Math.sign(ny) || Math.sign(y)] : [x, y, nx, ny]);
+  const P = path.filter((p, i) => { const q = path[(i + 1) % path.length]; return hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; }).map(p => { const l = hypot(p[2], p[3]); return [p[0], p[1], p[2] / l, p[3] / l]; }), c = new Cut(), b = .009, inn = box(.41, .41, .045, 0, 0, k);
+  wall(c, P, [[0, 0, 1, 0, .3], [0, .9, 1, 0, .8], [b * .3, .97, .7, .7], [b, 1, 0, 1]]); wall(c, inn, [[0, BED, 1, 0, .4], [0, 1, 1, 0, .9]], -1); floor(c, inn, 0, BED, [], .6); floor(c, P, b, 1, [[inn, 0]]); return c;
+}
+/** The label on a stone: a card with a narrow frame. */
+function plaque(k = 4) {
+  const c = new Cut(), f = new Cut(), out = label(.522, .2, .045, k), a = label(.49, .168, .045, k), z = .05;
+  wall(f, out, [[0, 0, 1, 0, .4], [0, z * .7, 1, 0, .9], [.004, z * .93, .6, .8], [.012, z, 0, 1]]); floor(f, out, .012, z, [[a, .003]]); wall(f, a, [[0, z * .5, 1, 0, .5], [0, z * .9, .8, .5, .9], [.003, z, 0, 1]], -1); floor(c, a, 0, z * .72, [], .95); return { color: c.geo(), rim: f.geo() };
+}
+/** Two stones tied: a peg in each, and a cord of two strands between them with a knot in the middle. */
+function bond(low) {
+  const c = new Cut(), p = new Cut(), n = low ? 14 : 60, m = low ? 4 : 8, L = .34; for (const k of [0, 1]) c.add(rope(u => { const e = sin(clamp(u) * PI) ** .5; return [(u * 2 - 1) * L, .075 * e * sin(u * TAU * 1.5 + k * PI) * (1 - .55 * Math.exp(-(((u - .5) * 9) ** 2))), .075 + .05 * e * cos(u * TAU * 1.5 + k * PI)]; }, () => .042, n, m));
+  for (const x of [-.045, .045]) { const q = low ? sheet((u, v) => ring(u, v, x), 8, 4) : sheet((u, v) => ring(u, v, x), 20, 8); c.add(q); }
+  for (const x of [-L, L]) p.add(turned([[.1, -.2], [.1, .03], [.085, .06], [.055, .075], [.05, .13], [.075, .15], [.078, .175], [.05, .2], [.001, .205]], low ? 7 : 18, low ? 8 : 24), T(x)); return { color: c.geo(), rim: p.geo() };
+}
+/** One turn of the cord round the knot. */
+const ring = (u, v, x) => { const a = u * TAU, b = v * TAU, R = .085 + .034 * cos(b); return [x + .034 * sin(b), R * cos(a), .09 + R * sin(a) * .9]; };
+function kin(pool) {
+  const later = (name, f, low) => workshop.cut.set(name, () => pool.model(name, f(), low?.()));
+  later('kin tray', tray); pool.model('kin stone', bedded(.538, .5, .06, 5, BED).geo(), bedded(.538, .5, .06, 2, BED).geo()); for (const q of 'lmr') later('kin row ' + q, () => joint(q).geo(), () => joint(q, 2).geo());
+  pool.model('kin plaque', plaque(), plaque(1)); later('kin band', () => { const c = new Cut(), p = [[.5593, -.214, 0, -1], [.5593, .214, 0, 1], [-.5593, .214, 0, 1], [-.5593, -.214, 0, -1]]; wall(c, p, [[0, -.03, 1, 0, .5], [0, .03, .8, .6], [.006, .038, 0, 1]]); floor(c, p, .006, .038); return c.geo(); });
+  later('kin tie', () => bond(false), () => bond(true));
+  later('kin lamp', () => turned([[.3, 0], [.32, .06], [.46, .2], [.5, .34], [.47, .38], [.42, .34], [.36, .22], [.2, .16], [.001, .15]], 28, 32, u => (u > .62 ? .45 : 1)).geo()); later('kin flame', () => turned([[.001, 0], [.13, .03], [.22, .14], [.24, .3], [.19, .5], [.11, .76], [.05, 1.02], [.001, 1.25]], 16, 21).geo());
+}
+
+export function sculpt(pool) { theWord(pool); kin(pool); }
