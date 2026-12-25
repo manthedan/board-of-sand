@@ -47,8 +47,9 @@ const ball = (seg, rings = Math.ceil(seg / 2)) => { const p = []; for (let i = 0
 function along(a, b, s = 1) { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(); return new THREE.Matrix4().compose(new THREE.Vector3(...a), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()), new THREE.Vector3(s, s, l)); }
 /** A rod through these points, r(t) thick. */
 function tube(P, r, seg, steps, c = new Cut(), ao = 1) {
-  const curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(...p))), up = new THREE.Vector3(.13, .21, 1).normalize(), n = new THREE.Vector3(), b = new THREE.Vector3(); let was = null;
-  for (let i = 0; i <= steps; i++) { const t = i / steps, p = curve.getPoint(t), d = curve.getTangent(t); n.crossVectors(up, d).normalize(); b.crossVectors(d, n); const R = r(t), now = []; for (let s = 0; s < seg; s++) { const a = TAU * s / seg, x = n.x * cos(a) + b.x * sin(a), y = n.y * cos(a) + b.y * sin(a), z = n.z * cos(a) + b.z * sin(a); now.push(c.v(p.x + x * R, p.y + y * R, p.z + z * R, x, y, z, ao)); } if (was) for (let s = 0; s < seg; s++) { const j = (s + 1) % seg; c.tri(was[s], was[j], now[j]); c.tri(was[s], now[j], now[s]); } was = now; }
+  const curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(...p))), up = new THREE.Vector3(.13, .21, 1).normalize(), n = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), Q = Array.from({ length: steps + 1 }, (_, i) => curve.getPoint(i / steps)), k = c.a.length, C = [], S = []; for (let s = 0; s < seg; s++) { C.push(cos(TAU * s / seg)); S.push(sin(TAU * s / seg)); }
+  for (let i = 0; i <= steps; i++) { const p = Q[i], R = r(i / steps); d.subVectors(Q[min(steps, i + 1)], Q[max(0, i - 1)]).normalize(); n.crossVectors(up, d).normalize(); b.crossVectors(d, n); for (let s = 0; s < seg; s++) { const x = n.x * C[s] + b.x * S[s], y = n.y * C[s] + b.y * S[s], z = n.z * C[s] + b.z * S[s]; c.v(p.x + x * R, p.y + y * R, p.z + z * R, x, y, z, ao); } }
+  for (let i = 0; i < steps; i++) for (let s = 0, o = k + i * seg; s < seg; s++) { const j = (s + 1) % seg; c.tri(o + s, o + j, o + seg + j); c.tri(o + s, o + seg + j, o + seg + s); }
   return c;
 }
 const pool3 = (pool, name, parts, low) => pool.model(name, Object.fromEntries(Object.entries(parts).map(([k, c]) => [k, c.geo()])), low && Object.fromEntries(Object.entries(low).map(([k, c]) => [k, c.geo()])));
@@ -68,18 +69,20 @@ function man(low) {
 }
 /* ---------- a die of bone: every eye is drilled, filled with pitch, and has a pin of bone in the middle ---------- */
 const EYES = [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, 1], [0, 0], [1, -1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
+const sides = new Map();
+/** One side of a die, looking up: [the bone, the pitch]. Both dice take theirs from here. */
+function side(n, low) {
+  const key = n + (low ? 'l' : ''); if (sides.has(key)) return sides.get(key); const r = .115, h = .5 - r, R = .098, seg = low ? 7 : 16, L = low ? [-.5, -h, h, .5] : [-.5, -.5 + r * .3, -.5 + r * .62, -h, h, .5 - r * .62, .5 - r * .3, .5], m = L.length / 2 - 1;
+  const s = new Cut(), e = new Cut(), at = L.map(a => L.map(b => { const x = clamp(a, -h, h), y = clamp(b, -h, h), d = [a - x, b - y, r], l = hypot(...d); return s.v(x + d[0] / l * r, y + d[1] / l * r, h + d[2] / l * r, d[0] / l, d[1] / l, d[2] / l, 1); }));
+  for (let i = 0; i + 1 < L.length; i++) for (let j = 0; j + 1 < L.length; j++) if (i !== m || j !== m) { s.tri(at[i][j], at[i + 1][j], at[i + 1][j + 1]); s.tri(at[i][j], at[i + 1][j + 1], at[i][j + 1]); }
+  const k = n === 1 ? 1.35 : 1, hole = EYES[n].map(([x, y]) => round(R * k, seg).map(([a, b, p, q]) => [a + x * .235, b + y * .235, p, q])); floor(s, [[h, -h], [h, h], [-h, h], [-h, -h]].map(p => [...p, 0, 0]), 0, .5, hole.map(q => [q, 0]));
+  const pit = lathe([[.030, -.030, .6], [R * .6, -.034, .5], [R * .92, -.020, .7], [R, 0, 1]], seg), pin = lathe([[.034, -.036, .6], [.032, -.010], [.020, -.003], [0, -.001]], 9); for (const [x, y] of EYES[n]) { const at = T(x * .235, y * .235, .5, PI / seg, k); e.add(pit, at); if (!low) s.add(pin, at); }
+  sides.set(key, [s, e]); return [s, e];
+}
 /** faces: what is on top, behind, below, in front, right and left. It lies about its middle, for it tumbles. */
 function die(faces, low) {
-  const c = new Cut(), g = new Cut(), r = .115, h = .5 - r, R = .098, seg = low ? 7 : 16, L = low ? [-.5, -h, h, .5] : [-.5, -.5 + r * .3, -.5 + r * .62, -h, h, .5 - r * .62, .5 - r * .3, .5], m = L.length / 2 - 1;
-  const turn = [T(), T(0, 0, 0, 0, 1, -PI / 2), T(0, 0, 0, 0, 1, PI), T(0, 0, 0, 0, 1, PI / 2), T(0, 0, 0, 0, 1, 0, PI / 2), T(0, 0, 0, 0, 1, 0, -PI / 2)];
-  faces.forEach((n, f) => {
-    const s = new Cut(), e = new Cut(), at = L.map(a => L.map(b => { const x = clamp(a, -h, h), y = clamp(b, -h, h), d = [a - x, b - y, r], l = hypot(...d); return s.v(x + d[0] / l * r, y + d[1] / l * r, h + d[2] / l * r, d[0] / l, d[1] / l, d[2] / l, 1); }));
-    for (let i = 0; i + 1 < L.length; i++) for (let j = 0; j + 1 < L.length; j++) if (i !== m || j !== m) { s.tri(at[i][j], at[i + 1][j], at[i + 1][j + 1]); s.tri(at[i][j], at[i + 1][j + 1], at[i][j + 1]); }
-    const hole = EYES[n].map(([x, y]) => round(n === 1 ? R * 1.35 : R, seg).map(([a, b, p, q]) => [a + x * .235, b + y * .235, p, q])); floor(s, [[h, -h], [h, h], [-h, h], [-h, -h]].map(p => [...p, 0, 0]), 0, .5, hole.map(q => [q, 0]));
-    EYES[n].forEach(([x, y]) => { const k = n === 1 ? 1.35 : 1, M4 = T(x * .235, y * .235, .5, PI / seg, k); e.add(lathe([[.030, -.030, .6], [R * .6, -.034, .5], [R * .92, -.020, .7], [R, 0, 1]].reverse().map(p => [p[0], p[1], p[2]]).reverse(), seg), M4); if (!low) s.add(lathe([[.034, -.036, .6], [.032, -.010], [.020, -.003], [0, -.001]], 9), M4); });
-    c.add(s, turn[f]); g.add(e, turn[f]);
-  });
-  return { color: c, rim: g };
+  const c = new Cut(), g = new Cut(), turn = [T(), T(0, 0, 0, 0, 1, -PI / 2), T(0, 0, 0, 0, 1, PI), T(0, 0, 0, 0, 1, PI / 2), T(0, 0, 0, 0, 1, 0, PI / 2), T(0, 0, 0, 0, 1, 0, -PI / 2)];
+  faces.forEach((n, f) => { const [s, e] = side(n, low); c.add(s, turn[f]); g.add(e, turn[f]); }); return { color: c, rim: g };
 }
 
 /* ---------- the fleet: paint for water ---------- */
@@ -111,7 +114,8 @@ function kindle(pool, name, paint) {
 /* ---------- the fleet: boats of reed ---------- */
 /** A net of points becomes a skin. P[i][j]: [x, y, z]; it is seen from the side where i, j and the outside make a right hand. */
 function skin(c, P, ao) {
-  const n = P.length, m = P[0].length, k = c.a.length, sub = (a, b) => a.map((x, i) => x - b[i]); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const u = sub(P[min(n - 1, i + 1)][j], P[max(0, i - 1)][j]), w = sub(P[i][min(m - 1, j + 1)], P[i][max(0, j - 1)]), N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = hypot(...N) || 1; c.v(...P[i][j], N[0] / l, N[1] / l, N[2] / l, ao(i, j)); }
+  const n = P.length, m = P[0].length, k = c.a.length, m1 = m - 1;
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p = P[i][j], A = P[min(n - 1, i + 1)][j], B = P[max(0, i - 1)][j], C = P[i][min(m1, j + 1)], D = P[i][max(0, j - 1)], a = A[0] - B[0], b = A[1] - B[1], d = A[2] - B[2], e = C[0] - D[0], f = C[1] - D[1], g = C[2] - D[2], x = b * g - d * f, y = d * e - a * g, z = a * f - b * e, l = Math.sqrt(x * x + y * y + z * z) || 1; c.v(p[0], p[1], p[2], x / l, y / l, z / l, ao(i, j)); }
   for (let i = 0; i + 1 < n; i++) for (let j = 0; j + 1 < m; j++) { const a = k + i * m + j; c.tri(a, a + m, a + m + 1); c.tri(a, a + m + 1, a + 1); }
 }
 /** A boat n cells long: bundles of reed bound with cord, both ends drawn up high and curled in, as the crescent lies on its back. */
@@ -142,5 +146,5 @@ function seas(pool) {
 
 export const sculpt = pool => {
   seas(pool); for (const n of [1, 2, 3, 4]) pool3(pool, 'fleet boat ' + n, boat(n), boat(n, 1)); pool3(pool, 'fleet flotsam', flotsam(), flotsam(1)); pool3(pool, 'fleet stone', sling(), sling(1));
-  pool3(pool, 'backgammon man', man(), man(1)); pool3(pool, 'backgammon die 0', die([1, 2, 6, 5, 3, 4]), die([1, 2, 6, 5, 3, 4], 1)); pool3(pool, 'backgammon die 1', die([3, 2, 4, 5, 1, 6]), die([3, 2, 4, 5, 1, 6], 1));
+  pool3(pool, 'backgammon man', man(), man(1)); pool3(pool, 'backgammon die 0', die([1, 2, 6, 5, 3, 4]), die([1, 2, 6, 5, 3, 4], 1)); pool3(pool, 'backgammon die 1', die([3, 2, 4, 5, 1, 6]), die([3, 2, 4, 5, 1, 6], 1)); sides.clear();
 };
