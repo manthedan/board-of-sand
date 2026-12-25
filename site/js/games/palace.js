@@ -274,10 +274,11 @@ export default {
     const v = ctx.v, F = v.f || {}, down = ctx.hands?.fingers; let did = false;
     if (!(ctx.now - v.tk <= 600)) { s.go = 0; v.f = null; }      // you have been away: it waits for you
     if (!s.go || over(s)) return false;
-    if (down) for (const id in F) {
-      const f = down.find(q => q.id == id), o = F[id]; if (!f) { delete F[id]; if (!o[2]) did = turn(s, this.toward(s, o[0], o[1]), ctx) || did; continue; }
-      const d = this.stroke(o, f.x, f.y); if (d >= 0) { F[id] = [f.x, f.y, 1, 0]; did = turn(s, d, ctx) || did; }      // one long stroke can turn many times
-      else if (!o[2] && (o[3] += dt) > 260 && f.y < 1000 && f.y > 0) { const e = this.toward(s, f.x, f.y); if (e >= 0) did = turn(s, e, ctx) || did; if (o[3] > 300) o[3] = 270; o[4] = 1; }      // and a finger that rests leads the way
+    if (down) for (const id in F) {      // a finger: where it was, whether it has drawn, how long it rests, whether it leads
+      const f = down.find(q => q.id == id), o = F[id], on = f && f.y < 1000 && f.y > 0; if (!f) { delete F[id]; if (!o[2] && !o[4]) did = turn(s, this.toward(s, o[0], o[1]), ctx) || did; continue; }
+      const d = o[4] && on ? -1 : this.stroke(o, f.x, f.y); if (d >= 0) { F[id] = [f.x, f.y, 1, 0, 0]; did = turn(s, d, ctx) || did; continue; }      // one long stroke can turn many times
+      o[3] += dt; const [x, y] = spot(s.m), still = s.m.i === s.m.j && Math.min(Math.abs(f.x - x), Math.abs(f.y - y)) < 45;
+      if (on && (o[4] ||= o[3] > (o[2] ? still ? 400 : 1e9 : 260))) did = turn(s, this.toward(s, f.x, f.y), ctx) || did;      // and one that rests leads the way, wherever it goes then
     }
     const L = v.look ||= {}, k = Math.min(1, dt / 55); L.me = near(L.me ?? TURN[s.m.f], TURN[s.m.f], k); for (const b of s.b) L[b.n] = near(L[b.n] ?? TURN[b.d], TURN[b.d], k * .6);
     v.tk = ctx.now; const n = s.b.length * 100 + s.lives, l = s.lit.reduce((a, x) => a + (x ? 1 : 0), 0); run(s, dt, ctx); return did || over(s) || n !== s.b.length * 100 + s.lives || l !== s.lit.reduce((a, x) => a + (x ? 1 : 0), 0);
