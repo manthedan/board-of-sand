@@ -127,14 +127,16 @@ function spot(s, i, v, now) {
 }
 /** How far the gate stands open. */
 function gate(s, v, now) { const to = out(s) || clear(s) ? 1 : 0; if (!v || now === undefined) return to; let g = v.gate; if (!g || v.calm) { v.gate = { to, from: to, t0: -1e9 }; return to; } if (g.to !== to) { g = v.gate = { to, from: g.x ?? g.to, t0: now }; v.till = Math.max(v.till || 0, now + 520); } const p = clamp((now - g.t0) / 480), e = 1 - (1 - p) ** 3; return g.x = g.from + (to - g.from) * (to ? e + .06 * Math.sin(Math.PI * p) * (1 - p) : e); }
-const CRANE = 1250;
+const CRANE = 1250, smooth = p => { p = clamp(p); return p * p * (3 - 2 * p); };
+/** In the round: how deep the yard lies, how high the sill of the gate; in cells: the deck, and the board on it. The golden wagon climbs over the sill as it leaves. */
+const DOWN = -42, SILL = 13, LOAD = .262, BED = .335, lift = (s, i, at) => (i ? 0 : (SILL - DOWN) * smooth((at - s.n + 2.02) / .42));
 
 /* ---------- colours ---------- */
 const looks = new Map(), WOOD = '#8a5a34';
 function look(pal) {
   let o = looks.get(pal.tint); if (o) return o; const near = c => { const p = lab(pal.tint), q = lab(c); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < .1; }, blue = near(M.lapis);
   o = { floor: mix(mix(pal.cell, M.shell, pal.dark ? .16 : .05), M.bitumen, pal.dark ? .20 : .22), floor2: mix(pal.cell, M.bitumen, pal.dark ? .30 : .34), rut: mix(pal.bg, pal.tint, .25), wall: mix(mix(pal.tint, M.jasper, .45), M.shell, .28), wall2: mix(mix(pal.tint, M.jasper, .45), M.bitumen, .45), wood: mix(WOOD, M.shell, .12), wood2: mix(WOOD, M.bitumen, .45), wheel: mix(WOOD, M.shell, .26), iron: mix(WOOD, M.bitumen, .7),
-    royal: blue ? mix(M.carnelian, M.bitumen, .1) : mix(M.lapis, M.shell, .06), gold: M.gold, tints: ['jasper', 'turquoise', 'slate', 'rose', 'malachite', 'amethyst', 'shell', 'carnelian'].map(k => M[k]).filter(c => !near(c)).map(c => mix(c, WOOD, .34)), clay: mix(M.jasper, M.shell, .3), clay2: mix(M.jasper, M.bitumen, .3), cloth: [mix(M.carnelian, M.bitumen, .12), mix(M.amethyst, M.shell, .1), mix(M.malachite, M.shell, .12)], reed: mix(M.jasper, M.shell, .52), stone: mix(M.shell, M.slate, .25), lion: mix(M.jasper, M.shell, .22), water: M.turquoise };
+    royal: blue ? mix(M.carnelian, M.bitumen, .1) : mix(M.lapis, M.shell, .06), gold: M.gold, tints: ['jasper', 'turquoise', 'slate', 'rose', 'malachite', 'amethyst', 'shell', 'carnelian'].map(k => M[k]).filter(c => !near(c)).map(c => mix(c, WOOD, .34)), clay: mix(M.jasper, M.shell, .3), clay2: mix(M.jasper, M.bitumen, .3), cloth: [mix(M.carnelian, M.bitumen, .12), mix(M.amethyst, M.shell, .1), mix(M.malachite, M.shell, .12)], reed: mix(M.jasper, M.shell, .52), stone: mix(M.shell, M.slate, .25), lion: mix(M.jasper, M.shell, .22), water: M.turquoise, band: blue ? M.turquoise : M.lapis, bronze: mix(M.jasper, M.shell, .12), copper: mix(M.jasper, M.bitumen, .25), log: mix(M.jasper, M.bitumen, .38), crown: blue ? M.carnelian : M.lapis };
   looks.set(pal.tint, o); return o;
 }
 const NAMES = { g: 'the golden wagon', j: 'the cart with the jars', b: 'the cart with the bales', c: 'the cart with the lion', s: 'the cart with the sacks', f: 'the cart with the figs', l: 'the sledge with the cedar logs', w: 'the sledge with the winged bull', m: 'the long cart' };
@@ -195,7 +197,7 @@ export default {
   shake: (v, i, now) => (v?.no?.i === i && !v.calm ? Math.sin(clamp((now - v.no.t0) / 330) * 19) * 26 * (1 - clamp((now - v.no.t0) / 330)) : 0),
 
   base(g, s, pal, v, now) {
-    const G = geom(s), L = look(pal), r = s.a[0][1], y = PAD + r * G.c, e = gate(s, v, now); if (g.carve) return this.base3(g, s, pal, L, G, e); tray(g, pal);
+    const G = geom(s), L = look(pal), r = s.a[0][1], y = PAD + r * G.c, e = gate(s, v, now); if (g.carve) return this.base3(g, s, pal, L, G, e, now); tray(g, pal);
     g.fillStyle = L.wall2; g.fillRect(18, 18, 964, 964); if (fine(g, 40, 5)) { g.fillStyle = L.wall; const w = 40; for (let q = 28; q < 960; q += 2 * w) { g.fillRect(q, 24, w, 26); g.fillRect(q, 950, w, 26); g.fillRect(24, q, 26, w); if (q + w < y || q > y + G.c) g.fillRect(950, q, 26, w); } }
     g.fillStyle = pal.bg; g.fillRect(PAD - 6, PAD - 6, 1012 - 2 * PAD, 1012 - 2 * PAD); for (let i = 0; i < s.n * s.n; i++) { const c = i % s.n, q = (i / s.n) | 0; tile(g, PAD + c * G.c + 3, PAD + q * G.c + 3, G.c - 6, G.c - 6, (c + q) % 2 ? L.floor : L.floor2, i, 8); }
     if (fine(g, G.c, 24)) { g.fillStyle = L.rut; fade(g, .4, () => { for (const d of [-.36, .36]) g.fillRect(PAD, y + G.c * (.5 + d) - 5, 1000 - PAD, 10); }); }
@@ -204,22 +206,54 @@ export default {
     this.tally(g, s, mix(L.wall2, M.shell, .55));
   },
   /** How often something has rolled, as they wrote it: a wedge for each, a hook for ten. */
-  tally(g, s, color) {
-    let x = PAD + 20; const y = 969, m = Math.min(s.m, 99); if (!fine(g, 30, 5)) return; for (let k = 0; k < Math.floor(m / 10); k++, x += 36) poly(g, [[x + 26, y - 19], [x, y], [x + 26, y + 19], [x + 15, y]], color); if (m > 9) x += 8;
-    for (let k = 0; k < m % 10; k++, x += k % 3 ? 21 : 30) poly(g, [[x - 9, y - 19], [x + 9, y - 19], [x + 2, y - 5], [x + 1.6, y + 19], [x - 1.6, y + 19], [x - 2, y - 5]], color);
+  tally(g, s, color, y = 969, k0 = 1) {
+    let x = PAD + 20; const h = 19 * k0, m = Math.min(s.m, 99); if (!fine(g, 30, 5)) return; for (let k = 0; k < Math.floor(m / 10); k++, x += 36) poly(g, [[x + 26, y - h], [x, y], [x + 26, y + h], [x + 15, y]], color); if (m > 9) x += 8;
+    for (let k = 0; k < m % 10; k++, x += k % 3 ? 21 : 30) poly(g, [[x - 9, y - h], [x + 9, y - h], [x + 2.4, y - h * .3], [x + 2, y + h], [x - 2, y + h], [x - 2.4, y - h * .3]], color);
   },
   frame(g, s, i, slot, dx, draw) { const k = geom(s).c / slot.s; g.save(); g.translate(500, 500); if (s.a[i][0]) g.rotate(Math.PI / 2); g.scale(k, k); g.translate(dx, 0); draw(); g.restore(); },
   cell(g, s, slot, pal, v, now) {
-    const i = +slot.id.slice(1), L = look(pal), at = spot(s, i, v, now), dx = this.shake(v, i, now); if (g.carve) { this.frame(g, s, i, slot, dx, () => this.cart3(g, s, i, L, slot.tint, at, v?.keys && s.sel === i)); g.top = 1000 / BOARD * .335; return; }
+    const i = +slot.id.slice(1), L = look(pal), at = spot(s, i, v, now), dx = this.shake(v, i, now); if (g.carve) { this.cart3(g, s, i, L, slot.tint, at, dx, slot.s, 1000 / slot.s, lift(s, i, at), v?.keys && s.sel === i); g.top = (DOWN + BED * geom(s).c + lift(s, i, at)) * 1000 / slot.s; return; }
     if (v?.keys && s.sel === i) this.frame(g, s, i, slot, dx, () => { g.fillStyle = M.shell; const len = s.a[i][2]; rr(g, -545 - 1000 * seat(s, i), -525, 1000 * len + 90, 1050, 120); g.fill(); });
     this.frame(g, s, i, slot, dx, () => cartFlat(g, s, i, L, at)); g.fillStyle = mix(slot.tint, M.bitumen, .5); g.fillRect(-10, -10, 1020, 1020); g.fillStyle = slot.tint; g.fillRect(24, 24, 952, 952);
   },
-  face(g, s, slot, pal) { const i = +slot.id.slice(1), t = slot.tint; if (g.carve) { g.top = 1000 / BOARD * .335; return; } const c = mix(t, lab(t)[0] < .6 ? M.shell : M.bitumen, .5); if (i && fine(g, 200, 5)) { g.strokeStyle = c; g.lineWidth = 40; rr(g, 250, 250, 500, 500, 30); g.stroke(); } else if (!i) rosette(g, 500, 500, 300, M.gold, t); },
+  face(g, s, slot, pal) { const i = +slot.id.slice(1), t = slot.tint; if (g.carve) { g.top = (DOWN + (BED + .02) * geom(s).c) * 1000 / slot.s; if (!i) g.solid('rosette', { s: 760, z: g.top, color: M.gold, glow: .15 }); return; } const c = mix(t, lab(t)[0] < .6 ? M.shell : M.bitumen, .5); if (i && fine(g, 200, 5)) { g.strokeStyle = c; g.lineWidth = 40; rr(g, 250, 250, 500, 500, 30); g.stroke(); } else if (!i) rosette(g, 500, 500, 300, M.gold, t); },
   over(g, s, pal, v, now = 0) {
-    const c = v?.crane; if (!c || now - c.t0 > CRANE || v.calm) return; const t = (now - c.t0) / CRANE, G = geom(s), L = look(pal); if (g.carve) return this.crane3(g, s, c, t, L, G);
+    const c = v?.crane; if (!c || now - c.t0 > CRANE || v.calm) return; const t = (now - c.t0) / CRANE, G = geom(s), L = look(pal); if (g.carve) return this.crane3(g, c, t, L, G, s);
     const o = { ...s, a: c.a, p: c.p, l: c.l, f: c.f }, [up, q] = c.a[c.i], x = PAD + (c.p[c.i] + seat(o, c.i) + .5) * G.c, y = PAD + (q + .5) * G.c, S = G.c * BOARD * (1 + .35 * Math.min(1, t * 1.6)); g.save(); g.translate((up ? y : x) - S / 2, (up ? x : y) - S / 2 - 420 * t * t); g.scale(S / 1000, S / 1000); fade(g, clamp((1 - t) * 2.4), () => this.frame(g, o, c.i, { s: G.c * BOARD }, 0, () => cartFlat(g, o, c.i, L, 0))); g.restore();
   },
-  base3() {}, cart3() {}, crane3() {},
+  /** The yard in the round: flagstones, a wall with merlons, towers, and the gate with its two leaves. */
+  base3(g, s, pal, L, G, e, now = 0) {
+    const { n, c: C } = G, r = s.a[0][1], a = PAD, b = 1000 - PAD, w = .085 * C, mid = k => a + (k + .5) * C, brick = L.wall, band = L.band, S = (name, x, y, o) => g.solid(made('caravan ' + name), { x, y, s: C, z: DOWN, ...o });
+    g.fillStyle = mix(L.floor2, M.bitumen, .6); g.at(-60, 60 + DOWN - 6); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
+    for (let i = 0; i < n * n; i++) { const x = i % n, y = (i / n) | 0, q = (x * 7 + y * 5 + x * y) % 12; S((y === r ? 'rut ' : 'flags ') + q % 3, mid(x), mid(y), { turn: y === r ? (q & 1) * Math.PI : (q >> 2) * Math.PI / 2, color: (x + y) % 2 ? L.floor : L.floor2 }); }
+    for (let k = 0; k < n; k++) { S('wall', mid(k), a - w, { color: brick, rim: band }); S('wall', mid(k), b + w, { turn: Math.PI, kz: .62, color: brick, rim: band }); S('wall', a - w, mid(k), { turn: Math.PI / 2, color: brick, rim: band }); if (k !== r) S('wall', b + w, mid(k), { turn: -Math.PI / 2, color: brick, rim: band }); }
+    for (const [x, y, kz] of [[a - w, a - w, 1], [b + w, a - w, 1], [a - w, b + w, .7], [b + w, b + w, .7]]) S('tower', x, y, { kz, color: brick, rim: band });
+    const y0 = a + r * C, y1 = y0 + C, x1 = b + w; g.fillStyle = L.floor; [[b - 2, 12, .3], [b + 12, 14, .66], [b + 26, PAD - 26, 1]].forEach(([x, W, k]) => { g.at(DOWN, k * (SILL - DOWN)); g.fillRect(x, y0 + 2, W, C - 4); }); g.at();
+    for (const [y, q] of [[y0, 1], [y1, -1]]) { S('tower', x1, y - q * .135 * C, { kz: 1.12, color: brick, rim: M.gold }); g.solid('flame', { x: x1, y: y - q * .135 * C, s: C * (.24 + .16 * clamp(e)), z: DOWN + .66 * 1.12 * C, color: M.gold }); S('leaf', x1 - 2, y + q * 3, { turn: -q * (Math.PI / 2 + Math.PI / 2 * e), color: L.wood2, rim: L.bronze }); }
+    for (const x of s.w) { const X = mid(x % n), Y = mid((x / n) | 0); S('well', X, Y, { color: L.stone, rim: L.wood }); g.at(DOWN, .10 * C); disc(g, X, Y, C * .31, L.water); g.at(); }
+    if (s.m) { const w = Math.min(s.m, 99), W = Math.floor(w / 10) * 36 + (w > 9 ? 8 : 0) + (w % 10) * 24 + 40; g.fillStyle = L.clay; g.at(6, 14); rr(g, PAD - 2, 966, W, 30, 9); g.fill(); g.at(19, 4); this.tally(g, s, mix(L.clay2, M.bitumen, .5), 981, .56); g.at(); }
+  },
+  /** Cart i, drawn in units of a cell with the middle of its board at 500, 500. Z: how many units of height there are to one of the board; up: how far it hangs in the air. */
+  cart3(g, s, i, L, tint, at, dx, size, Z, up, chosen) {
+    const G = geom(s), C = G.c, [turned, , len] = s.a[i], k = kind(s, i), seated = seat(s, i), x0 = -1000 * seated, z = u => (DOWN + u * C + up) * Z, S = (name, x, y, u, o) => g.solid(made('caravan ' + name), { x: x0 + x * 1000, y: y * 1000, z: z(u), s: 1000, ...o }), flat = turned ? Math.PI / 2 : 0;
+    this.frame(g, s, i, { s: size }, dx, () => {
+      const sled = k === 'l' || k === 'w', gold = !i, w = gold ? M.gold : L.copper; if (sled) { S('sledge', 0, 0, -.02, { color: L.wood, rim: L.iron }); const n = 5, W = len - .24; for (let q = 0; q < n; q++) { const x = (((q * W / n - at * .5) % W) + W) % W; S('roller', -.38 + x, 0, .058, { turn: Math.PI / 2, tilt: at * .5 / .058, color: L.wheel }); } }
+      else { S(gold ? 'royal' : 'cart ' + len, 0, 0, 0, { color: gold ? L.royal : L.wood, rim: gold ? M.gold : L.iron }); for (const x of len === 2 ? [.28, 1.72] : [.28, 1.5, 2.72]) for (const y of [-1, 1]) { const o = i === s.f && y > 0 && x === (seated ? .28 : 1.72); S(o ? 'broken' : 'wheel', x - .5, y * (o ? .43 : .415), o ? 0 : .185, { turn: Math.PI / 2, tilt: o ? 0 : at / .185, color: L.wheel, rim: w }); } }
+      if (chosen) for (let q = 0; q < len; q++) g.solid(made('vessels halo'), { x: x0 + q * 1000, y: 0, s: 900, z: z(.02), color: M.shell, glow: 1.2 });
+      const cells = Array.from({ length: len }, (_, c) => c).filter(c => c !== seated), first = cells[0], T = { turn: flat }, load = (l, x) => {
+        if (l === 'j') S('jars', x, 0, LOAD, { ...T, color: L.clay, rim: L.clay2 }); else if (l === 's') S('sacks', x, 0, LOAD, { ...T, color: L.reed, rim: L.cloth[0] }); else if (l === 'f') S('figs', x, 0, LOAD, { ...T, color: L.reed, rim: L.cloth[1] });
+        else if (l === 'c') { S('lion', x, 0, LOAD, { ...T, color: L.lion, rim: L.clay2 }); S('cage', x, 0, LOAD, { ...T, color: L.wheel, rim: L.iron }); } else for (const [y, u, q] of [[-.2, .1, 0], [.0, .1, 1], [.2, .1, 2], [-.1, .27, 2], [.1, .27, 0]]) S('bale', x, y, LOAD + u, { color: L.cloth[q], rim: L.reed });
+      };
+      if (k === 'l') S('logs', first + .5, 0, LOAD, { color: L.log, rim: L.reed }); else if (k === 'w') S('bull', first + .5, 0, LOAD, { turn: seated ? 0 : 0, color: L.stone, rim: L.crown }); else if (k === 'm') { load('s', cells[0]); load('j', cells[1]); } else if (!gold) load(k, first);
+    });
+    g.solid('sliding tile', { z: z(LOAD - .01), kz: (BED - LOAD + .02) / .8 * C * Z / 200, color: tint });
+  },
+  /** A crane that stands outside: its hook takes the cart by four ropes, up and away. */
+  crane3(g, c, t, L, G, s) {
+    const o = { ...s, a: c.a, p: c.p, l: c.l, f: c.f }, [up, q, len] = c.a[c.i], C = G.c, S = C * BOARD, u = smooth((t - .18) / .5), away = clamp((t - .5) / .5) ** 2, lift = 250 * u, X = PAD + (c.p[c.i] + seat(o, c.i) + .5) * C, Y = PAD + (q + .5) * C, sway = Math.sin(t * 9) * 8 * u, dx = away * 240 + sway, dy = -away * 900, M0 = PAD + (c.p[c.i] + len / 2) * C;
+    g.save(); g.translate((up ? Y : X) + dx - S / 2, (up ? X : Y) + dy - S / 2); g.scale(S / 1000, S / 1000); let k = 0; for (let j = 0; j < c.i; j++) if (j) k++; this.cart3(g, o, c.i, L, L.tints[k % L.tints.length], c.p[c.i], 0, S, 1, lift, false); g.restore();
+    const hx = (up ? Y : M0) + dx, hy = (up ? M0 : Y) + dy, down = 1 - smooth(t / .18), h = DOWN + .26 * C + lift + C * len * .95 + down * 260; g.solid(made('caravan sling'), { x: hx, y: hy, z: h, s: C * len * .95, turn: up ? Math.PI / 2 : 0, color: L.reed, rim: L.bronze });
+  },
 
   /** The cart on a spot of the board, or -1; the cell there. */
   at(s, x, y, v, now) { const G = geom(s), X = (x - PAD) / G.c, Y = (y - PAD) / G.c; for (let i = 0; i < s.a.length; i++) if (!gone(s, i)) { const [up, q, len] = s.a[i], p = spot(s, i, v, now), a = up ? Y : X, b = up ? X : Y; if (a >= p && a < p + len && b >= q && b < q + 1) return i; } return -1; },
