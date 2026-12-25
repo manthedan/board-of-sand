@@ -72,4 +72,46 @@ function numbers(pool) {
   }, { color: round([[.402, .212, 0, .4], [.402, .212, .1], [.37, .19, .15], [.2, .1, .17, 1, .172]], 3), rim: round([[.44, .24, 0, .4], [.436, .238, .06], [.4, .21, .05, .5]], 3, true) });
 }
 
-export function sculpt(pool) { numbers(pool); }
+/* ---------- a city of brick ---------- */
+/** Walls between lines of equally many points [x, y, z, ao], every face for itself so that its edges stay sharp; `lid` closes the last line (it must be convex). */
+function walls(rings, lid = false) {
+  const pos = [], ao = [], idx = [], put = q => { pos.push(q[0], q[1], q[2]); ao.push(q[3] ?? 1); return ao.length - 1; }, n = rings[0].length;
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n, a = put(rings[j][i]), b = put(rings[j][k]), c = put(rings[j + 1][k]), d = put(rings[j + 1][i]); idx.push(a, b, c, a, c, d); }
+  if (lid) { const l = rings[rings.length - 1].map(put); for (let i = 1; i < n - 1; i++) idx.push(l[0], l[i], l[i + 1]); }
+  return geo(pos, idx, ao);
+}
+const sq = (h, z, o = 1, x = 0, y = 0, w = h) => [[x - h, y - w, z, o], [x + h, y - w, z, o], [x + h, y + w, z, o], [x - h, y + w, z, o]];
+/** A brick with worn edges: middle x, y, half its size, from z to z + t. */
+const brick = (x, y, h, w, z, t, b = .006) => walls([sq(h, z, .45, x, y, w), sq(h, z + t - b, .95, x, y, w), sq(h - b, z + t, 1, x, y, w - b)], true);
+/** The same thing on all four sides. */
+const sides = make => [0, 1, 2, 3].flatMap(q => { const c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q]; return make(q).map(g => { const P = g.attributes.position.array, N = g.attributes.normal.array; for (const a of [P, N]) for (let i = 0; i < a.length; i += 3) { const x = a[i], y = a[i + 1]; a[i] = x * c - y * s; a[i + 1] = x * s + y * c; } return g; }); });
+const NICHE = [-.36, -.18, 0, .18, .36], HALF = [.045, .045, .066, .045, .045];
+/** The line of a wall with its niches, h from the middle, the niches d deep. */
+function front(h, d, z, o, deep) {
+  const side = []; side.push([-h, -h, z, o]); NICHE.forEach((m, i) => { const w = HALF[i]; side.push([m - w, -h, z, o], [m - w + .008, -h + d, z, deep], [m + w - .008, -h + d, z, deep], [m + w, -h, z, o]); });
+  return [0, 1, 2, 3].flatMap(q => { const c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q]; return side.map(([x, y, a, b]) => [x * c - y * s, x * s + y * c, a, b]); });
+}
+function city(pool) {
+  // bare ground: a pavement in a kerb of bricks
+  const kerb = sides(q => NICHE.concat(.45).map((x, i) => brick(x - .045 + .045 * (q & 1 ? .2 : 0), -.466, .041, .02, .012, .03 + .006 * ((i * 7 + q * 3) % 3))));
+  pool.model('towers plot', { color: walls([sq(.492, 0, .4), sq(.49, .012, .8), sq(.486, .016, .7), sq(.44, .018, .8), sq(.43, .024, .95), sq(.3, .026)], true), rim: merge(kerb) },
+    { color: walls([sq(.492, 0, .4), sq(.486, .016, .8), sq(.43, .024)], true), rim: walls([sq(.488, .01, .5), sq(.484, .042), sq(.45, .042), sq(.446, .016, .5)]) });
+  // one storey, one high: a foot, a wall that leans in, with niches and buttresses, and a band of glazed brick
+  const foot = [sq(.5, 0, .35), sq(.498, .08, .8), sq(.486, .13, .75)], band = [sq(.47, .74, .4), sq(.488, .78, .7), sq(.492, .83), sq(.492, .92), sq(.484, .985), sq(.47, 1)], deck = z => walls([sq(.472, z, .95), sq(.4, z, .62)], true);
+  pool.model('towers storey', { color: merge(walls(foot), walls([front(.482, .024, .12, .5, .3), front(.476, .024, .34, .95, .55), front(.468, .024, .76, .85, .35)]), deck(.99)), rim: walls(band) },
+    { color: merge(walls([sq(.5, 0, .35), sq(.486, .13, .75)]), walls([front(.482, .024, .12, .6, .3), front(.468, .024, .76, .85, .45)]), deck(.99)), rim: walls([sq(.47, .74, .5), sq(.492, .83), sq(.488, .97), sq(.47, 1)]) });
+  // the slits in the niches, and the gate in the middle
+  const slit = (x, h, a, b) => geo([x - h, -.4575 - .003, a, x + h, -.4575 - .003, a, x + h, -.4575 + .004, b, x, -.4575 + .006, b + .09, x - h, -.4575 + .004, b], [0, 1, 2, 0, 2, 4, 4, 2, 3], [1, 1, 1, 1, 1]);
+  pool.model('towers windows', merge(sides(() => NICHE.map((x, i) => (i === 2 ? slit(x, .036, .15, .5) : slit(x, .017, .32, .56))))));
+  // the parapet: a low wall and stepped merlons
+  const merlon = (x, y, a, b) => [brick(x, y, a, b, .028, .03, .004), brick(x, y, a * .5, b * .9, .058, .026, .004)];
+  pool.model('towers crown', { rim: walls([sq(.478, -.006, .5), sq(.476, .03), sq(.436, .03), sq(.436, -.006, .5)]), color: merge(sides(() => [-.36, -.216, -.072, .072, .216, .36].flatMap(x => merlon(x, -.456, .046, .018)).concat([brick(-.456, -.456, .024, .024, .028, .066, .005)]))) },
+    { rim: walls([sq(.478, -.006, .5), sq(.476, .03), sq(.436, .03), sq(.436, -.006, .5)]), color: merge(sides(() => [-.456, -.325, -.195, -.065, .065, .195, .325].map(x => walls([sq(.036, .028, .6, x, -.456, .018), sq(.024, .078, 1, x, -.456, .014)], true)))) });
+  // four horns at the corners of a tower that will not move
+  const horn = [[.034, 0, 0, .5], [.036, .04, 0], [.031, .09, .004], [.024, .14, .016], [.013, .18, .034], [.003, .205, .052]];
+  pool.model('towers horns', merge(sides(() => [round(horn.map(([h, z, , o]) => [h, h * .8, z, o]), 2)].map(g => { const P = g.attributes.position.array; for (let i = 0; i < P.length; i += 3) { const z = P[i + 2], k = z > .09 ? ((z - .09) / .115) ** 2 * .05 : 0; P[i] -= .455 + k; P[i + 1] -= .455 + k; } g.computeVertexNormals(); return g; }))));
+  // the clay on which a number of the wall is written
+  pool.model('towers tablet', { color: round([[.42, .13, .06, .6], [.42, .13, .13, .9], [.4, .12, .165], [.2, .06, .17]], 4), rim: round([[.5, .16, 0, .4], [.5, .16, .1, .9], [.485, .15, .125], [.455, .135, .125, .8], [.43, .13, .08, .4]], 4, true) });
+}
+
+export function sculpt(pool) { numbers(pool); city(pool); }
