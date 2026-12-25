@@ -38,7 +38,7 @@ let coarse = false;      // fewer strokes, for boards far off
 const rough = f => { coarse = true; try { return f(); } finally { coarse = false; } };
 /** Through a profile of [r, z, ao], round and round. Corners sharper than `crease` stay sharp. lobes(theta, r, z) -> r. */
 function lathe(prof, seg, { crease = .72, lobes = null, a0 = 0 } = {}) {
-  if (coarse) seg = max(5, Math.ceil(seg * .4)); const c = new Cut(), n = prof.length, dir = [], rows = [];
+  if (coarse) { seg = max(5, Math.ceil(seg * .36)); if (prof.length > 9) prof = prof.filter((_, i) => !(i % 2) || i === prof.length - 1); } const c = new Cut(), n = prof.length, dir = [], rows = [];
   for (let i = 0; i < n - 1; i++) { const dr = prof[i + 1][0] - prof[i][0], dz = prof[i + 1][1] - prof[i][1], l = hypot(dr, dz) || 1; dir.push([dz / l, -dr / l]); }
   for (let i = 0; i < n; i++) {
     const a = dir[i - 1], b = dir[i], put = q => rows.push([prof[i][0], prof[i][1], q[0], q[1], prof[i][2] ?? 1, i]);
@@ -74,8 +74,8 @@ const dome = (r, h, seg = 12) => lathe([[r, -.004, .5], [r * .86, h * .55], [r *
 
 /* ---------- morris ---------- */
 function bone() {
-  const c = lathe([[.36, 0, .2], [.405, .016, .35], [.424, .05, .7], [.424, .074, .9], [.408, .094, .8], [.392, .104, .45], [.392, .146, .45], [.408, .156, .8], [.424, .176], [.424, .212], [.412, .238], [.386, .252], [.352, .252], [.336, .244, .9], [.326, .226, .6], [.314, .222, .62], [.205, .222, .7], [.193, .226, .62], [.184, .244, .92], [.166, .252], [.142, .25, .95], [.128, .238, .6], [0, .236, .75]], 72, { crease: .8 });
-  const r = new Cut().add(lathe([[.4, .108, .6], [.412, .118, 1], [.412, .132, 1], [.4, .142, .6]], 72)); around(r, hoop(.034, .009, .008, 14), 8, .26, .222); around(r, dome(.014, .01, 8), 8, .26, .222); r.add(hoop(.1, .012, .012, 32), T(0, 0, .237)).add(dome(.052, .03, 20), T(0, 0, .237));
+  const c = lathe([[.36, 0, .2], [.405, .016, .35], [.424, .05, .7], [.424, .074, .9], [.408, .094, .8], [.392, .104, .45], [.392, .146, .45], [.408, .156, .8], [.424, .176], [.424, .212], [.412, .238], [.386, .252], [.352, .252], [.336, .244, .9], [.326, .226, .6], [.314, .222, .62], [.205, .222, .7], [.193, .226, .62], [.184, .244, .92], [.166, .252], [.142, .25, .95], [.128, .238, .6], [0, .236, .75]], 60, { crease: .8 });
+  const r = new Cut().add(lathe([[.4, .108, .6], [.412, .118, 1], [.412, .132, 1], [.4, .142, .6]], 60)); around(r, hoop(.034, .009, .008, 14), 8, .26, .222); around(r, dome(.014, .01, 8), 8, .26, .222); r.add(hoop(.1, .012, .012, 32), T(0, 0, .237)).add(dome(.052, .03, 20), T(0, 0, .237));
   return { color: c.geo(), rim: r.geo() };
 }
 function thorn() {
@@ -87,7 +87,7 @@ function thorn() {
   return { color: c.geo(), rim: r.geo() };
 }
 function crown() {
-  const c = lathe([[.336, .246, .4], [.4, .25, .6], [.414, .262, .9], [.412, .278], [.396, .288], [.37, .284, .8], [.352, .29], [.336, .284], [.33, .262, .7]], 72, { crease: .6 });
+  const c = lathe([[.336, .246, .4], [.4, .25, .6], [.414, .262, .9], [.412, .278], [.396, .288], [.37, .284, .8], [.352, .29], [.336, .284], [.33, .262, .7]], 60, { crease: .6 });
   // leaves that point outward, each with a rib, and a small sun in the middle
   const leaf = new Cut(), n = coarse ? 3 : 7, L = .118, W = .043; for (const sg of [-1, 1]) { let was = null; for (let i = 0; i <= n; i++) { const t = i / n, w = W * Math.pow(sin(PI * min(1, .12 + t * .88)), .8), x = t * L, z = .017 * sin(PI * (.15 + t * .75)), a = leaf.v(x, 0, z + .012, 0, sg * .35, .93), b = leaf.v(x, sg * w, z - .008, 0, sg * .8, .6, .7), d = leaf.v(x, sg * w, -.03, 0, sg, 0, .3); if (was) { const q = sg > 0 ? (p, q, r) => leaf.tri(p, q, r) : (p, q, r) => leaf.tri(p, r, q); q(was[0], a, b); q(was[0], b, was[1]); q(was[1], b, d); q(was[1], d, was[2]); } was = [a, b, d]; } }
   around(c, leaf, 12, .384, .272); around(c, dome(.017, .02, 10), 12, .372, .283, PI / 12); c.add(dome(.062, .036, 24), T(0, 0, .236)).add(hoop(.1, .014, .016, 32), T(0, 0, .236)); return c.geo();

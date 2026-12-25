@@ -88,7 +88,7 @@ const at = id => +id.slice(1), over = s => (joined(s.b, s.n, 1) ? 1 : joined(s.b
 /** A stone of `who` comes to cell i, in place of theirs or on a free one. The chain it may close is lit from side to side. */
 function lay(s, i, who, ctx, wait = 0) {
   const was = s.b[i]; s.b[i] = who; if (who === 2) s.last = i;
-  if (ctx) { (ctx.v.set ||= {})[i] = { t0: ctx.now + wait, was }; if (joined(s.b, s.n, who)) ctx.v.lit = ctx.now + wait + DROP; }
+  if (ctx) { (ctx.v.set ||= {})[i] = { t0: ctx.now + wait, was }; if (joined(s.b, s.n, who)) ctx.v.lit = ctx.now + wait + DROP * .6; }
 }
 /** What `who` gets out of having cell i. */
 function gain(s, i, who) { const was = s.b[i]; s.b[i] = who; const v = joined(s.b, s.n, who) ? WON : worth(s.b, s.n, who); s.b[i] = was; return v; }
@@ -130,10 +130,10 @@ function stone(g, who, pal, r, lit) {
 }
 
 /* ---------- motion, kept in v only ---------- */
-const DROP = 300, STEP = 105;
+const DROP = 300, PACE = [0, 55, 105];       // yours lights fast, before the gold comes; theirs you may watch
 const since = (v, t0, now, T) => (v.calm || t0 === undefined ? 1 : clamp((now - t0) / T));
 /** Which cells of the winning chain are lit, and how brightly: they light one after another from side to side. */
-function lights(s, v, now) { const w = over(s); if (!w) return null; const c = chain(s.b, s.n, w), out = new Map(); c.forEach((i, k) => { const t = v && v.lit !== undefined && !v.calm ? clamp((now - v.lit - k * STEP) / 240) : 1; if (t > 0) out.set(i, t); }); return { w, c, out }; }
+function lights(s, v, now) { const w = over(s); if (!w) return null; const c = chain(s.b, s.n, w), out = new Map(); c.forEach((i, k) => { const t = v && v.lit !== undefined && !v.calm ? clamp((now - v.lit - k * PACE[w]) / 240) : 1; if (t > 0) out.set(i, t); }); return { w, c, out }; }
 
 /* ---------- in the round, in units of the board ---------- */
 const tall = (B, i) => B.R * (.6 + .13 * B.high[i]), LIP = R => R * .076;        // a pillar, and the plate that makes it somebody's
@@ -169,7 +169,7 @@ const game = {
 
   live(s, v, now) {
     if (v.set) for (const i in v.set) if (now > v.set[i].t0 + DROP + 60) delete v.set[i];
-    return !!(v.set && Object.keys(v.set).length) || v.lit !== undefined && now < v.lit + s.n * 2 * STEP + 500;
+    return !!(v.set && Object.keys(v.set).length) || v.lit !== undefined && now < v.lit + s.n * 2 * PACE[2] + 500;
   },
 
   slots(s, pal) {
