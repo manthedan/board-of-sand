@@ -164,6 +164,15 @@ function wheel(fine) {
   r.add(lathe([[.155, -W, .5, 1], [.180, -W, .8, 1], [.185, -W * .5, 1], [.185, W * .5, 1], [.180, W, .8, 1], [.155, W, .5]], n), across); const m = fine ? 12 : 7; for (let i = 0; i < m; i++) { const a = i / m * TAU; r.add(lathe([[.018, -.01, .6], [.0005, .011]], fine ? 6 : 4), at(0, -.183 * sin(a), .183 * cos(a), a)); }
   for (const s of [-1, 1]) for (const y of [-.056, .056]) r.add(...((w, d, h) => [lathe([[.5, 0, .5], [.5, 1, .8, 1], [.0005, 1]], 8, square(9)), at(s * W * .72, y, 0, 0, s * PI / 2, 0, w, d, h)])(.26, .011, .012)); return { color: c, rim: r };
 }
+/** The wheel that broke, taken off and laid on the cart: a third of it has come away, and the fresh wood shows. */
+function broken(fine) {
+  const c = heap(), r = heap(), e = heap(), R = .30, H = .060, n = fine ? 30 : 10, part = (a, b, m) => {
+    const t = u => a + (b - a) * u, k = max(2, Math.round(n * (b - a) / TAU)), ring = (h, l) => h.add(net(l.length - 1, k, (_, u, i) => [l[i][0] * cos(t(u)), l[i][0] * sin(t(u)), l[i][1], l[i][2] ?? 1]), m);
+    ring(c, [[R, 0, .5], [R, H, .7]]); ring(c, [[R, H, .8], [.075, H * 1.2]]); ring(r, [[R + .035, 0, .5], [R + .035, H * .9, .9], [R + .025, H * 1.25], [R - .02, H * 1.25, .9], [R - .02, H, .5]]);
+    for (const [q, s] of [[a, 1], [b, -1]]) e.add(net(fine ? 9 : 3, 1, (u, v, i) => { const x = .04 + (R - .03) * u, w = (i % 2 ? .026 : -.010) * (u > .05 && u < .95 ? 1 : 0); return [x * cos(q) + s * (w + v * .018) * sin(q), x * sin(q) - s * (w + v * .018) * cos(q), H * 1.26 - v * .06 * 0 - (v ? 0 : .012)]; }), m).add(net(1, 1, (u, v) => [R * (s > 0 ? u : 1 - u) * cos(q), R * (s > 0 ? u : 1 - u) * sin(q), H * 1.1 * (1 - v), .7]), m); };
+  part(.5, 4.6); part(4.75, 6.55, at(.045, -.075, .0, .10, .05, -.10)); c.add(lathe(soft([[.075, 0, .6, 1], [.072, H * 1.9, 1, 1], [.030, H * 2, .8, 1], [.028, H, .2]], fine ? 2 : 1), fine ? 16 : 8));
+  for (const [x, y, z, a, l] of [[.17, .30, .012, .4, .13], [-.27, -.27, .012, -.7, .16], [.31, .10, .010, 1.5, .09]]) plank(e, false, x, y, z - .012, .026, l, .022); return { color: c, rim: r, [mix(M.jasper, M.shell, .6)]: e };
+}
 /** The royal wagon: a deep chest with gold along every edge, a prow like the stern of a boat, and the rosette on a drum. */
 function royal(fine) {
   const c = heap(), r = heap(), m = .5, seg = fine ? 28 : 8; c.add(lathe(soft([[.40, 0, .5, 1], [.455, .03, .7], [.470, .10], [.475, .16, 1, 1], [.40, .16, .8, 1], [.0005, .15, .6]], fine ? 2 : 1), seg, square(8)), at(m, 0, .165, 0, 0, 0, 2, .80, 1)); for (const x of [-.22, 1.22]) r.add(lathe([[.030, -.445, .5], [.030, .445, .5]], fine ? 10 : 6), at(x, 0, .185, PI / 2));
@@ -246,7 +255,7 @@ function cellar(pool, put) {
 }
 
 function yard(put) {
-  for (const n of [2, 3]) { put('caravan cart ' + n, f => deck(f, n)); put('caravan sling ' + n, f => sling(f, n)); } put('caravan sledge', f => deck(f, 3, 1)); put('caravan wheel', wheel); put('caravan broken', f => { const w = wheel(f), m = at(0, 0, .04, 0, PI / 2); return { color: heap().add(w.color, m), rim: heap().add(w.rim, m) }; }); put('caravan royal', royal); put('caravan roller', f => ({ color: heap().add(lathe([[.0005, -.44, .5], [.052, -.44, .7, 1], [.058, -.42], [.056, 0], [.058, .42], [.052, .44, .7, 1], [.0005, .44, .5]], f ? 12 : 7, (a, r) => r * (1 + .04 * sin(a * 3))), across) }));
+  for (const n of [2, 3]) { put('caravan cart ' + n, f => deck(f, n)); put('caravan sling ' + n, f => sling(f, n)); } put('caravan sledge', f => deck(f, 3, 1)); put('caravan wheel', wheel); put('caravan broken', broken); put('caravan royal', royal); put('caravan roller', f => ({ color: heap().add(lathe([[.0005, -.44, .5], [.052, -.44, .7, 1], [.058, -.42], [.056, 0], [.058, .42], [.052, .44, .7, 1], [.0005, .44, .5]], f ? 12 : 7, (a, r) => r * (1 + .04 * sin(a * 3))), across) }));
   for (const [n, f] of Object.entries({ jars: jars4, bale, sacks, figs, logs, lion, cage, bull, wall: rampart, tower, leaf, well })) put('caravan ' + n, f); for (const v of [0, 1, 2]) for (const r of [0, 1]) put('caravan ' + (r ? 'rut ' : 'flags ') + v, f => flags(f, v, r));
 }
 

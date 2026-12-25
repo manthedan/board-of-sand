@@ -136,26 +136,25 @@ const looks = new Map(), WOOD = '#8a5a34';
 function look(pal) {
   let o = looks.get(pal.tint); if (o) return o; const near = c => { const p = lab(pal.tint), q = lab(c); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < .1; }, blue = near(M.lapis);
   o = { floor: mix(mix(pal.cell, M.shell, pal.dark ? .16 : .05), M.bitumen, pal.dark ? .20 : .22), floor2: mix(pal.cell, M.bitumen, pal.dark ? .30 : .34), rut: mix(pal.bg, pal.tint, .25), wall: mix(mix(pal.tint, M.jasper, .45), M.shell, .52), wall2: mix(mix(pal.tint, M.jasper, .45), M.bitumen, .45), wood: mix(WOOD, M.shell, .12), wood2: mix(WOOD, M.bitumen, .45), wheel: mix(WOOD, M.shell, .26), iron: mix(WOOD, M.bitumen, .7),
-    royal: blue ? mix(M.carnelian, M.bitumen, .1) : mix(M.lapis, M.shell, .06), gold: M.gold, tints: ['jasper', 'turquoise', 'slate', 'rose', 'malachite', 'amethyst', 'shell', 'carnelian'].map(k => M[k]).filter(c => !near(c)).map(c => mix(c, WOOD, .34)), clay: mix(M.jasper, M.shell, .3), clay2: mix(M.jasper, M.bitumen, .3), cloth: [mix(M.carnelian, M.bitumen, .12), mix(M.amethyst, M.shell, .1), mix(M.malachite, M.shell, .12)], reed: mix(M.jasper, M.shell, .52), stone: mix(mix(M.shell, M.jasper, .20), M.bitumen, .10), lion: mix(M.jasper, M.shell, .55), water: M.turquoise, band: blue ? M.turquoise : M.lapis, bronze: mix(M.jasper, M.shell, .12), copper: mix(M.jasper, M.bitumen, .25), log: mix(M.jasper, M.bitumen, .38), crown: blue ? M.carnelian : M.lapis, woods: [mix(WOOD, M.shell, .12), mix(WOOD, M.shell, .34), mix(WOOD, M.bitumen, .22), mix(WOOD, M.carnelian, .3)], road: mix(mix(pal.cell, M.jasper, .25), M.shell, .42) };
+    royal: blue ? mix(M.carnelian, M.bitumen, .1) : mix(M.lapis, M.shell, .06), gold: M.gold, tints: ['jasper', 'turquoise', 'slate', 'rose', 'malachite', 'amethyst', 'shell', 'carnelian'].map(k => M[k]).filter(c => !near(c)).map(c => mix(c, WOOD, .34)), clay: mix(M.jasper, M.shell, .3), clay2: mix(M.jasper, M.bitumen, .3), cloth: [mix(M.carnelian, M.bitumen, .12), mix(M.amethyst, M.shell, .1), mix(M.malachite, M.shell, .12)], reed: mix(M.jasper, M.shell, .52), stone: mix(mix(M.shell, M.jasper, .20), M.bitumen, .10), lion: mix(M.jasper, M.shell, .55), water: M.turquoise, band: blue ? M.turquoise : M.lapis, bronze: mix(M.jasper, M.shell, .12), pale: mix(WOOD, M.shell, .68), copper: mix(M.jasper, M.bitumen, .25), log: mix(M.jasper, M.bitumen, .38), crown: blue ? M.carnelian : M.lapis, woods: [mix(WOOD, M.shell, .12), mix(WOOD, M.shell, .34), mix(WOOD, M.bitumen, .22), mix(WOOD, M.carnelian, .3)], road: mix(mix(pal.cell, M.jasper, .25), M.shell, .42) };
   looks.set(pal.tint, o); return o;
 }
 const NAMES = { g: 'the golden wagon', j: 'the cart with the jars', b: 'the cart with the bales', c: 'the cart with the lion', s: 'the cart with the sacks', f: 'the cart with the figs', l: 'the sledge with the cedar logs', w: 'the sledge with the winged bull', m: 'the long cart' };
-const kind = (s, i) => s.l[i].toLowerCase(), seat = (s, i) => (kind(s, i) === 'm' ? 1 : s.l[i] !== s.l[i].toLowerCase() ? s.a[i][2] - 1 : 0);      // the cell of the cart its board lies on
+const kind = (s, i) => (i && i === s.f ? s.a[i][2] > 2 ? 'y' : 'x' : s.l[i].toLowerCase()), seat = (s, i) => (s.l[i] === 'm' ? 1 : s.l[i] !== s.l[i].toLowerCase() ? s.a[i][2] - 1 : 0);      // the cell of the cart its board lies on
 
 /* ---------- a cart, flat ----------  Drawn along x, a cell 1000 wide, its board round (0, 0). */
 function cartFlat(g, s, i, L, spin = 0) {
-  const len = s.a[i][2], k = kind(s, i), at = seat(s, i), x0 = -500 - 1000 * at, W = 1000 * len, big = fine(g, 100, 3), gold = !i, broken = i === s.f;
-  for (const x of len === 2 ? [280, 1720] : [280, 1500, 2720]) for (const y of [-1, 1]) { g.fillStyle = L.iron; rr(g, x0 + x - 190, y * 415 - 62, 380, 124, 34); g.fill(); if (big) { g.fillStyle = L.wheel; rr(g, x0 + x - 165, y * 415 - 38, 330, 76, 20); g.fill(); g.fillStyle = L.iron; const q = ((spin / (2 * WHEEL) % 1) + 1) % 1; g.fillRect(x0 + x - 165 + q * 300, y * 415 - 38, 30, 76); } }
+  const len = s.a[i][2], k = kind(s, i), at = seat(s, i), x0 = -500 - 1000 * at, W = 1000 * len, big = fine(g, 100, 3), gold = !i;
+  for (const x of len === 2 ? [280, 1720] : [280, 1500, 2720]) for (const y of [-1, 1]) { if (i === s.f && y > 0 && x === 280) continue; g.fillStyle = L.iron; rr(g, x0 + x - 190, y * 415 - 62, 380, 124, 34); g.fill(); if (big) { g.fillStyle = L.wheel; rr(g, x0 + x - 165, y * 415 - 38, 330, 76, 20); g.fill(); g.fillStyle = L.iron; const q = ((spin / (2 * WHEEL) % 1) + 1) % 1; g.fillRect(x0 + x - 165 + q * 300, y * 415 - 38, 30, 76); } }
   g.fillStyle = gold ? M.gold : L.iron; rr(g, x0 + 40, -372, W - 80, 744, 60); g.fill(); g.fillStyle = gold ? L.royal : L.wood; rr(g, x0 + 74, -338, W - 148, 676, 36); g.fill();
   if (big && !gold) { g.fillStyle = mix(L.wood, M.bitumen, .22); for (const y of [-170, 0, 170]) g.fillRect(x0 + 80, y - 9, W - 160, 18); }
   if (gold) { disc(g, 1000, 0, 318, mix(M.gold, M.bitumen, .72)); rosette(g, 1000, 0, 300, M.gold, L.royal); }
   const cells = Array.from({ length: len }, (_, c) => c - at).filter(c => c); if (k === 'l') { const a = Math.min(...cells) * 1000 - 430; for (const y of [-225, -75, 75, 225]) { g.fillStyle = L.iron; rr(g, a, y - 72, 1860, 144, 60); g.fill(); g.fillStyle = mix(M.jasper, M.shell, .16 + (y > 0 ? .1 : 0)); rr(g, a + 18, y - 54, 1824, 108, 48); g.fill(); } for (const x of [430, 1430]) { g.fillStyle = L.reed; g.fillRect(a + x - 28, -300, 56, 600); } }
   else if (k === 'w') { const a = Math.min(...cells) * 1000; g.fillStyle = L.stone; rr(g, a - 380, -190, 1500, 380, 150); g.fill(); disc(g, a + 1180, 0, 210, L.stone); if (big) { g.fillStyle = mix(L.stone, M.bitumen, .45); for (const y of [-250, 170]) for (const e of [0, 1, 2, 3]) { rr(g, a - 260 + e * 190, y, 160, 80, 36); g.fill(); } disc(g, a + 1180, 0, 90, mix(L.stone, M.bitumen, .45)); } }
-  else if (!gold) cells.forEach((c, e) => loadFlat(g, k === 'm' ? (e ? 'j' : 's') : k, c * 1000, L));
-  if (broken) { line(g, [[x0 + 90, -480], [x0 + 470, -350]], 60, M.shell); line(g, [[x0 + 470, -480], [x0 + 90, -350]], 60, M.shell); }
+  else if (!gold) cells.forEach((c, e) => loadFlat(g, k === 'm' ? (e ? 'j' : 's') : k === 'y' ? (e ? 'x' : 's') : k, c * 1000, L));
 }
 function loadFlat(g, k, x, L) {
-  const dark = M.bitumen, ox = [[-150, -150], [150, -150], [-150, 150], [150, 150]];
+  const dark = M.bitumen, ox = [[-150, -150], [150, -150], [-150, 150], [150, 150]]; if (k === 'x') { disc(g, x, 0, 320, L.cloth[0]); disc(g, x, 0, 262, L.pale); poly(g, [[x + 20, 0], [x + 330, -120], [x + 250, -30], [x + 330, 40], [x + 240, 90], [x + 290, 190]], L.wood); disc(g, x, 0, 80, L.iron); return; }
   if (k === 'j') for (const [a, b] of ox) { disc(g, x + a, b, 138, dark); disc(g, x + a, b, 116, L.clay); disc(g, x + a, b, 58, dark); }
   else if (k === 'b') for (const y of [-160, 0, 160]) { g.fillStyle = dark; rr(g, x - 310, y - 76, 620, 152, 60); g.fill(); g.fillStyle = L.cloth[y ? (y > 0 ? 2 : 0) : 1]; rr(g, x - 290, y - 58, 580, 116, 46); g.fill(); g.fillStyle = L.reed; g.fillRect(x - 160, y - 58, 36, 116); g.fillRect(x + 124, y - 58, 36, 116); }
   else if (k === 'c') { g.fillStyle = dark; rr(g, x - 310, -310, 620, 620, 40); g.fill(); for (let q = 0; q < 12; q++) disc(g, x + 165 * Math.cos(q * Math.PI / 6), 165 * Math.sin(q * Math.PI / 6), 70, L.clay2); disc(g, x, 0, 150, L.lion); disc(g, x - 52, -30, 24, dark); disc(g, x + 52, -30, 24, dark); poly(g, [[x - 40, 40], [x + 40, 40], [x, 84]], dark); g.fillStyle = L.wheel; for (const e of [-290, -145, 0, 145, 290]) g.fillRect(x + e - 14, -310, 28, 620); }
@@ -168,7 +167,7 @@ export default {
   id: 'caravan', name: 'The caravan', age: 'Assur, about 1900 BC',
   rule: 'Drag a cart to and fro along its line, or tap it. Let the golden wagon out through the gate.',
   boonRule: 'Win inside a cart and a crane lifts it out of the yard; win inside the golden wagon and the first cart in its way is lifted out.',
-  keys: ['left', 'right', 'up', 'down', 'space', 'z'], drag: true, noTween: true, dusk: .22,
+  keys: ['left', 'right', 'up', 'down', 'space', 'enter', 'z'], drag: true, noTween: true, dusk: .22,
   sign(g, ink, gap) {
     g.fillStyle = ink; rr(g, 130, 300, 740, 300, 40); g.fill(); g.fillStyle = gap; rosette(g, 660, 450, 120, gap, ink); g.fillRect(220, 370, 220, 44); g.fillRect(220, 480, 220, 44);
     for (const x of [300, 700]) { disc(g, x, 680, 150, gap); disc(g, x, 680, 122, ink); disc(g, x, 680, 34, gap); }
@@ -238,13 +237,14 @@ export default {
     const G = geom(s), C = G.c, [turned, , len] = s.a[i], k = kind(s, i), seated = seat(s, i), x0 = -1000 * seated, z = u => (DOWN + u * C + up) * Z, S = (name, x, y, u, o) => g.solid(made('caravan ' + name), { x: x0 + x * 1000, y: y * 1000, z: z(u), s: 1000, ...o }), flat = turned ? Math.PI / 2 : 0;
     this.frame(g, s, i, { s: size }, dx, () => {
       const sled = k === 'l' || k === 'w', gold = !i, w = gold ? M.gold : L.copper; if (sled) { S('sledge', 0, 0, -.02, { color: L.woods[i % 4], rim: L.iron }); const n = 5, W = len - .24; for (let q = 0; q < n; q++) { const x = (((q * W / n - at * .5) % W) + W) % W; S('roller', -.38 + x, 0, .058, { turn: Math.PI / 2, tilt: at * .5 / .058, color: L.wheel }); } }
-      else { S(gold ? 'royal' : 'cart ' + len, 0, 0, 0, { color: gold ? L.royal : L.woods[i % 4], rim: gold ? M.gold : L.iron }); for (const x of len === 2 ? [.28, 1.72] : [.28, 1.5, 2.72]) for (const y of [-1, 1]) { const o = i === s.f && y > 0 && x === (seated ? .28 : 1.72); S(o ? 'broken' : 'wheel', x - .5, y * (o ? .43 : .415), o ? 0 : .185, { turn: Math.PI / 2, tilt: o ? 0 : at / .185, color: L.wheel, rim: w }); } }
+      else { S(gold ? 'royal' : 'cart ' + len, 0, 0, 0, { color: gold ? L.royal : L.woods[i % 4], rim: gold ? M.gold : L.iron }); for (const x of len === 2 ? [.28, 1.72] : [.28, 1.5, 2.72]) for (const y of [-1, 1]) if (i !== s.f || y > 0 || x !== .28) S('wheel', x - .5, y * .415, .185, { turn: Math.PI / 2, tilt: at / .185, color: L.wheel, rim: w }); }
       if (chosen) for (let q = 0; q < len; q++) g.solid(made('vessels halo'), { x: x0 + q * 1000, y: 0, s: 900, z: z(.02), color: M.shell, glow: 1.2 });
       const cells = Array.from({ length: len }, (_, c) => c).filter(c => c !== seated), first = cells[0], T = { turn: flat }, load = (l, x) => {
+        if (l === 'x') { S('broken', x, 0, LOAD, { turn: flat - .3, color: L.pale, rim: L.cloth[0] }); return; }
         if (l === 'j') S('jars', x, 0, LOAD, { ...T, color: L.clay, rim: L.clay2 }); else if (l === 's') S('sacks', x, 0, LOAD, { ...T, color: L.reed, rim: L.cloth[0] }); else if (l === 'f') S('figs', x, 0, LOAD, { ...T, color: L.reed, rim: L.cloth[1] });
         else if (l === 'c') { S('lion', x, 0, LOAD, { ...T, color: L.lion, rim: L.clay2 }); S('cage', x, 0, LOAD, { ...T, color: L.wood2, rim: L.iron }); } else for (const [y, u, q] of [[-.2, .1, 0], [.0, .1, 1], [.2, .1, 2], [-.1, .27, 2], [.1, .27, 0]]) S('bale', x, y, LOAD + u, { color: L.cloth[q], rim: L.reed });
       };
-      if (k === 'l') S('logs', first + .5, 0, LOAD, { color: L.log, rim: L.reed }); else if (k === 'w') S('bull', first + .5, 0, LOAD, { turn: seated ? 0 : 0, color: L.stone, rim: L.crown }); else if (k === 'm') { load('s', cells[0]); load('j', cells[1]); } else if (!gold) load(k, first);
+      if (k === 'l') S('logs', first + .5, 0, LOAD, { color: L.log, rim: L.reed }); else if (k === 'w') S('bull', first + .5, 0, LOAD, { turn: seated ? 0 : 0, color: L.stone, rim: L.crown }); else if (k === 'm' || k === 'y') { load('s', cells[0]); load(k === 'm' ? 'j' : 'x', cells[1]); } else if (!gold) load(k, first);
     });
     g.solid('sliding tile', { z: z(LOAD - .01), kz: (BED - LOAD + .006) / .8 * C * Z / 200, color: tint });
   },
@@ -270,14 +270,14 @@ export default {
     const send = (i, dir) => { const [lo, hi] = reach(s, i), p = s.p[i]; if (lo === hi) return no(i); if (!dir) dir = hi - p >= p - lo ? 1 : -1; return go(i, dir > 0 ? (hi > p ? hi : lo) : lo < p ? lo : hi); };
     if (a.type === 'key') {
       if (a.key === 'z') { if (!s.u) return no(-1); const i = at36(s.u.slice(-2)[0]), to = at36(s.u.slice(-1)); s.u = s.u.slice(0, -2); if (gone(s, i)) return no(-1); s.p[i] = to; s.m--; s.sel = i; ctx.sound('turn'); return true; }
-      const i = s.sel >= 0 && !gone(s, s.sel) ? s.sel : 0; if (!v.keys) { v.keys = true; if (s.sel !== i) { s.sel = i; ctx.sound('tick'); return true; } } if (a.key === 'space') return send(i, 0); return this.steer(s, i, a.key, go, no, ctx);
+      const i = s.sel >= 0 && !gone(s, s.sel) ? s.sel : 0; if (!v.keys) { v.keys = true; if (s.sel !== i) { s.sel = i; ctx.sound('tick'); return true; } } if (a.key === 'enter') return send(i, 0); if (a.key === 'space') { const at = j => { const [u, z, l] = s.a[j], c = s.p[j] + (l - 1) / 2; return u ? c * 9 + z : z * 9 + c; }, l = s.a.map((_, j) => j).filter(j => !gone(s, j)).sort((p, q) => at(p) - at(q)); s.sel = l[(l.indexOf(i) + 1) % l.length]; ctx.sound('tick'); return true; } return this.steer(s, i, a.key, go, no, ctx);
     }
     if (a.type !== 'tap') return false; v.keys = false; const x = a.x ?? 0, y = a.y ?? 0, i = a.slot ? +a.slot.slice(1) : this.at(s, x, y, v, now); if (i >= s.a.length || i >= 0 && gone(s, i)) return false;
     if (i >= 0) { const [up, , len] = s.a[i], side = ((up ? y : x) - PAD) / G.c - s.p[i] - len / 2; return send(i, a.x == null || Math.abs(side) < .25 || !i ? 0 : Math.sign(side)); }
     const c = Math.floor((x - PAD) / G.c), r = Math.floor((y - PAD) / G.c); if (c >= s.n && r === s.a[0][1] && clear(s)) return go(0, s.n - 1); if (s.sel < 0 || gone(s, s.sel)) return false;      // the ground: the cart that rolled last comes here, if it can
     const [up, q, len] = s.a[s.sel], at = up ? r : c, [lo, hi] = reach(s, s.sel), p = s.p[s.sel]; if ((up ? c : r) !== q) return false; const to = at < p ? at : at - len + 1; return to >= lo && to <= hi && to !== p ? go(s.sel, to) : false;
   },
-  /** Arrows: along its line the chosen cart rolls a cell; against another cart, or across its line, they choose that one. */
+  /** Arrows: along its line the chosen cart rolls a cell; against another cart, or across its line, they choose that one. Space goes round all of them, enter rolls the chosen one as far as it can. */
   steer(s, i, key, go, no, ctx) {
     const d = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[key]; if (!d) return false; const [up, q, len] = s.a[i], along = up ? d[1] : d[0], p = s.p[i], [lo, hi] = reach(s, i); if (along && (along > 0 ? hi > p : lo < p)) return go(i, p + along);
     const mid = j => { const [u, z, l] = s.a[j], c = s.p[j] + l / 2; return u ? [z + .5, c] : [c, z + .5]; }, [x, y] = mid(i); let best = -1, far = 1e9; for (let j = 0; j < s.a.length; j++) { if (j === i || gone(s, j)) continue; const [X, Y] = mid(j), f = (X - x) * d[0] + (Y - y) * d[1], w = Math.abs((X - x) * d[1]) + Math.abs((Y - y) * d[0]); if (f < .4 || w > f * 2.2 + .2) continue; if (f + w * 1.4 < far) { far = f + w * 1.4; best = j; } }
