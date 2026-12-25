@@ -237,7 +237,7 @@ const game = {
   },
   stake(s, id) { const p = s.b[at(id)]; return p === 2 ? 'the stone around you becomes yours' : p === 1 ? 'the best cell beside your stone becomes yours too' : 'your stone lies in this cell'; },
   /** The stone that joined their sides. */
-  wound(s) { const cuts = i => { if (s.b[i] !== 2) return false; s.b[i] = 0; const j = joined(s.b, s.n, 2); s.b[i] = 2; return !j; }; if (s.last >= 0 && cuts(s.last)) return 'c' + s.last; const i = s.b.findIndex((_, i) => cuts(i)); return 'c' + (i < 0 ? s.b.indexOf(2) : i); },
+  wound(s) { const cuts = i => { if (s.b[i] !== 2) return false; s.b[i] = 0; const j = joined(s.b, s.n, 2); s.b[i] = 2; return !j; }; if (s.last >= 0 && cuts(s.last)) return 'c' + s.last; const i = s.b.findIndex((_, i) => cuts(i)); return 'c' + (i < 0 ? Math.max(0, s.b.indexOf(2)) : i); },
   revive(s, id, ctx) {
     const w = at(this.wound(s)), i = at(id); let say;
     if (i === w) { lay(s, w, 1, ctx); say = 'The stone that joined them is yours'; } else { say = this.boon(s, id, ctx).slice(0, -1); if (s.b[w] === 2) { s.b[w] = 0; say += ', and the one that joined them was never there'; } }

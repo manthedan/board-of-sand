@@ -236,10 +236,10 @@ export default {
     return q.last ? 'the last letter shows itself, and the word is found' : q.ch ? `the ${up(q.ch)} goes to its place` : `the ${ORD[q.c]} letter of the word shows itself`;
   },
   /** The first letter of the last try that was not right. */
-  wound: s => 'c' + ((s.g.length - 1) * 5 + Math.max(0, marks(s.g[s.g.length - 1], s.w).findIndex(m => m < 2))),
+  wound: s => 'c' + (!s.g.length ? 0 : (s.g.length - 1) * 5 + Math.max(0, marks(s.g[s.g.length - 1], s.w).findIndex(m => m < 2))),
   /** The last two tries were never made, but what they told is still known. */
   revive(s, id, ctx) {
-    s.wait = 0; const n = s.g.length - 2; s.see = found(s) & ~s.lay; for (const g of s.g.slice(n)) for (const ch of g) { const k = known(s, ch); if (k > 1 && !s.in.includes(ch)) s.in += ch; else if (k === 1 && !s.out.includes(ch)) s.out += ch; }
+    s.wait = 0; const n = Math.max(0, s.g.length - 2); s.see = found(s) & ~s.lay; for (const g of s.g.slice(n)) for (const ch of g) { const k = known(s, ch); if (k > 1 && !s.in.includes(ch)) s.in += ch; else if (k === 1 && !s.out.includes(ch)) s.out += ch; }
     s.g.length = n; s.sel = ''; ctx.v.roll = null; const said = this.give(s, id, ctx, true);
     return `Your last two tries were never made. ${said}`.trim();
   },

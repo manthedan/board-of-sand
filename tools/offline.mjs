@@ -2,7 +2,7 @@
 // node tools/offline.mjs [chromium webkit]   (firefox needs a screen: xvfb-run -a)
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core'; import { launch } from './browser.mjs'; import { seal } from './seal.mjs';
 const here = path.join(import.meta.dirname, '..'), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }, base = path.join(os.homedir(), '.cache/ms-playwright'); let faults = 0;
-for (const by of process.argv.slice(2).length ? process.argv.slice(2) : ['chromium']) {
+for (const by of process.argv.slice(2).length ? process.argv.slice(2) : [process.env.BY || 'chromium']) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sand-')); fs.cpSync(path.join(here, 'site'), root, { recursive: true }); let up = true, asked = [], spoil = null;
   // as the host does it: / and not /index.html, and a tag for every file, so that what has not changed is not sent again
   const s = http.createServer((q, r) => { if (!up) return q.socket.destroy(); const u = q.url.split('?')[0]; asked.push(u); if (u === '/index.html') { r.writeHead(308, { location: '/' }); return r.end(); } const f = path.join(root, u === '/' ? 'index.html' : u); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }

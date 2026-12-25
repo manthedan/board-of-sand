@@ -20,7 +20,7 @@ const FILES = {
   "js/games/four.js": 'bcec6be107b83cda',
   "js/games/gems.js": 'b215b3a8c445ded4',
   "js/games/hanoi.js": '774aaedb1331496d',
-  "js/games/hex.js": 'e295cfab8c47d219',
+  "js/games/hex.js": 'ace1256036e8b40e',
   "js/games/index.js": '89107699c68c7af5',
   "js/games/kin.js": '153f5e9264567d20',
   "js/games/lights.js": '07dfae5356f1a32b',
@@ -42,7 +42,7 @@ const FILES = {
   "js/games/towers.js": 'ef717664e97ab5a7',
   "js/games/ur.js": '376d9d1e82a55051',
   "js/games/well.js": 'cdfc0e933ce36d58',
-  "js/games/word.js": '6652f0dd97a00128',
+  "js/games/word.js": '4c877ea344d9b2ae',
   "js/games/words.js": '797c0e2c440b2fc5',
   "js/lamps.js": 'ffef8e724e06e4f5',
   "js/lib.js": '3f7daff9efcddf94',
@@ -93,7 +93,7 @@ const FILES = {
   "js/world.js": '1549b959221e428e',
   "share/icon-48.png": 'cea2ae2408af39fd'
 };
-const SEAL = 'ab837094db';
+const SEAL = '5679cde547';
 const CACHE = 'board-of-sand', at = f => new URL(f, registration.scope).href, key = f => at(f) + '?' + FILES[f];
 const digest = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
 /** A page that comes from here asks for its files under the name of its version, ~seal/js/main.js. Safari keeps the scripts it has seen in this window, whatever it is told, and under one name for two versions it would go on with the old ones among the new. */
