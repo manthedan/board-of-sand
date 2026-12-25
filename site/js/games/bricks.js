@@ -72,7 +72,7 @@ function aim(s) { let x = 0, y = 0, n = 0; s.w.forEach((w, i) => { if (w) { x +=
 const towards = (s, x, y) => aimed(Math.atan2(x - s.x, Math.max(40, s.y - y)));
 
 /* ---------- looks ---------- */
-const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), CLAY = mix(M.jasper, M.bitumen, .42);
+const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), BRASS = mix(M.gold, M.shell, .42), strap = c => (c === M.shell || c === M.turquoise ? BRONZE : BRASS), FIRE = mix(M.jasper, M.shell, .45), CLAY = mix(M.jasper, M.bitumen, .42);
 const HEART = 105, middle = s => TOP + s.m * size(s) / 2;      // what the wall has been hiding: half as wide as this, and in the middle
 const spares = s => s.balls - 1;      // the one in play is not in the frame
 const wood = pal => (pal.dark ? mix(M.jasper, M.bitumen, .5) : mix(M.jasper, M.bitumen, .62));
@@ -154,7 +154,7 @@ export default {
   },
   cell(g, s, k, pal) {
     if (k.heart && g.carve) { g.solid('bricks hard', { z: -50, kz: .32, color: M.lapis, rim: M.gold, glow: .15 }); g.top = 100; g.brim = 112; return; }
-    if (g.carve) { const c = k.h === 3 ? mix(k.tint, M.bitumen, .22) : k.tint, hard = k.h > 1; g.solid(k.h === 3 ? 'bricks cracked' : hard ? 'bricks hard' : 'bricks brick', { z: -8, color: c, rim: hard ? BRONZE : mix(k.tint, k.tint === M.shell ? M.jasper : M.shell, .5) }); g.top = 470; g.brim = 500; return; }
+    if (g.carve) { const c = k.h === 3 ? mix(k.tint, M.bitumen, .22) : k.tint, hard = k.h > 1; g.solid(k.h === 3 ? 'bricks cracked' : hard ? 'bricks hard' : 'bricks brick', { z: -8, color: c, rim: hard ? strap(k.tint) : mix(k.tint, k.tint === M.shell ? M.jasper : M.shell, .5) }); g.top = 470; g.brim = 500; return; }
     tile(g, 0, 0, 1000, 1000, k.tint, k.i, 70);
   },
   face(g, s, k, pal) {
@@ -162,12 +162,12 @@ export default {
     if (k.heart) { g.fillStyle = M.lapis; g.beginPath(); g.roundRect(0, 0, 1000, 1000, 70); g.rect(170, 170, 660, 660); g.fill('evenodd'); g.strokeStyle = M.gold; g.lineWidth = 34; g.strokeRect(162, 162, 676, 676); if (fine(g, 1000, 40)) for (const [x, y] of [[85, 85], [915, 85], [85, 915], [915, 915]]) rosette(g, x, y, 70, M.gold, M.lapis); return; } const c = k.h === 3 ? mix(k.tint, M.bitumen, .3) : k.tint, edge = mix(k.tint, k.tint === M.shell ? M.jasper : M.shell, .5);
     fade(g, .5, () => { g.fillStyle = c; g.fillRect(100, 100, 800, 800); });
     g.fillStyle = c; g.beginPath(); g.roundRect(0, 0, 1000, 1000, 70); g.rect(120, 120, 760, 760); g.fill('evenodd');
-    if (fine(g, 1000, 22)) { g.strokeStyle = k.h > 1 ? BRONZE : edge; g.lineWidth = k.h > 1 ? 46 : 26; g.strokeRect(108, 108, 784, 784); }
-    if (k.h > 1 && fine(g, 1000, 16)) for (const [x, y] of [[108, 108], [892, 108], [108, 892], [892, 892]]) disc(g, x, y, 84, BRONZE);
+    if (fine(g, 1000, 22)) { g.strokeStyle = k.h > 1 ? strap(k.tint) : edge; g.lineWidth = k.h > 1 ? 46 : 26; g.strokeRect(108, 108, 784, 784); }
+    if (k.h > 1 && fine(g, 1000, 16)) for (const [x, y] of [[108, 108], [892, 108], [108, 892], [892, 892]]) disc(g, x, y, 84, strap(k.tint));
     if (k.h === 3) { line(g, [[0, 330], [260, 420], [420, 300], [610, 560], [800, 500], [1000, 700]], 34, M.bitumen); line(g, [[420, 300], [470, 0]], 28, M.bitumen); line(g, [[610, 560], [520, 1000]], 28, M.bitumen); }
   },
   over(g, s, pal, v, now) {
-    const [x, y] = seen(s), fell = v.fell && now - v.fell.t0 >= 0 && now - v.fell.t0 < 500 && !v.calm ? v.fell : null, dead = !s.balls;
+    const [x, y] = seen(s), fell = v.fell && now - v.fell.t0 >= 0 && now - v.fell.t0 < 500 && !v.calm ? v.fell : null, none = !s.balls || (fell && !s.go);      // the next ball is not there before the last one has gone
     for (const b of bits(v, now)) { const p = flown(b, now); if (g.carve) g.solid('bricks shard', { x: p.x, y: p.y, s: p.s, z: p.z * 1.4 + 8, color: b.c, turn: p.a, tilt: b.a + p.a * 1.7, glow: b.hot * Math.exp(-(now - b.t0) / 150) }); else { const q = p.s * .5, a = p.a; poly(g, [0, 1, 2, 3].map(i => [p.x + Math.cos(a + i * 1.6) * q * (i % 2 ? .6 : 1), p.y - p.z * .3 + Math.sin(a + i * 1.6) * q * (i % 2 ? .6 : 1)]), b.c); } }
     if (!s.go && !over(s) && g.px > .3 && !fell) {      // it waits: this is the way it would go
       const a = aim(s); for (let i = 0; i < 4; i++) { const d = 46 + i * 34, X = x + Math.sin(a) * d, Y = y - Math.cos(a) * d; if (g.carve) { g.at(26, 5); g.glow = 1.1 - i * .2; disc(g, X, Y, 6.5 - i * .8, M.gold); g.glow = 0; g.at(); } else disc(g, X, Y, 7 - i, mix(M.gold, pal.bg, i * .18)); }
@@ -175,12 +175,12 @@ export default {
     const tail = v.tail || [], hot = s.go && now - (v.tk ?? -1e9) < 90 && !v.calm;
     if (g.carve) {
       if (hot) tail.forEach(([X, Y], i) => { const q = (i + 1) / tail.length; g.solid('bricks spark', { x: X, y: Y, s: 38 * q, z: 12 + 14 * (1 - q), color: FIRE, glow: .3 + 1.5 * q * q }); });
-      if (!dead) { g.solid('bricks ball', { x, y, s: 2 * R, z: 4, turn: x * .012, color: FIRE, glow: 1.5 }); g.solid('flame', { x, y: y + 4, s: 74, z: 22, color: FIRE }); g.solid('pool', { x, y, s: 190, z: 6, glow: 0 }); }
+      if (!none) { g.solid('bricks ball', { x, y, s: 2 * R, z: 4, turn: x * .012, color: FIRE, glow: 1.5 }); g.solid('flame', { x, y: y + 4, s: 74, z: 22, color: FIRE }); g.solid('pool', { x, y, s: 190, z: 6, glow: 0 }); }
       if (fell) { const t = (now - fell.t0) / 500; g.solid('bricks ball', { x: fell.x, y: Math.min(940, fell.y + 6), s: 2 * R * (1 - t * .4), z: -90 * t, color: FIRE, glow: 1.5 * (1 - t) }); }
       return;
     }
-    if (dead) return; if (hot && fine(g, R, 5)) tail.forEach(([X, Y], i) => { const q = (i + 1) / tail.length; fade(g, .5 * q, () => disc(g, X, Y, R * q * .9, M.jasper)); });
-    if (fine(g, R, 5)) { fade(g, .10, () => disc(g, x, y, R * 3.6, M.gold)); fade(g, .16, () => disc(g, x, y, R * 2.2, M.gold)); } disc(g, x, y, R, M.jasper); disc(g, x, y, R * .72, mix(M.gold, M.shell, .3)); if (fine(g, R, 6)) disc(g, x - R * .15, y - R * .2, R * .36, M.shell);
+    if (hot && fine(g, R, 5)) tail.forEach(([X, Y], i) => { const q = (i + 1) / tail.length; fade(g, .5 * q, () => disc(g, X, Y, R * q * .9, M.jasper)); });
+    if (!none) { if (fine(g, R, 5)) { fade(g, .10, () => disc(g, x, y, R * 3.6, M.gold)); fade(g, .16, () => disc(g, x, y, R * 2.2, M.gold)); } disc(g, x, y, R, M.jasper); disc(g, x, y, R * .72, mix(M.gold, M.shell, .3)); if (fine(g, R, 6)) disc(g, x - R * .15, y - R * .2, R * .36, M.shell); }
     if (fell) { const t = (now - fell.t0) / 500; fade(g, 1 - t, () => disc(g, fell.x, Math.min(944, fell.y), R * (1 - t * .6), M.jasper)); }
   },
 
