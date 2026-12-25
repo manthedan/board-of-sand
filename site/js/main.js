@@ -276,7 +276,8 @@ async function opening() {
 }
 function landed() {
   mem.begun = true; saveSoon(); setHash();
-  engine.wait(950).then(title);      // a breath of stillness, then the name of the thing
+  if (sent && engine.cam.place.core.addr === sent.addr) { $('title-2').textContent = 'There is no outermost board and no innermost one. You have been sent to one in between.'; $('begin').textContent = 'Play'; }
+  lit.then(() => engine.wait(950)).then(title);      // a breath of stillness, then the name of the thing
 }
 /** Blown together out of sand if there is a stage for it, plain words if not. */
 function title() { const t = $('title'); say(''); t.hidden = false; t.classList.toggle('sand', !!engine.sand?.write?.(t.querySelector('h2'), () => t.classList.remove('sand'))); $('begin').focus({ preventScroll: true }); }
@@ -479,6 +480,21 @@ $('deal').onclick = ready(() => engine.redeal());
 $('sound').onclick = () => { sound.on = mem.sound = !sound.on; $('sound').setAttribute('aria-pressed', sound.on); if (!sound.on) sound.hush?.(); saveSoon(); };
 $('sound').setAttribute('aria-pressed', sound.on);
 
+/* ---------- passing it on ---------- */
+const HOME = 'https://board-of-sand.pages.dev/';
+/** The address of this board, for somebody else, who finds it as it was dealt. The shafts of the well are dug for you alone, so from in there it is the well; and of the board inside itself nobody is told. */
+function toSend() {
+  const p = engine.cam.place, home = top === self && location.protocol === 'https:' ? location.origin + location.pathname : HOME, title = 'The Board of Sand', name = (n, q = p, o = []) => { for (; n--; q = engine.up(q)) o.push(q.core.game.name); return o; };
+  if (world.falls) return { url: home, title, text: 'Every cell of every board is another board.', what: 'the labyrinth' };
+  if (world.well?.of(p.core)) return { url: `${home}#mixed-${world.well.addr}`, title, text: 'There is a well in the labyrinth, and it goes down a long way.', what: 'the well' };
+  return { url: `${home}#${world.law}-${p.core.addr}`, title, text: world.law === 'mixed' ? name(3).join(' inside ') + ', and so on for ever.' : `Nothing but ${name(1)}, for ever.`, what: 'this board' };
+}
+$('share').onclick = async () => {
+  sound.unlock(); const { what, ...it } = toSend();
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share(it); } catch (e) { if (e.name === 'AbortError') return; }      // where that is not allowed, the link is copied
+  try { await navigator.clipboard.writeText(it.url); say(`The link to ${what} is copied.`); } catch { say('Copying is not allowed here. The link is in the address bar.'); }
+};
+
 /* ---------- atlas ---------- */
 let map, leaf = 'thread';
 const LEAVES = { thread: 'map', games: 'games' };
@@ -564,11 +580,11 @@ function findOne(id) {
 
 /* ---------- go ---------- */
 resize();
-const h = fromHash();
-if (h) { mem.begun = true; }
+const sent = fromHash();
 if (mem.begun) document.body.classList.remove('opening');
 resize();
-enter(h ? h.law : mem.begun ? mem.law : 'mixed', h && h.addr);
+enter(sent ? sent.law : mem.begun ? mem.law : 'mixed', sent && sent.addr);
+if (sent && !mem.begun && engine.cam.place.core.addr === sent.addr) landed();      // a stranger with somebody's link: the name of the thing first, over the board they were sent to
 document.fonts.load('700 40px Piazzolla', '0123456789').then(() => { engine.thumbs.clear(); engine.touch(400); });
 document.fonts.ready.then(() => { engine.thumbs.clear(); engine.touch(400); });
 addEventListener('pagehide', save);
@@ -576,3 +592,6 @@ canvas.addEventListener('webglcontextrestored', () => { save(); setHash(); locat
 addEventListener('visibilitychange', () => { if (document.hidden) save(); else engine.touch(200); });
 window.claude?.hot?.snapshot?.(() => { save(); return { saved: 1 }; });
 window.sand = { engine, get world() { return world; }, enter, mem };
+/* Kept on the device from the first visit on, so that it opens without a network (sw.js). Not where it is somebody else's page around ours, and not on a workbench unless asked for. */
+if ('serviceWorker' in navigator && top === self && (/[?&]offline\b/.test(location.search) || !/^(localhost|127\.|\[::1)/.test(location.hostname))) lit.then(() => engine.wait(2500)).then(() => navigator.serviceWorker.register('sw.js')).catch(() => {});
+if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.().catch(() => {});      // on somebody's home screen: what is won in here should not be cleared away with yesterday's pages
