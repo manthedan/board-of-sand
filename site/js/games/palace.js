@@ -2,7 +2,8 @@
 // but a lamp beside them they blow out, and while they blow they see nothing else: whoever reaches them then has them. Dark that is cut off, and that has no demon in it, cannot hold: its lamps light
 // by themselves. And a demon with hardly any dark left goes up in smoke.
 // Nine cells by nine. Corners lie on even rows and columns, the halls between them are one cell long, and where both are odd there is always wall.
-import { M, clamp, lerp, ss, tray, tile, disc, ring, line, poly, rr, mix, shade, fine, fade } from '../lib.js';
+import { M, clamp, lerp, tray, tile, disc, line, rr, mix, fine, fade } from '../lib.js';
+import { made } from '../stage/place.js';
 
 const N = 9, C = 100, DT = 10, DIE = 1000, GATE = 8 * N + 4, FEW = 2, REACH = 56;      // FEW: with this many dark cells left, its own among them, a demon goes up in smoke
 const KEYS = ['right', 'down', 'left', 'up'], DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], back = d => (d + 2) % 4;
@@ -162,13 +163,19 @@ function halls(s, i) { const p = plan(s), l = [i]; for (let d = 0; d < 4; d++) f
 
 /* ---------- drawing ---------- */
 const DARK = pal => mix(pal.tint, M.bitumen, .56), GLOW = mix(M.gold, M.jasper, .22);
-const LOOK = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+const LOOK = [0, Math.PI / 2, Math.PI, -Math.PI / 2], TURN = [Math.PI / 2, 0, -Math.PI / 2, Math.PI], FLOOR = 11;      // FLOOR: how high the flags lie
+const lampAt = i => { const [x, y] = mid(i); return [x - 34, y - 34]; };
+/** Which way it looks. In motion heads do not jump: tick turns them (v.look). */
+const looks = (v, k, d, now) => (now - (v.tk ?? -1e9) < 150 && v.look?.[k] !== undefined ? v.look[k] : TURN[d]);
+const near = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+/** Is there nothing but floor between two points? */
+const clear = (p, a, b, x, y) => { for (let k = 1, n = Math.ceil(Math.hypot(x - a, y - b) / 24); k < n; k++) { const c = Math.round(lerp(a, x, k / n) / C) - 1, r = Math.round(lerp(b, y, k / n) / C) - 1; if (c < 0 || r < 0 || c >= N || r >= N || !p.floor(r * N + c)) return false; } return true; };
 
 export default {
   id: 'palace', name: 'The palace at night', age: 'Demons and the lamps against them: Babylonia, about 1000 BC',
   rule: 'Swipe, or tap to one side, to walk, and light every lamp. Demons keep out of the light: cut their dark in pieces until there is none left for them.',
   boonRule: 'Win inside a cell and light runs from it down its halls, stays for good, and takes every demon it meets.',
-  keys: ['left', 'right', 'up', 'down'], drag: true, press: true, noTween: true, dusk: .72,
+  keys: ['left', 'right', 'up', 'down'], drag: true, press: true, noTween: true, dusk: .56,
 
   init: (rng, { hard }) => fresh(rng, hard),
   near(rng, { hard }) {
@@ -188,13 +195,23 @@ export default {
     if (fine(g, 100, 14)) for (let i = 0; i < N * N; i++) if (!p.floor(i)) { const [x, y] = mid(i); g.fillStyle = mix(stone, pal.tint, .3); rr(g, x - 38, y - 38, 76, 76, 9); g.fill(); g.fillStyle = stone; rr(g, x - 27, y - 27, 54, 54, 6); g.fill(); }
     for (let i = 0; i < 3; i++) { const x = 500 + (i - 1) * 44; disc(g, x, 975, 13, mix(pal.bg, M.shell, i < s.lives ? .5 : .15)); if (i < s.lives) disc(g, x, 974, 8, M.jasper); }
   },
-  base3(g, s, pal, v, now) { g.fillStyle = pal.bg; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint }); },
-  cell(g, s, k, pal) { if (g.carve) { g.solid('b slab', { z: 0, color: k.tint }); g.top = 80; return; } tile(g, 0, 0, 1000, 1000, k.tint, k.i); },
+  /** The house at night: walls with niches, a flower where two of them cross, and three flames in the frame for as often as you may be caught. */
+  base3(g, s, pal, v, now) {
+    const p = plan(s), stone = mix(mix(pal.tint, M.shell, .30), M.bitumen, .22), rim = mix(pal.tint, M.shell, .5); g.fillStyle = mix(pal.bg, M.bitumen, .5); g.at(-60, 58); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
+    for (let i = 0; i < N * N; i++) if (!p.floor(i)) { const [x, y] = mid(i); g.solid(made('palace wall ' + ((i % N) & 1 && ((i / N) | 0) & 1 ? 0 : 1)), { x, y, z: 0, s: 100, color: stone, rim }); }
+    for (let i = 0; i < 3; i++) { const o = { x: 500 + (i - 1) * 46, y: 974 }; g.solid(made('palace lamp'), { ...o, z: 22, s: 19, color: mix(M.jasper, M.shell, .2) }); if (i < s.lives) { g.solid('flame', { ...o, z: 37, s: 50 }); g.solid('pool', { ...o, z: 26, s: 74 }); } }
+  },
+  cell(g, s, k, pal) { if (g.carve) { g.solid(made('palace flag'), { x: 500, y: 500, z: 0, s: 1064, color: k.tint }); g.top = 112; return; } tile(g, 0, 0, 1000, 1000, k.tint, k.i); },
   /** A lamp by the wall: burning, bending under a breath, or out. */
-  face(g, s, k, pal) {
-    if (g.carve) return; const on = k.on; if (!on) { fade(g, .5, () => { g.fillStyle = k.tint; g.fillRect(20, 20, 960, 960); }); if (fine(g, 1000, 16)) disc(g, 500, 500, 90, mix(k.tint, M.bitumen, .5)); return; }
+  face(g, s, k, pal, v) {
+    if (g.carve) return this.lamp(g, s, k, v); const on = k.on; if (!on) { fade(g, .5, () => { g.fillStyle = k.tint; g.fillRect(20, 20, 960, 960); }); if (fine(g, 1000, 16)) disc(g, 500, 500, 90, mix(k.tint, M.bitumen, .5)); return; }
     const b = s.b.find(b => b.b === k.i), a = b ? 1 - b.t / breath(s) : 0; fade(g, .62, () => { g.fillStyle = k.tint; g.fillRect(20, 20, 960, 960); }); if (!fine(g, 1000, 12)) return;
     const h = 300 * (1 - .75 * a), lean = b ? 260 * a : 0, dx = b ? DX[b.d] * lean : 0; disc(g, 500, 610, 150, mix(M.jasper, M.bitumen, .5)); g.fillStyle = M.shell; g.beginPath(); g.moveTo(400, 580); g.quadraticCurveTo(410 + dx * .4, 420, 500 + dx, 580 - h); g.quadraticCurveTo(590 + dx * .4, 420, 600, 580); g.closePath(); g.fill();
+  },
+  lamp(g, s, k, v) {
+    const at = (v?.on?.[k.i] || 0) / 1000, b = s.b.find(b => b.b === k.i), a = b ? 1 - b.t / breath(s) : 0, o = { x: 138, y: 138 }, z = g.top; g.solid(made('palace lamp'), { ...o, z, s: 185, color: k.on > 1 ? M.gold : mix(M.jasper, M.shell, .22) });
+    if (k.on) { g.solid('pool', { x: 330, y: 330, z, s: 1180, kz: .62 * (1 - .6 * a), glow: at }); if (!b) g.solid('flame', { ...o, z: z + 150, s: 520, glow: at }); }
+    else if (at < 0) { g.solid('flame', { ...o, z: z + 150, s: 300, glow: at }); g.solid('smoke', { ...o, z: z + 150, s: 700, glow: -at }); }
   },
   over(g, s, pal, v, now) {
     if (g.carve) return this.over3(g, s, pal, v, now);
@@ -203,7 +220,32 @@ export default {
     disc(g, x, y, 31, M.bitumen); disc(g, x, y, 25, c); if (!s.why) { disc(g, x, y, 14, M.carnelian); disc(g, x, y, 7, M.gold); }
     if (!s.go && !over(s) && g.px > .3) for (let d = 0; d < 4; d++) if (plan(s).at[s.m.i][d] >= 0) { g.save(); g.translate(x, y); g.rotate(LOOK[d]); for (const [w, q] of [[17, M.bitumen], [9, M.shell]]) line(g, [[54, -15], [68, 0], [54, 15]], w, q); g.restore(); }
   },
-  over3(g, s, pal, v, now) { for (const b of s.b) { const [x, y] = spot(b); g.at(90, 60); disc(g, x, y, 28, M.bitumen); } const [x, y] = spot(s.m); g.at(90, 70); disc(g, x, y, 26, M.shell); g.at(); },
+  over3(g, s, pal, v, now) {
+    const p = plan(s), [x, y] = s.why ? [s.why.x, s.why.y] : spot(s.m), dead = s.why && now - (v.fell || 0), on = !s.why && !(s.z && s.lives <= 0);
+    s.b.forEach(b => this.demon(g, s, b, p, v, now, x, y, on));
+    for (const q of v.smoke || []) {      // it goes up in smoke: a last red moment, and black clouds
+      const a = now - q.at; if (a < 0 || a > 2400) continue; const k = clamp(a / 420); if (k < 1) g.solid(made('palace demon'), { x: q.x, y: q.y, z: FLOOR + 30 * k, s: 86 * (1 - .55 * k), kz: 1 + 1.1 * k, turn: TURN[q.d] + 5 * k * k, color: mix(M.bitumen, M.carnelian, .3 + .7 * k), rim: M.carnelian, glow: .9 * k });
+      for (let e = 0; e < 5; e++) g.solid(made('palace soot'), { x: q.x + 20 * Math.cos(e * 2.4), y: q.y + 14 * Math.sin(e * 2.4), z: 26 + 9 * e, s: 86, color: mix(M.bitumen, M.amethyst, .22), glow: q.at / 1000 + .07 * e }); g.solid('smoke', { x: q.x, y: q.y, z: 30, s: 150, glow: q.at / 1000 });
+    }
+    if (dead !== 0 && s.why) { const a = v.fell ? clamp(dead / 420) : 1, e = a * a, o = { color: mix(mix(M.shell, M.jasper, .12), M.bitumen, .35 * a), rim: mix(M.gold, M.bitumen, .4) }; g.solid(made('palace bearer'), { x, y, z: FLOOR + 9 * e, s: 90, turn: looks(v, 'me', s.m.f, now) + .5 * e, tilt: 1.35 * e, ...o }); if (v.fell) { g.solid('pool', { x, y, z: FLOOR, s: 250, kz: .8 * (1 - a) + .01, glow: 0 }); g.solid('smoke', { x: x, y: y + 14, z: 30, s: 100, glow: v.fell / 1000 }); } return; }
+    if (!on) return; const m = s.m, go = m.i !== m.j, w = m.p / C * Math.PI * 2, turn = looks(v, 'me', m.f, now), born = v.born ? clamp((now - v.born) / 260, .2, 1) : 1, z = FLOOR + (go ? 2.6 * Math.abs(Math.sin(w)) : 0), c = Math.cos(turn), q = Math.sin(turn), S = 90 * born, tip = [x + .265 * S * q, y + .265 * S * c];
+    g.solid(made('palace bearer'), { x, y, z, s: S, turn: turn + (go ? .07 * Math.sin(w) : 0), tilt: go ? .07 : 0, color: mix(M.shell, M.jasper, .12), rim: M.gold });
+    g.solid('flame', { x: tip[0], y: tip[1], z: z + .55 * S, s: 92 * born }); g.solid('pool', { x: tip[0], y: tip[1], z: FLOOR, s: 285, kz: .9 * born });
+    if (!s.go && !over(s) && g.px > .3) { g.at(FLOOR + 3, 5); g.glow = 1.1; for (let d = 0; d < 4; d++) if (p.at[m.i][d] >= 0) { g.save(); g.translate(x, y); g.rotate(LOOK[d]); line(g, [[56, -15], [71, 0], [56, 15]], 9, mix(M.gold, M.shell, .5)); g.restore(); } g.glow = 0; g.at(); }
+  },
+  /** One of the brood. All alike in stone: you know them by the way they go. The hunter leans forward and lopes, the one on its rounds walks upright and rolls from side to side, and the one that lies in wait creeps, crouches, trembles, and runs. */
+  demon(g, s, b, p, v, now, x0, y0, on) {
+    let [x, y] = spot(b), turn = looks(v, b.n, b.d, now), tilt = 0, kz = 1, z = FLOOR; const go = b.i !== b.j, w = b.p / C * Math.PI * 2, S = 88, still = Math.sin(s.t / 420 + b.n * 2);
+    if (b.k === 0) { tilt = .20 + (go ? .10 * Math.sin(w * 2) : .03 * still); z += go ? 7 * Math.abs(Math.sin(w)) : 0; } else if (b.k === 1) { tilt = -.06; turn += go ? .24 * Math.sin(w) : .12 * still; z += go ? 2 * Math.abs(Math.sin(w)) : 0; }
+    else if (b.run === 2) { kz = .62; tilt = .16; x += 1.3 * Math.sin(s.t / 19); } else if (b.run) { tilt = .46; z += 11 * Math.abs(Math.sin(w)); } else { kz = .78; tilt = .20 + (go ? .05 * Math.sin(w * 2) : .02 * still); }
+    const o = { color: mix(mix(M.slate, M.amethyst, .35), M.shell, .10), rim: mix(M.shell, M.jasper, .14) };
+    if (b.b >= 0) {      // it blows: it leans over, and the flame bends away from it and grows small
+      const a = 1 - b.t / breath(s), [u, w] = lampAt(b.b), dx = u - x, dy = w - y, l = Math.hypot(dx, dy); turn = Math.atan2(dx, dy); x += dx / l * 13; y += dy / l * 13; tilt = .16 + .16 * Math.min(1, a * 5); kz = .94 + .04 * Math.sin(s.t / 60);
+      g.solid(made('palace breath'), { x: x + dx / l * 58, y: y + dy / l * 58, z: 42, s: 62, turn, color: M.shell }); g.solid('flame', { x: u, y: w, z: 25, s: 49 * (1 - .62 * a) * (1 + .08 * Math.sin(s.t / 35)), turn, tilt: .25 + 1.0 * a });
+    } else { const c = Math.cos(turn), q = Math.sin(turn); g.solid(made('palace eyes'), { x, y, z, s: S, kz, turn, tilt, color: M.carnelian, glow: b.run ? 5.5 : 3.4 }); g.solid('pool', { x: x + 24 * q, y: y + 24 * c, z: FLOOR, s: 62, kz: .35 }); }
+    if (on) { const dx = x - x0, dy = y - y0, d = Math.hypot(dx, dy) || 1; if (d < 420 && clear(p, x0, y0, x, y)) { const L = 96 + .42 * d; g.solid(made('palace shade'), { x: x + dx / d * (L / 2 - 8), y: y + dy / d * (L / 2 - 8), z: FLOOR + 1.6, s: L, turn: Math.atan2(-dx, -dy), color: ['#ffffff', '#cccccc', '#999999', '#666666'][Math.min(3, (d / 105) | 0)] }); } }
+    g.solid(made('palace demon'), { x, y, z, s: S, kz, turn, tilt, ...o });
+  },
 
   act(s, a, ctx) {
     if (over(s)) return false; const v = ctx.v;
@@ -237,6 +279,7 @@ export default {
       const d = this.stroke(o, f.x, f.y); if (d >= 0) { F[id] = [f.x, f.y, 1, 0]; did = turn(s, d, ctx) || did; }      // one long stroke can turn many times
       else if (!o[2] && (o[3] += dt) > 260 && f.y < 1000 && f.y > 0) { const e = this.toward(s, f.x, f.y); if (e >= 0) did = turn(s, e, ctx) || did; if (o[3] > 300) o[3] = 270; o[4] = 1; }      // and a finger that rests leads the way
     }
+    const L = v.look ||= {}, k = Math.min(1, dt / 55); L.me = near(L.me ?? TURN[s.m.f], TURN[s.m.f], k); for (const b of s.b) L[b.n] = near(L[b.n] ?? TURN[b.d], TURN[b.d], k * .6);
     v.tk = ctx.now; const n = s.b.length * 100 + s.lives, l = s.lit.reduce((a, x) => a + (x ? 1 : 0), 0); run(s, dt, ctx); return did || over(s) || n !== s.b.length * 100 + s.lives || l !== s.lit.reduce((a, x) => a + (x ? 1 : 0), 0);
   },
   status: s => (s.lives <= 0 ? 'lost' : over(s) ? 'won' : null),
