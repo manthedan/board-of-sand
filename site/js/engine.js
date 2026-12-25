@@ -463,6 +463,7 @@ export class Engine {
     const all = [...map.values()].filter(e => !e.k.hide).map(e => ({ id: e.k.id, p: apply(this.cur(e, core.v.D), 500, 500) }));
     const me = all.find(k => k.id === id);
     if (!me) return all.sort((a, b) => Math.hypot(a.p[0] - 500, a.p[1] - 500) - Math.hypot(b.p[0] - 500, b.p[1] - 500))[0]?.id;
+    const own = core.game.toward?.(core.s, id, dir); if (own && map.has(own)) return own;      // a board whose cells lie aslant knows better
     const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
     let best = id, score = 1e12;
     for (const k of all) {
