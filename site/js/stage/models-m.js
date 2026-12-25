@@ -140,7 +140,7 @@ function pour(name, paint, how, order) {
 const quad = (w = 1, h = w) => { const c = new Cut(); c.facet([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]]); return c; };
 
 /* ---------- beasts ---------- */
-const DARK = '#1d1511', HORN = '#e3d6bb', RED = M.carnelian, CLAY = mix(M.jasper, M.shell, .42);
+const DARK = '#1d1511', RED = M.carnelian, CLAY = mix(M.jasper, M.shell, .42);
 /** An ass: small, big-eared, patient. */
 function ass(f) {
   const n = f ? 12 : 6, s = f ? 3 : 1, c = limb([[0, .37, .37, .05, .06, .8], [0, .30, .39, .112, .115], [0, .10, .365, .122, .125, .9], [0, -.08, .37, .118, .13], [0, -.20, .41, .085, .11], [0, -.26, .46, .05, .07]], n, s), d = new Cut();

@@ -92,13 +92,13 @@ function run(s, ms, ctx) { for (; ms > 0 && !over(s); ms -= DT) beat(s, Math.min
    Every hop that can be made, step after step of time, until one ends in an empty niche. */
 const Q = 75;
 function plan(s, air = 9, most = 240) {
-  let m = s.m; if (s.z) m = start(); else if (m.w) return null; else if (m.h) m = { ...m, h: 0 };
-  const t0 = s.t + (s.z || s.m.h), rows = Array.from({ length: most + 30 }, () => []), done = new Set(), T = k => t0 + k * Q;
+  let m = s.m; if (s.z || !m.r) m = start(); else if (m.w) return null; else if (m.h) m = { ...m, h: 0 };
+  const t0 = s.t + (s.z || s.m.h + (s.m.r ? 0 : HOME)), rows = Array.from({ length: most + 30 }, () => []), done = new Set(), T = k => t0 + k * Q;
   const place = q => (q.i >= 0 ? q.r * 100 + q.i * 10 + q.j : q.r * 100 + 90 + col(q.x)), put = (q, k, from, d) => { const id = place(q) * 1000 + k; if (done.has(id) || k >= most) return; done.add(id); rows[k + 2 * q.r]?.push({ q, k, from, d }); };
   const fine = (q, k) => { const t = T(k); if (road(q.r)) return !hit(s.l[q.r], q.x, t + Q / 2, air + Math.abs(s.l[q.r].f ? 0 : s.l[q.r].v) * Q / 2000); if (q.i < 0) return true; const u = at(s.l[q.r], q.i, q.j, t + Q); return u > LOW + 14 && u < HIGH - 14 && deep(s.l[q.r], q.i, t + Q) < .3; };
   put(m, 0, null, -1);
   for (const row of rows) for (let e; (e = row.pop());) {
-    const { q, k } = e; if (!q.r) { let a = e; while (a.from.from) a = a.from; return { d: a.d, wait: a.from.k0 * Q + (s.z || s.m.h), to: a.q, k }; }
+    const { q, k } = e; if (!q.r) { let a = e; while (a.from.from) a = a.from; return { d: a.d, wait: a.from.k0 * Q + t0 - s.t, to: a.q, k }; }
     if (!fine(q, k)) continue;
     for (const d of [3, 0, 2, 1]) {
       const to = aim(s, q, d, T(k)); if (!to || to.w) continue;
@@ -211,7 +211,7 @@ export default {
       const l = s.l[r]; if (!l) continue; const P = parts(l);
       for (let i = 0; i < l.o.length; i++) for (let j = 0; j < P.length; j++) {
         if (!P[j][2]) continue; const u = at(l, i, j, s.t), [x, k] = seen(u, P[j][1]), kd = kind(l, i), d = deep(l, i, s.t), w = Math.max(6, P[j][2] * k * (1 - .5 * d));
-        out.push({ id: `r${r}i${i}j${j}`, x: x - w / 2, y: Y(r) - w / 2 + (kd === 'ox' || kd === 'war' ? 0 : 0), s: w, hide: k < .3 || d > .8, r, i, j, k, d, kd, tint: d > .02 ? mix(TINT[kd], WATER, d * .8) : TINT[kd], label: kd === 'goat' ? 'a goat-fish' : NAMES[l.k][0] });
+        out.push({ id: `r${r}i${i}j${j}`, x: x - w / 2, y: Y(r) - w / 2, s: w, hide: k < .3 || d > .8, r, i, j, k, d, kd, tint: d > .02 ? mix(TINT[kd], WATER, d * .8) : TINT[kd], label: kd === 'goat' ? 'a goat-fish' : NAMES[l.k][0] });
       }
     }
     return out;
@@ -246,7 +246,7 @@ export default {
     }); g.restore();
   },
   base3(g, s, pal, v, now) {
-    const put = (name, x, y, z, o = {}) => g.solid(made('crossing ' + name), { x, y, z, s: 100, ...o }), rock = mix(pal.tint, M.bitumen, .34), clay = mix(mix(M.jasper, M.shell, .30), pal.tint, .30), pale = mix(clay, M.shell, .42), slab = (x, y, w, h, z0, z1, c) => { g.at(z0, z1 - z0); g.fillStyle = c; g.fillRect(x, y, w, h); g.at(); };
+    const put = (name, x, y, z, o = {}) => g.solid(made('crossing ' + name), { x, y, z, s: 100, ...o }), clay = mix(mix(M.jasper, M.shell, .30), pal.tint, .30), pale = mix(clay, M.shell, .42), slab = (x, y, w, h, z0, z1, c) => { g.at(z0, z1 - z0); g.fillStyle = c; g.fillRect(x, y, w, h); g.at(); };
     slab(0, 0, 1000, 1000, -90, -40, mix(M.bitumen, M.lapis, .12)); slab(0, 452, 1000, 548, -40, -6, pal.bg); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
     put('road', 500, 700, 0, { color: ROAD, rim: mix(ROAD, M.shell, .3) }); for (const [y, turn] of [[900, 0], [500, Math.PI]]) put('bank', 500, y, 0, { color: SAND, rim: mix(clay, M.bitumen, .15), turn }); put('water', 500, 300, -7, { color: WATER });
     for (let r = 1; r < 8; r++) if (r !== 4) for (const e of [0, 1]) put('gate', e ? 970 : 30, Y(r), 0, { turn: e * Math.PI, color: clay, rim: mix(pal.tint, pale, .35) });
