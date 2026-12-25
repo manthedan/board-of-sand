@@ -171,7 +171,8 @@ const game = {
       const X = lerp(a, x, q), Y = lerp(b, y, q), H = lerp(SEA + 10, SEA, q) + Math.sin(Math.PI * q) * (who === 1 ? 250 : 190); g.solid('fleet stone', { x: X, y: Y, s: size, z: H, color: who === 1 ? M.shell : M.carnelian, tilt: q * 9, turn: .4 });
     }
   },
-  live(s, v, now) { if (v.calm || !v.when) return !!s.shot && !v.calm; if (s.shot) return true; for (const k in v.when) { const t = now - v.when[k]; if (t < (k[0] === 'd' ? DIVE : k[0] === 'c' ? 480 : 1500)) return true; delete v.when[k]; } return false; },
+  /** A stone is only on its way for a moment: on a board that plays by itself in the background it may be long until the next step. */
+  live(s, v, now) { if (v.calm) return false; if (s.shot && now - v.fly < FLY + 300) return true; for (const k in v.when || {}) { const t = now - v.when[k]; if (t < (k[0] === 'd' ? DIVE : k[0] === 'c' ? 480 : 1500)) return true; delete v.when[k]; } return false; },
 
   act(s, a, ctx) {
     if (a.type !== 'tap' || status(s) || s.shot || s.t !== 1) return false; let i = a.slot ? +a.slot.slice(1) : -1; const G = geo[s.w];
