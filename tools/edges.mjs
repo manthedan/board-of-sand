@@ -54,10 +54,10 @@ const tests = {
   async way() {
     for (const [n, w, h, touch] of [['phone', 390, 844, true], ['short phone', 360, 640, true], ['desktop', 1280, 800, false]]) {
       const { p, errors, close } = await open({ url: base, w, h, touch, wait: 300 }); await up(p); await kit(p);
-      const see = () => p.evaluate(() => { const b = document.querySelector('#law button'), r = b?.getBoundingClientRect(); return { is: b?.innerText || '', seen: !!r && r.width > 40 && r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(b.closest('.where')).visibility !== 'hidden', rule: document.getElementById('rule').offsetHeight > 0 }; });
+      const see = () => p.evaluate(() => { const b = document.querySelector('#law .door:not(.day)'), r = b?.getBoundingClientRect(); return { is: b?.innerText || '', seen: !!r && r.width > 40 && r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(b.closest('.where')).visibility !== 'hidden', rule: document.getElementById('rule').offsetHeight > 0 }; });
       const before = await see(); await p.evaluate(async () => { const E = sand.engine; await calm(); E.play(E.askHint()); }); await p.waitForFunction(() => !document.getElementById('title').hidden, null, { timeout: 60000 }); await p.waitForTimeout(900); await p.locator('#begin').click(); await p.waitForTimeout(400); await p.evaluate(() => calm());
       const r = await see(); ok(`${n}: during the opening nothing leads away`, !before.is, before); ok(`${n}: after it the way to the well is there, and so is the rule`, r.is === 'Go to the well' && r.seen && r.rule, r);
-      if (r.seen) { const b = p.locator('#law button'); touch ? await b.tap() : await b.click(); await p.waitForTimeout(300); await p.evaluate(() => calm()); } ok(`${n}: and it leads there`, await p.evaluate(() => sand.engine.cam.place.core.addr === sand.world.well.addr) && !errors.length, errors); await close();
+      if (r.seen) { const b = p.locator('#law .door:not(.day)'); touch ? await b.tap() : await b.click(); await p.waitForTimeout(300); await p.evaluate(() => calm()); } ok(`${n}: and it leads there`, await p.evaluate(() => sand.engine.cam.place.core.addr === sand.world.well.addr) && !errors.length, errors); await close();
     }
   },
   async title() {

@@ -296,7 +296,7 @@ export default {
     }
     for (let i = 0; i < s.max; i++) {                                 // the lamps: a mistake puts one out
       const x = lampX(i), out = s.max - i <= s.bad, q = v.bad && !v.calm && s.max - i === s.bad ? clamp((now - v.bad.t) / 480) : 1, f = out ? 1 - q : 1;
-      if (g.carve) { g.solid(made('kin lamp'), { x, y: LAMP, s: 64, z: 20, color: L.peg }); if (f > .02) g.solid('flame', { x, y: LAMP + 4, z: 32, s: 104 * (.3 + .7 * f), glow: 0 }); continue; }
+      if (g.carve) { g.solid(made('kin lamp'), { x, y: LAMP, s: 64, z: 20, color: L.peg }); if (f > .02) g.solid('flame', { x, y: LAMP + 4, z: 32, s: 78 * (.3 + .7 * f), glow: 0 }); continue; }
       disc(g, x, LAMP + 3, 27, mix(L.peg, M.bitumen, .3)); disc(g, x, LAMP, 25, L.peg); disc(g, x, LAMP, 17, M.bitumen);
       if (f > .02) { g.fillStyle = M.jasper; g.beginPath(); g.moveTo(x, LAMP - 36 * f); g.bezierCurveTo(x + 6, LAMP - 18, x + 17, LAMP - 6, x + 12, LAMP + 6); g.bezierCurveTo(x + 8, LAMP + 14, x - 8, LAMP + 14, x - 12, LAMP + 6); g.bezierCurveTo(x - 17, LAMP - 6, x - 4, LAMP - 18, x, LAMP - 36 * f); g.fill(); disc(g, x, LAMP + 2, 6.5, M.shell); }
     }

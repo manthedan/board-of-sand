@@ -14,7 +14,7 @@ async function visit(name, { flat, touch, still, w = 1280, h = 800 }) {
   // a cell of an ordinary board is chosen, and then not
   if (touch) await p.locator('#fall').tap(); else { await p.focus('#world'); await key('e', 200); } await p.waitForTimeout(500); say('any other board still lets you choose a cell', await p.evaluate(() => sand.engine.choosing) && !errors.length, errors.join(' ').slice(0, 300)); if (touch) await p.locator('#fall').tap(); else { await key('ArrowRight', 300); await key('Escape', 200); }
   // to the well
-  const road = p.locator('#law button'); say('a button leads to the well', await road.innerText() === 'Go to the well', await road.innerText());
+  const road = p.locator('#law .door:not(.day)'); say('a button leads to the well', await road.innerText() === 'Go to the well', await road.innerText());
   if (touch) await road.tap(); else { let n = 0; for (; n < 40; n++) { await key('Tab', 15); if (await p.evaluate(() => document.activeElement.closest('#law'))) break; } say('Tab reaches it', n < 40); await key('Enter'); }
   await p.waitForTimeout(300); await rest(); x = await see(); say('and it is reached', x.hub, JSON.stringify(x)); say('the words stay on the screen', !x.wide);
   // into a shaft
