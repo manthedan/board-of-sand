@@ -1,7 +1,7 @@
 // The small pictures are painted by a second thread. node tools/pictures.mjs [phone|desktop]
 // 1. Is each one, to the last bit, what this thread would have painted? 2. If the other thread falls silent, or was never allowed, do all pictures still come?
 import { open } from './browser.mjs';
-const what = process.argv[2] || 'phone', ph = what === 'phone', GAMES = ['tictactoe', 'chess', 'ur', 'tetris', 'cube', 'mancala', '2048', 'reversi', 'maze', 'snake', 'four', 'lights', 'mines', 'hanoi', 'nonogram', 'sokoban', 'pegs', 'fifteen']; let bad = 0; const ok = (n, x, more = '') => { console.log((x ? 'ok   ' : 'FAIL ') + n, more); if (!x) bad++; };
+const what = process.argv[2] || 'phone', ph = what === 'phone', GAMES = ['tictactoe', 'chess', 'ur', 'tetris', 'cube', 'mancala', '2048', 'reversi', 'maze', 'snake', 'four', 'lights', 'mines', 'hanoi', 'nonogram', 'sokoban', 'pegs', 'fifteen', 'word', 'kin', 'sudoku', 'towers', 'canals', 'bridges', 'mahjong', 'patience', 'morris', 'hex', 'bricks', 'gems']; let bad = 0; const ok = (n, x, more = '') => { console.log((x ? 'ok   ' : 'FAIL ') + n, more); if (!x) bad++; };
 const go = init => open({ url: '/site/index.html#mixed-6-c0', w: ph ? 390 : 1100, h: ph ? 844 : 700, touch: ph, wait: 3500, init });
 /** At rest: is there any picture in sight that is not there yet, or shows an old state? */
 const late = p => p.evaluate(async () => { const e = sand.engine; for (let i = 0; i < 600; i++) { await new Promise(requestAnimationFrame); if (e.settled && [...e.picOf].every(t => t.used < e.tick - 1 || t.born !== undefined && t.ver === t.core.ver)) return 0; } return [...e.picOf].filter(t => t.used >= e.tick - 1 && !(t.born !== undefined && t.ver === t.core.ver)).length; });
