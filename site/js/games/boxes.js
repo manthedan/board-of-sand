@@ -106,18 +106,18 @@ const fresh = (n, hard) => ({ n, e: Array(BOARD[n].E).fill(0), b: Array(n * n).f
 /** The place of a cord, seen from the other side of the table. */
 const across = (G, x) => (x < G.H ? G.H - 1 - x : G.E - 1 - (x - G.H));
 /** What you are given: how many boxes more than the other you may hope for, if you both just go on without a thought. */
-const WANT = h => (size(h) < 5 ? 1.5 - 2.4 * h : 3.5);
+const WANT = h => (size(h) < 5 ? 1.5 - 2.4 * h - 7 * Math.max(0, h - .6) : lerp(6.5, 3.4, (h - .78) / .22));
 /** How the board stands for you, who are to move: boxes you have, boxes to come. */
 const stand = (s, rng, tries = 6) => score(s, 1) - score(s, 2) + guess(BOARD[s.n], s.e, s.b, rng, tries);
 
 /* ---------- the one on the other side ---------- */
-/** What it sees at 0, .3, .6 and 1, in hundredths. */
+/** What it sees at 0, .3, .6 and 1, in hundredths. On the largest board it begins again a good deal blinder, so that no floor is suddenly twice as long as the one above it. */
 const EYES = { take: [65, 92, 97, 98], safe: [40, 70, 80, 74], small: [20, 50, 66, 74], cross: [0, 5, 20, 30], plan: [0, 0, 4, 5], deep: [0, 0, 5, 6], tries: [0, 4, 6, 8] };
-const eyes = h => { const x = h < .3 ? h / .3 : h < .6 ? 1 + (h - .3) / .3 : 2 + (h - .6) / .4, i = Math.min(2, x | 0), o = {}; for (const k in EYES) { const v = lerp(EYES[k][i], EYES[k][i + 1], x - i); o[k] = k === 'deep' || k === 'tries' ? Math.round(v) : v / 100; } return o; };
+const eyes = q => { const h = size(q) < 5 ? q : lerp(.28, 1, (q - .78) / .22), x = h < .3 ? h / .3 : h < .6 ? 1 + (h - .3) / .3 : 2 + (h - .6) / .4, i = Math.min(2, x | 0), o = {}; for (const k in EYES) { const v = lerp(EYES[k][i], EYES[k][i + 1], x - i); o[k] = k === 'deep' || k === 'tries' ? Math.round(v) : v / 100; } return o; };
 
 /* ---------- where a hand means to lay a cord ---------- */
 const away = (G, x, px, py) => { const [x0, y0, x1, y1] = G.ends[x], q = x < G.H, along = q ? px : py, from = q ? x0 : y0, to = q ? x1 : y1, u = Math.max(from - along, along - to, 0), d = Math.abs(q ? py - y0 : px - x0); return Math.hypot(u, d) + Math.abs(along - (from + to) / 2) * .08; };
-const REACH = G => Math.max(50, G.P * .24);          // of a cord to either side, for a finger that comes down
+const REACH = G => Math.max(46, G.P * .22);          // of a cord to either side, for a finger that comes down; what is left in the middle of a box is for holding it, and falling in
 /** The open place nearest to a point, no further than `far`; of one box only, if it is named. -2: a cord lies there already. */
 function aim(s, px, py, far, i = -1) {
   const G = BOARD[s.n], l = i < 0 ? null : G.sides[i]; let at = -1, d = far, shutAt = 1e9; for (let x = 0; x < G.E; x++) { if (!s.e[x] && l && !l.includes(x)) continue; const q = away(G, x, px, py); if (s.e[x]) shutAt = Math.min(shutAt, q); else if (q < d) { d = q; at = x; } }
@@ -154,8 +154,8 @@ function cord(g, G, x, c, c2, v, now, z, r) {
   if (part === 1 && Math.abs(w) < .0015) { g.solid('boxes cord', { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: P, z, turn: -a, color: c, rim: c2 }); return; }
   for (let k = 0; k < SEGS; k++) { const f = (k + .5) / SEGS; if (f > part) break; const p = on(f - .5 / SEGS), q = on(f + .5 / SEGS), m = on(f); g.solid('boxes strand', { x: m[0], y: m[1], s: P, z, turn: -Math.atan2(q[1] - p[1], q[0] - p[0]), color: c, rim: c2 }); }
 }
-/** The light where a cord would go. */
-function light(g, G, x, c, glow, z) { const [x0, y0, x1, y1] = G.ends[x], q = G.P * .2, h = x < G.H; if (g.carve) { g.glow = glow; g.at(z, 7); } line(g, [[x0 + (h ? q : 0), y0 + (h ? 0 : q)], [x1 - (h ? q : 0), y1 - (h ? 0 : q)]], G.P * .075, c); if (g.carve) { g.glow = 0; g.at(); } }
+/** The light where a cord would go, and round the two pegs it would join: those a finger does not cover. */
+function light(g, G, x, c, glow, z) { const [x0, y0, x1, y1] = G.ends[x], q = PEG(G) * .66, h = x < G.H; if (g.carve) { g.glow = glow; g.at(z, 7); } line(g, [[x0 + (h ? q : 0), y0 + (h ? 0 : q)], [x1 - (h ? q : 0), y1 - (h ? 0 : q)]], G.P * .05, c); ring(g, x0, y0, PEG(G) * .6, G.P * .036, c); ring(g, x1, y1, PEG(G) * .6, G.P * .036, c); if (g.carve) { g.glow = 0; g.at(); } }
 const PEG = G => Math.min(66, G.P * .31), HIGH = G => PEG(G) * .4, DECK = 20;      // how wide a peg is, how high the cords run, and how high the boxes lie
 
 /** The hollows of a row lie in twos and threes between the pegs, where none of them hides behind one. */
