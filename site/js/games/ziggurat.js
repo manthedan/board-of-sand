@@ -234,13 +234,13 @@ export default {
     const n = { c: 'brittle', a: 'glazed', b: 'glazed', o: 'glazed', g: 'plank' }[k.t] || 'block'; g.solid('ziggurat ' + n, { z: 0, color: k.tint, rim: k.t === 'a' ? BRONZE : k.t === 'b' ? SHELL : mix(k.tint, INK, .3) }); g.top = 425; g.brim = 460;
   },
   face(g, s, k) {
-    if (g.carve) { if ('cab'.includes(k.t)) g.solid('ziggurat crumb', { z: 60, s: 60, color: k.tint }); return; }      // unseen, for the dust it goes to
+    if (g.carve) { if ('cab'.includes(k.t)) g.solid('ziggurat crumb', { z: 60, s: 60, color: k.tint }); return; }      // for the dust it goes to
     g.fillStyle = k.tint; fade(g, .4, () => g.fillRect(90, 90, 820, 820)); g.beginPath(); g.roundRect(0, 0, 1000, 1000, 60); g.rect(120, 120, 760, 760); g.fill('evenodd'); if (!fine(g, 1000, 22)) return;
     if ('abo'.includes(k.t)) { g.strokeStyle = k.t === 'a' ? GOLD : SHELL; g.lineWidth = 40; g.strokeRect(90, 90, 820, 820); } if (k.t === 'c') line(g, [[1000, 250], [820, 360], [880, 600], [760, 1000]], 30, INK);
   },
   over(g, s, pal, v, now) {
     each(s, (k, c, t) => { if (t !== 'p') return; const x = mid(c), y = floor(k); if (g.carve) S(g, 'points', x, y, deep(k) + 14, BRONZE); else for (let i = -2; i <= 2; i++) poly(g, [[x + i * 13 - 7, y], [x + i * 13 + 7, y], [x + i * 13, y - 30 + abs(i) * 3]], BRONZE); });
-    const run = now - (v.tk ?? -1e9) < 90, n = s.n + (run ? s.o / MS : 0); for (const z of s.z) if (z[5]) { const [x, d] = crawl(z, n); sting(g, x, floor(z[0]), deep(z[0]) + 14, d, n * STEP, v.calm); }
+    const run = now - (v.tk ?? -1e9) < 90, n = s.n + (run ? s.o / MS : 0); for (const z of s.z) if (z[5]) { const [x, d] = crawl(z, n); sting(g, x, floor(z[0]) + 4, deep(z[0]) + 14, d, n * STEP, v.calm); }
     this.carrier(g, s, v, now, run);
     for (const b of v.bits || []) { const t = (now - b.t0) / 1000; if (t < 0 || t * 1000 > LAST) continue; const x = b.x + b.dx * t, y = b.y + b.dy * t + 460 * t * t, q = b.s * (1 - ss(.55, 1, t * 1000 / LAST)); if (q < .6) continue; if (g.carve) S(g, 'crumb', x, y, b.z, b.c, null, { s: q, turn: b.a + t * 7 }); else disc(g, x, y, q * .42, b.c); }
     const am = v.gift && now - v.gift.t0; if (am >= 0 && am < 520) { const p = am / 520, e = ss(.35, 1, p), x = v.gift.x + (s.x - v.gift.x) * e, y = v.gift.y - 74 * sin(min(1, p * 1.7) * PI / 2) * (1 - e) + (s.y - 40 - v.gift.y) * e; this.charm(g, x, y, deep(level(s)) + 48, 1.5 - .5 * e); }
