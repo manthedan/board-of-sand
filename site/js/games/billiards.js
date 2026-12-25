@@ -5,13 +5,13 @@ import { place, raised } from '../stage/place.js';
 
 export const R = 48, L = 68, E = 932, T = 202, D = 930;      // a ball; where the noses of the cushions stand: left, right, top, bottom
 const DT = 4, DRAG = .00068, STOP = .00017, SOFT = .30, HARD = 2.6;      // a step; what the cloth takes away, of what there is and always; the gentlest and the hardest push, in units a millisecond
-const HOME = [500, 800], PULL = 290, DEAD = 16, H = R / Math.SQRT2;      // where the white ball begins; how far to pull for all your strength, and how far for nothing; half a cell: the square that fits into a ball
+const HOME = [500, 800], PULL = 290, DEAD = 16, H = R;      // where the white ball begins; how far to pull for all your strength, and how far for nothing; half a cell
 const TAU = Math.PI * 2, { hypot, sqrt, atan2, sin, cos, abs, min, max } = Math;
 
 /* ---------- the table ---------- */
 /** How far the corners are open, along both sides, and half of what is open in the middle: wide, fair, narrow. */
 export const MOUTH = [[126, 84], [110, 76], [100, 70]];
-export const HOLES = [[L - 1, T - 1], [500, T - 17], [E + 1, T - 1], [L - 1, D + 1], [500, D + 17], [E + 1, D + 1]], DEEP = [66, 60, 66, 66, 60, 66];      // the six mouths, and how near a ball may come
+export const HOLES = [[L - 1, T - 1], [500, T - 14], [E + 1, T - 1], [L - 1, D + 1], [500, D + 14], [E + 1, D + 1]], DEEP = [66, 58, 66, 66, 58, 66];      // the six mouths, and how near a ball may come
 const LIPS = HOLES.map(([x, y], i) => [x + (x < 500 ? 22 : x > 500 ? -22 : 0), y + (i % 3 === 1 ? (y < 500 ? 14 : -14) : y < 500 ? 22 : -22)]);      // where to send a ball that should go in
 /** The six cushions, each with its nose and the two cheeks beside the mouths: [ax, ay, bx, by, nx, ny, length]; and their corners. */
 export const CUSHIONS = MOUTH.map(([m, w]) => {
@@ -93,15 +93,16 @@ const spare = (n, hard) => n + Math.round(hard < .3 ? lerp(8, 4, hard / .3) : le
 export const STONES = [M.shell, M.lapis, M.carnelian, M.malachite, M.jasper, M.turquoise, M.amethyst, M.rose];
 const NAMES = ['white', 'lapis', 'carnelian', 'malachite', 'jasper', 'turquoise', 'amethyst', 'rose'], BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), BRASS = mix(M.gold, M.shell, .3), FIRE = mix(M.jasper, M.shell, .45);
 const FACING = [.75, .5, .25, 1.25, 1.5, 1.75].map(a => a * Math.PI);
-export const cup = (n, k) => [500 + (k - (n - 1) / 2) * 112, 77], cups = s => s.b.length - 1;
+export const SHELF = 32;      // how high the potted ones lie
+export const cup = (n, k) => [500 + (k - (n - 1) / 2) * 112, 72], cups = s => s.b.length - 1;
 const wick = (s, i, n = max(s.most, s.left)) => { const a = Math.ceil(n / 2), l = i < a, k = l ? a - 1 - i : i - a, d = min(43, 270 / max(1, a - 1)); return [500 + (l ? -1 : 1) * (84 + k * d), 978]; };      // in two rows, to the left and to the right of the mouth in the middle
 const SINK = 340, RUN = 720, CHUTE = 72;      // how long a ball takes to go down, and to run along the shelf to its cup
 /** How it lies in the hand of the clock: where a ball is to be seen, how high, and whether it is on its way. */
 function where(s, v, now, i) {
   const at = s.in.indexOf(i), f = v.fall?.[i], t = f ? now - f.t0 - f.go : 1e9;
   if (at >= 0) {
-    const [cx, cy] = cup(cups(s), at); if (!(t >= -(f?.go ?? 0) && t < SINK + RUN) || v.calm) return [cx, cy, 0]; if (t < 0) { const q = ss(0, 1, 1 + t / f.go) , [lx, ly] = LIPS[f.h]; return [lerp(f.sx, lx, q), lerp(f.sy, ly, q), 0, 1]; } if (t < SINK) { const [hx, hy] = HOLES[f.h], q = t / SINK; return [lerp(f.x, hx, easeOut(q)), lerp(f.y, hy, easeOut(q)), -170 * q * q, 1]; }
-    const q = (t - SINK) / RUN; return q < .2 ? [CHUTE, cy, -120 * (1 - q * 5), 1] : [lerp(CHUTE, cx, easeOut((q - .2) / .8)), cy, 0, 1];
+    const [cx, cy] = cup(cups(s), at); if (!(t >= -(f?.go ?? 0) && t < SINK + RUN) || v.calm) return [cx, cy, SHELF]; if (t < 0) { const q = ss(0, 1, 1 + t / f.go) , [lx, ly] = LIPS[f.h]; return [lerp(f.sx, lx, q), lerp(f.sy, ly, q), 0, 1]; } if (t < SINK) { const [hx, hy] = HOLES[f.h], q = t / SINK; return [lerp(f.x, hx, easeOut(q)), lerp(f.y, hy, easeOut(q)), -170 * q * q, 1]; }
+    const q = (t - SINK) / RUN; return q < .2 ? [CHUTE, cy, SHELF - 130 * (1 - q * 5), 1] : [lerp(CHUTE, cx, easeOut((q - .2) / .8)), cy, SHELF, 1];
   }
   const b = s.b[i], up = i ? v.up?.[i] : v.back; if (up !== undefined && !v.calm) { const q = (now - up) / 420; if (q < 0 && q > -2) return [b[0], b[1], 150, 1]; if (q >= 0 && q < 1) return [b[0], b[1], 150 * (1 - q) * (1 - q) * abs(cos(q * 4.6)), 1]; }
   const k = s.go && now - (v.tk ?? -1e9) < 90 ? s.t : 0; return [b[0] + b[2] * k, b[1] + b[3] * k, 0];
@@ -153,9 +154,9 @@ export default {
   slots(s, pal, v, now) {
     return s.b.map((b, i) => { const [x, y, z, way] = where(s, v || {}, now, i), c = i ? s.c[i - 1] : 0; return { id: 'b' + i, x: clamp(x - H, 0, 1000 - 2 * H), y: clamp(y - H, 0, 1000 - 2 * H), s: 2 * H, tint: STONES[c], enter: 'none', label: i ? `the ${NAMES[c]} ball` : 'the white ball', i, z, X: x, way, dim: way || s.go ? .85 : 1 }; });
   },
-  relief: { inset: .66, few: true },
+  relief: { inset: .5, few: true },
   slot3(THREE, k, m, s, v, now) {
-    const X = place(THREE, m, (raised(v, k.id) * k.s + k.z) / 1000), q = lying(s, v, now, k.i), h = B * R / H / 1000; X.elements[12] = k.X / 1000 - .5; if (q === UP) return X;
+    const X = place(THREE, m, (raised(v, k.id) * k.s + k.z) / 1000), q = lying(s, v, now, k.i), h = .5; X.elements[12] = k.X / 1000 - .5; if (q === UP) return X;
     return X.multiply(new THREE.Matrix4().makeTranslation(0, 0, h)).multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...q))).multiply(new THREE.Matrix4().makeTranslation(0, 0, -h));
   },
   /** A finger on a ball: the ball, not a square. The white one is for pulling, so nobody falls into it by waiting. */
@@ -179,15 +180,15 @@ export default {
     const lit = v.lit && now - v.lit.t0 < 700 && now >= v.lit.t0 ? v.lit : null, see = this.goal(s, v, now);
     g.solid('billiards table', { z: 0, color: mix(M.bitumen, pal.bg, .3), rim: pal.tint }); g.solid('billiards rail ' + s.k, { z: 0, color: mix(M.carnelian, M.bitumen, .45), rim: BRASS });
     HOLES.forEach(([x, y], i) => g.solid(i % 3 === 1 ? 'billiards mid' : 'billiards mouth', { x, y, s: 100, z: 0, turn: FACING[i], color: BRONZE, glow: lit?.h === i ? 1.6 * (1 - (now - lit.t0) / 700) : see === i ? .5 : 0 }));
-    const n = cups(s); for (let i = 0; i < n; i++) { const [x, y] = cup(n, i); g.solid('billiards cup', { x, y, s: 88, z: 0, color: BRONZE }); }
+    const n = cups(s); for (let i = 0; i < n; i++) { const [x, y] = cup(n, i); g.solid('billiards cup', { x, y, s: 88, z: SHELF, color: BRONZE }); }
     const N = max(s.most, s.left); for (let i = 0; i < N; i++) { const [x, y] = wick(s, i), on = i < s.left; g.solid('billiards lamp', { x, y, s: 34, z: 58, color: BRASS }); if (on) g.solid('flame', { x, y, s: 40, z: 66, color: FIRE }); }
   },
   cell(g, s, k, pal, v) {
-    if (g.carve) { const S = B * R / H; g.solid('billiards ball', { s: S, z: 0, color: k.tint, rim: k.i ? BRASS : BRONZE }); g.top = S * .866; g.brim = S * .872; return; }
-    disc(g, 500, 500, 707, mix(k.tint, M.bitumen, .45)); disc(g, 500, 500, 660, k.tint);
+    if (g.carve) { g.solid('billiards ball', { z: 0, color: k.tint, rim: k.i ? BRASS : BRONZE }); g.top = 866; g.brim = 872; return; }
+    disc(g, 500, 500, 500, mix(k.tint, M.bitumen, .45)); disc(g, 500, 500, 468, k.tint);
   },
   face(g, s, k, pal) {
-    if (g.carve) return; const c = k.tint; fade(g, .55, () => disc(g, 500, 500, 640, c)); ring(g, 500, 500, 675, 60, mix(c, M.bitumen, .35)); if (fine(g, 1000, 16)) ring(g, 500, 500, 560, 36, k.i ? mix(c, M.shell, .5) : M.jasper); if (fine(g, 1000, 24)) disc(g, 300, 250, 90, mix(c, M.shell, .7));
+    if (g.carve) return; const c = k.tint; fade(g, .55, () => disc(g, 500, 500, 455, c)); ring(g, 500, 500, 478, 42, mix(c, M.bitumen, .35)); if (fine(g, 1000, 16)) ring(g, 500, 500, 396, 26, k.i ? mix(c, M.shell, .5) : M.jasper); if (fine(g, 1000, 24)) disc(g, 350, 310, 64, mix(c, M.shell, .7));
   },
   /** At the gentlest the mouth into which it will go is lit before you let go. */
   goal(s, v, now) { if (s.go || !s.p || s.k) return -1; const o = this.look(s, v); return o.into ?? -1; },
@@ -195,17 +196,17 @@ export default {
   over(g, s, pal, v, now) {
     const c = v.cue, t = c ? now - c.t0 : 1e9, [wx, wy] = s.b[0];
     if (t >= 0 && t < 300 && !v.calm) this.stick(g, c.x, c.y, c.a, lerp(R + 14 + c.f * 150, R - 4, min(1, t / 45)), 1 - ss(150, 300, t));
-    if (s.go || this.status(s) || g.px < .3) return; const o = this.look(s, v), on = s.p, d = 26, dot = (x, y, r, col, glow) => { if (g.carve) { g.at(R * .7, 5); g.glow = glow; disc(g, x, y, r, col); g.glow = 0; g.at(); } else disc(g, x, y, r, col); };
+    if (s.go || this.status(s) || g.px < .3) return; const o = this.look(s, v), on = s.p, d = 26, dot = (x, y, r, col, glow) => { if (g.carve) { g.at(1, 5); g.glow = glow; disc(g, x, y, r, col); g.glow = 0; g.at(); } else disc(g, x, y, r, col); };
     let walk = R + 12, more = 900; for (let i = 0; i + 1 < o.way.length; i++) { const [x, y] = o.way[i], [X, Y] = o.way[i + 1], l = hypot(X - x, Y - y); for (; walk < l - (i + 2 === o.way.length && o.hit ? R : 0) && more > 0; walk += d, more -= d) dot(lerp(x, X, walk / l), lerp(y, Y, walk / l), on ? 5.5 : 4, on ? M.gold : BRASS, on ? .9 : .25); walk -= l; if (walk < 0) walk = 8; }
     if (o.hit) {
-      const [x, y] = o.way.at(-1), col = on ? M.gold : BRASS; if (g.carve) { g.at(R * .7, 4); g.glow = on ? .7 : .2; } ring(g, x, y, R - 3, on ? 4 : 3, col); if (g.carve) { g.glow = 0; g.at(); }
+      const [x, y] = o.way.at(-1), col = on ? M.gold : BRASS; if (g.carve) g.solid('billiards ghost', { x, y, s: 2 * R, z: 1, color: col, glow: on ? .9 : .25 }); else ring(g, x, y, R - 3, on ? 4 : 3, col);
       const long = [620, 250, 120][s.k], l = min(long, max(0, hypot(o.end[0] - o.x, o.end[1] - o.y))); for (let q = R + 14; q < l; q += d) dot(o.x + o.dx * q, o.y + o.dy * q, (on ? 5.5 : 4) * (1 - .5 * q / long), on ? M.shell : BRASS, on ? .7 : .2);
     }
     if (on) this.stick(g, wx, wy, s.a, R + 14 + s.f * 150, 1);
   },
   /** The rod: its tip so far behind the middle of the ball. */
   stick(g, x, y, a, far, much) {
-    if (much < .01) return; const u = -sin(a), w = cos(a), l = 430; if (g.carve) { g.solid('billiards rod', { x: x + u * far, y: y + w * far, s: l * (.9 + .1 * much), z: R * .9 + (1 - much) * 60, turn: Math.PI - a, tilt: .09, color: mix(M.jasper, M.bitumen, .35), rim: BRASS }); return; }
+    if (much < .01) return; const u = -sin(a), w = cos(a), l = 430; if (g.carve) { g.solid('billiards rod', { x: x + u * far, y: y + w * far, s: l * (.9 + .1 * much), z: R + (far - R) * .22 + (1 - much) * 60, turn: Math.PI - a, tilt: .217, color: mix(M.jasper, M.bitumen, .35), rim: BRASS }); return; }
     fade(g, much, () => { line(g, [[x + u * far, y + w * far], [x + u * (far + l), y + w * (far + l)]], 15, mix(M.jasper, M.bitumen, .3)); line(g, [[x + u * far, y + w * far], [x + u * (far + 24), y + w * (far + 24)]], 15, BRASS); });
   },
 
