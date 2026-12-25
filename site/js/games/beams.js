@@ -219,14 +219,14 @@ export default {
     g.at(0, 32); g.fillStyle = L.wall; g.beginPath(); g.moveTo(4, 4); g.lineTo(996, 4); g.lineTo(996, 996); g.lineTo(4, 996); g.closePath(); for (let q = 0; q < 4; q++) for (let j = 0; j < side.length; j++) { let [x, y] = side[j]; for (let t = 0; t < q; t++) [x, y] = [1000 - y, x]; q || j ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fill('evenodd'); g.at();
     const [x, y] = G.at(s.at % s.n + .5 - DX[s.d] * .5, ((s.at / s.n) | 0) + .5 - DY[s.d] * .5), k = Math.min(G.s, 135); for (const [m, color, glow] of [['gate', mix(L.wall, L.post, .16), 0], ['day', SUN, 2.6]]) g.solid('beams ' + m, { x: x - DX[s.d] * PAD * .52, y: y - DY[s.d] * PAD * .52, s: k, z: 2, turn: WAY[s.d], color, glow });
   },
-  cell(g, s, slot) { tile(g, 0, 0, 1000, 1000, slot.tint, +slot.id.slice(1), 60); },
+  cell(g, s, slot) { tile(g, 0, 0, 1000, 1000, g.carve ? slot.tint : mix(slot.tint, M.bitumen, .46), +slot.id.slice(1), 60); },
   face(g, s, slot, pal, v, now = 0) {
     const i = +slot.id.slice(1), k = s.c[i], f = flow(s, v, now), L = look(pal), on = f.hit[i] >= 0 && now >= f.hit[i]; if (k === '.' && !s.two) return;
     const rod = this.shaft(s, i); if (rod && !g.carve) { const [a, b] = rod, P = [[500, 500], [500 + DX[a] * 516, 500 + DY[a] * 516]], Q = [[500, 500], [500 + DX[b] * 516, 500 + DY[b] * 516]]; for (const [w, c] of [[104, M.bitumen], [66, L.shaft]]) { line(g, P, w, c, 'butt'); if (b >= 0) line(g, Q, w, c, 'butt'); } }
     if (g.carve) return this.laid(g, s, i, k, f, L, v, now, on); if (k === '.') return;
     if (k === 'm') {
       const a = angle(s.m[i]) + lean(f, i, now) * (s.m[i] ? -1 : 1) + shake(v, i, now), stuck = s.f[i] === STUCK, big = fine(g, 100, 3); if (s.f[i] === SET) nails(g, L);
-      disc(g, 500, 500, 300, mix(L.floor, M.bitumen, .42)); if (big) ring(g, 500, 500, 262, 20, stuck ? L.rust2 : L.bronze2); plate(g, a, 176, M.bitumen); plate(g, a, 122, stuck ? L.rust : L.bronze2); plate(g, a, 58, stuck ? L.rust2 : on ? SUN : L.bronze);
+      disc(g, 500, 500, 300, mix(L.floor, M.bitumen, .42)); if (big) ring(g, 500, 500, 262, 20, stuck ? L.rust2 : L.bronze2); const far = fine(g, 1000, 36) ? 1 : 1.7; plate(g, a, 176 * far, M.bitumen); plate(g, a, 122 * far, stuck ? L.rust : L.bronze2); plate(g, a, 58 * far, stuck ? L.rust2 : on ? SUN : L.bronze);
       if (stuck) for (const [x, y, r] of [[330, 340, 82], [640, 400, 62], [420, 640, 70], [680, 660, 88], [520, 500, 58]]) disc(g, x, y, r, x > 500 ? L.rust : mix(L.rust, M.shell, .2)); return;
     }
     if (isEye(k)) return eyeFlat(g, L, HUE[k] || 0, wide(f, i, now), LIGHTS[HUE[k] || 0]);
@@ -276,7 +276,7 @@ export default {
   over(g, s, pal, v, now = 0) {
     const G = geom(s), f = flow(s, v, now), L = look(pal), mid = i => { const [x, y] = G.at(i % s.n + .5, ((i / s.n) | 0) + .5); return [x, y]; };
     if (g.carve) return this.shine(g, s, f, G, mid, now);
-    for (const [w, a, c] of [[.34, .13, 0], [.19, .26, 0], [.085, .95, .35]]) for (const r of [...f.gone, ...f.runs]) {
+    const far = fine(g, G.s, 36) ? 1 : 1.9; for (const [w, a, c] of [[.34, .13, 0], [.19, .26, 0], [.085 * far, .95, .35]]) for (const r of [...f.gone, ...f.runs]) {
       const [p, q] = extent(f, r, now); if (q <= p) continue; const [x, y] = this.start(s, r, G, mid), cut = r.a < 0 ? .5 - PAD / G.s : 0, end = r.b < 0 ? .5 : 0, u = Math.max(p, cut), t = Math.min(q, r.len - end); if (t <= u) continue;
       fade(g, a, () => line(g, [[x + DX[r.d] * u * G.s, y + DY[r.d] * u * G.s], [x + DX[r.d] * t * G.s, y + DY[r.d] * t * G.s]], w * G.s, c ? mix(LIGHTS[r.hue], M.shell, c) : LIGHTS[r.hue], 'butt'));
     }

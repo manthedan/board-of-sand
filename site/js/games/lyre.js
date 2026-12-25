@@ -150,7 +150,7 @@ export default {
   face(g, s, slot, pal, v, now = 0) {
     const k = +slot.id.slice(1), e = shine(v, k, now), lure = calls(s, v) === k, bad = v?.bad?.k === k && now - v.bad.t < 700, c = bad ? mix(HUES[k], M.bitumen, .5) : mix(LIGHT[k], M.shell, .25 + .4 * e), mine = s.h < 0 && s.l > 0, on = Math.max(e, lure ? .8 : 0);
     const h = (BOX + 9) / slot.s * 1000; if (g.carve) { g.at(h, 34); g.glow = on * 2.4; } const edge = on > .05 ? LIGHT[k] : mine ? mix(M.shell, slot.tint, .25) : mix(slot.tint, M.bitumen, .45); g.strokeStyle = edge; g.lineWidth = 46; rr(g, 46, 46, 908, 908, 60); g.stroke();
-    if (owns(s, k)) { if (g.carve) g.glow = 0; for (const [x, y] of [[120, 120], [880, 120], [120, 880], [880, 880]]) { if (g.carve) { g.solid('bead', { x, y, z: h, s: 190, color: M.shell }); g.solid('bead', { x, y, z: h + 40, s: 120, color: M.lapis }); } else { disc(g, x, y, 78, M.shell); disc(g, x, y, 48, M.lapis); } } }
+    if (owns(s, k)) { if (g.carve) g.glow = 0; for (const [x, y] of [[120, 120], [880, 120], [120, 880], [880, 880]]) { if (g.carve) g.solid('bead', { x, y, z: h - 20, s: 200, color: M.gold }); else { disc(g, x, y, 78, M.gold); disc(g, x, y, 34, M.bitumen); } } }
     if (g.carve) { g.at(h, 52); g.glow = on * 2.2; g.top = h + 60; } wedges(g, k, k === s.x ? mix(HUES[k], M.bitumen, .5) : c, 1); if (g.carve) { g.at(); g.glow = 0; }
   },
   over(g, s, pal, v = {}, now = 0) {
@@ -164,13 +164,13 @@ export default {
     if (g.carve && v.ring) g.solid('lyre ring', { x: 500, y: 500, s: 1000, z: 140, color: M.gold, glow: v.ring / 1000 });
   },
   yoke(g, L, s, T) {
-    if (g.carve) { g.solid('lyre yoke', { x: 500, y: TOP, s: 1000, z: UP - 4, color: L.wood2, rim: M.gold }); for (let k = 0; k < s.n; k++) g.solid('lyre spool', { x: T(k), y: TOP, s: 112, z: UP - 4, color: mix(HUES[k], M.shell, .12), rim: L.inlay, turn: k === s.x ? .3 : 0 }); return; }
-    line(g, [[14, TOP], [986, TOP]], 46, L.wood2); line(g, [[14, TOP], [60, TOP]], 50, M.gold); line(g, [[940, TOP], [986, TOP]], 50, M.gold); for (let k = 0; k < s.n; k++) { g.fillStyle = LIGHT[k]; g.fillRect(T(k) - 20, TOP - 27, 40, 54); if (fine(g, 20, 8)) { g.fillStyle = L.pitch; for (const d of [-9, 5]) g.fillRect(T(k) + d, TOP - 27, 4, 54); } }
+    if (g.carve) { g.solid('lyre yoke', { x: 500, y: TOP, s: 1000, z: UP - 4, color: L.wood2, rim: M.gold }); for (let k = 0; k < s.n; k++) g.solid('lyre spool', { x: T(k), y: TOP, s: 112, z: UP - 4, color: owns(s, k) ? M.gold : mix(HUES[k], M.shell, .12), rim: L.inlay, turn: k === s.x ? .3 : 0 }); return; }
+    line(g, [[14, TOP], [986, TOP]], 46, L.wood2); line(g, [[14, TOP], [60, TOP]], 50, M.gold); line(g, [[940, TOP], [986, TOP]], 50, M.gold); for (let k = 0; k < s.n; k++) { g.fillStyle = owns(s, k) ? M.gold : LIGHT[k]; g.fillRect(T(k) - 20, TOP - 27, 40, 54); if (fine(g, 20, 8)) { g.fillStyle = L.pitch; for (const d of [-9, 5]) g.fillRect(T(k) + d, TOP - 27, 4, 54); } }
   },
   /** The tune, as long as it is: what you have played, what this round asks for, what is still to come. */
   beads(g, s, L, v, now) {
     const n = s.c.length, d = Math.min(58, 430 / n), x0 = 342, y = 920; for (let i = 0; i < n; i++) { const x = x0 + i * d, got = s.h < 0 ? i < s.i : i < s.h, r = d * .36, c = got ? (s.h < 0 ? LIGHT[+s.c[i]] : L.inlay) : L.pitch;
-      if (g.carve) { g.at(BOX, 6); disc(g, x, y, r + 4, i < s.at ? L.inlay : L.wood2); g.at(BOX + 6, 3); disc(g, x, y, r, L.pitch); if (i < s.at) g.solid('bead', { x, y, z: BOX + 4, s: r * 2.5, color: got ? c : mix(L.inlay, L.pitch, .3), glow: got ? 1.3 : 0 }); g.at(); }
+      if (g.carve) { g.at(BOX, 6); disc(g, x, y, r + 4, i < s.at ? L.inlay : L.wood2); g.at(BOX + 6, 3); disc(g, x, y, r, L.pitch); if (i < s.at) g.solid('bead', { x, y, z: BOX + 4, s: r * 2.5, color: got ? c : mix(L.inlay, L.pitch, .3), glow: got ? .85 : 0 }); g.at(); }
       else { disc(g, x, y, r + 4, i < s.at ? L.inlay : L.wood2); disc(g, x, y, r, c); } }
   },
   lamps(g, s, L, v, now) {
