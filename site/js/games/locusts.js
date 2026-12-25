@@ -1,6 +1,6 @@
 // Locusts. A swarm over the barley, and one slinger under it.
 // Time goes in steps of four milliseconds and what is left over is kept, so a slow screen and a fast one see the same swarm.
-import { M, clamp, lerp, ss, tray, tile, disc, ring, line, poly, mix, shade, fine, fade, rr } from '../lib.js';
+import { M, clamp, lerp, ss, tray, tile, disc, ring, line, poly, mix, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
 
 const DT = 4, N = 8;      // one step of time; ears of barley

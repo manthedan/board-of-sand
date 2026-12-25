@@ -6,7 +6,7 @@ import { place, raised } from '../stage/place.js';
 const DT = 4, TAU = Math.PI * 2, { sin, cos, atan2, hypot, abs, min, max, round, exp, sqrt } = Math;
 const SIDE = 52, SIZE = [204, 138, 90], ROCK = [110, 74, 48], WORTH = [4, 2, 1], MOST = 14;      // the rim; how large the boards in the rocks are, and the rocks themselves; how many small ones are in each; how many there may be at once
 const BOAT = 25, DOME = 47, FAST = .37, HOLD = 74, REACH = 215;      // the boat and its shield; how fast it sails; how near a finger only turns it, and from where on it goes at full sail
-const SHOT = .98, FAR = 540, RATE = 300, BALL = 8;      // what it slings: units a millisecond, how long it flies, one every so many, how large
+const SHOT = .98, FAR = 540, RATE = 325, BALL = 8;      // what it slings: units a millisecond, how long it flies, one every so many, how large
 const SOFT = 320, GONE = 1000, GUARD = 2200, LAST = 1700;      // milliseconds: a new piece harms nobody; before the next boat comes; its shield; how long what has happened is still to be seen
 const span = (rng, a, b) => a + (b - a) * rng.f(), wrap = a => a - TAU * round(a / TAU), alive = s => !s.wait, over = s => !s.rocks.length || !s.boats;
 /** Luck that lies in the state itself: the same night does the same thing every time. */
@@ -158,7 +158,7 @@ export default {
   keys: ['left', 'right', 'up', 'down', 'space', 'enter'], press: true, drag: true, noTween: true, cap: .8,
 
   init(rng, { hard }) {
-    const big = hard < .12 ? 2 : hard < .28 ? 3 : 4, all = hard < .62 ? 4 : 5, s = { k: rng.int(SKY.length), rocks: [], all: 0, boats: 3, x: 500, y: 500, dx: 0, dy: 0, a: -1.5708, sh: 0, wait: 0, bolts: [], load: 0, v: round(lerp(.7, 2.0, hard ** .85) * 100) / 100, eye: round(lerp(.36, .08, sqrt(hard)) * 100) / 100, t: 0, go: 0, c: 0, last: 0, id: 0, tap: null, r: rng.int(1e9) }, turn = rng.f() * 1.2 - .6;
+    const big = hard < .12 ? 2 : hard < .28 ? 3 : 4, all = hard < .5 ? 4 : 5, s = { k: rng.int(SKY.length), rocks: [], all: 0, boats: 3, x: 500, y: 500, dx: 0, dy: 0, a: -1.5708, sh: 0, wait: 0, bolts: [], load: 0, v: round(lerp(.7, 2.0, hard ** .85) * 100) / 100, eye: round(lerp(.36, .08, sqrt(hard)) * 100) / 100, t: 0, go: 0, c: 0, last: 0, id: 0, tap: null, r: rng.int(1e9) }, turn = rng.f() * 1.2 - .6;
     for (let i = 0; i < all; i++) { const z = i < big ? 0 : 1, a = turn + (i + .5) * TAU / all + span(rng, -.16, .16), q = SIDE + ROCK[z] + 8, h = a + (rng.chance(.5) ? 1 : -1) * span(rng, 1.1, 2.0), v = drift(s, z); s.rocks.push({ i: ++s.id, z, x: clamp(500 + cos(a) * 375, q, 1000 - q), y: clamp(500 + sin(a) * 375, q + ROCK[z] * .24, 1000 - q), dx: cos(h) * v, dy: sin(h) * v, a: span(rng, -.35, .35), w: (rng.chance(.5) ? 1 : -1) * span(rng, .00012, .0004), t: rng.int(TINT.length) }); }
     s.all = s.rocks.reduce((n, r) => n + WORTH[r.z], 0); tidy(s); return s;
   },
