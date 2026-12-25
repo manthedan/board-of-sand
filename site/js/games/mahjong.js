@@ -1,6 +1,6 @@
 // Mahjong, the solitaire: a stepped pyramid of bone tiles, taken down two alike at a time.
 // A tile keeps its number and its sign for life; what changes is where it lies.
-import { M, tray, disc, ring, line, poly, rr, rosette, mix, shade, fine, fade, clamp, lerp, easeOut } from '../lib.js';
+import { M, Rng, tray, disc, ring, line, poly, rr, rosette, mix, shade, fine, fade, clamp, lerp, easeOut } from '../lib.js';
 import { place, raised, settle } from '../stage/place.js';
 
 /* ---------- the stones ----------
@@ -20,6 +20,7 @@ const SHAPES = [
   ['112211/123321/123321/112211', '122221/123321/122221/011110', '222222/222222/122221/011110'], // 36 to 40
   ['122221/123321/134431/122221', '111111/122221/233332/122221/111111', '012210/123321/134431/123321/001100'],   // 48
 ];
+const LETTERS = 'drfmsehbozwkp';                                // the signs, see below
 const LAYER = 6;                                                // seen from above, each layer lies this much further to the upper left
 const field = s => { const P = Math.min(900 / s.w, 846 / s.h, 190); return { P, T: P - 3 * LAYER - 3, ox: 500 - s.w * P / 2, oy: 524 + Math.min(24, (846 - s.h * P) / 4) - s.h * P / 2 }; };      // a little low, because the pyramid rises towards the back
 const cellOf = p => p >> 3, layerOf = p => p & 7;
@@ -47,42 +48,45 @@ function locked(s, up) {
   }
   return rest ? h : null;
 }
-/** A way to clear the board, as the first two tiles to take. null: there is none. undefined: not found in `most` steps. */
-function solve(s, up, most) {
+/** A way to clear the board, as the cells to take from, two by two. null: there is none. undefined: not found in `most` steps. rng: a little chance in the order things are tried. */
+function solve(s, up, most, rng) {
   if (locked(s, up)) return null;
-  const h = up.map(u => u.length), w = s.w, dead = new Set(), cells = h.map((_, c) => c).filter(c => h[c] !== undefined && up[c]), n = {}; let steps = 0, first = null, out = false;
+  const h = up.map(u => u.length), w = s.w, dead = new Set(), cells = h.map((_, c) => c).filter(c => h[c] !== undefined && up[c]), n = {}, trail = []; let steps = 0, out = false;
   for (const c of cells) for (const i of up[c]) n[s.g[i]] = (n[s.g[i]] || 0) + 1;
   const top = c => s.g[up[c][h[c] - 1]];
-  const go = (rest, deep) => {
+  const go = rest => {
     if (!rest) return true; if (++steps > most) { out = true; return false; }
     const f = {}; for (const c of cells) if (opens(h, w, c)) (f[top(c)] ||= []).push(c);
     const pairs = [];
     for (const g in f) {
       const l = f[g]; if (l.length < 2) continue;
       if (l.length === n[g]) {                                 // all there are lie open: taking them can do no harm
-        if (!deep) first = [l[0], l[1]];
-        for (const c of l) h[c]--; n[g] = 0; const ok = go(rest - l.length, deep + 1); if (ok) return true; for (const c of l) h[c]++; n[g] = l.length; return false;
+        for (const c of l) h[c]--; n[g] = 0; if (go(rest - l.length)) { for (let i = l.length; i; i -= 2) trail.push([l[i - 2], l[i - 1]]); return true; } for (const c of l) h[c]++; n[g] = l.length; return false;
       }
-      for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) pairs.push([l[a], l[b], worth(h, w, l[a]) + worth(h, w, l[b]), g]);
+      for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) pairs.push([l[a], l[b], worth(h, w, l[a]) + worth(h, w, l[b]) + (rng ? rng.f() * 7 : 0), g]);
     }
     if (!pairs.length) return false;
     const key = String.fromCharCode(...cells.map(c => 48 + h[c])); if (dead.has(key)) return false;
     pairs.sort((a, b) => b[2] - a[2]);
     for (const [a, b, , g] of pairs) {
-      h[a]--; h[b]--; n[g] -= 2; if (!deep) first = [a, b]; if (go(rest - 2, deep + 1)) return true; h[a]++; h[b]++; n[g] += 2; if (out) return false;
+      h[a]--; h[b]--; n[g] -= 2; if (go(rest - 2)) { trail.push([a, b]); return true; } h[a]++; h[b]++; n[g] += 2; if (out) return false;
     }
     dead.add(key); return false;
   };
-  if (go(left(s), 0)) return first && first.map(c => up[c][up[c].length - 1]);
+  if (go(left(s))) return trail.reverse();
   return out ? undefined : null;
 }
 /** What it opens to take the top tile from cell c: tall piles and long rows first. */
 const worth = (h, w, c) => { const k = h[c], x = c % w; let v = k * 3; if (k > 1) v += 1; if (x && height(h, c - 1) >= k) v += 2; if (x < w - 1 && height(h, c + 1) >= k) v += 2; return v; };
 const STEPS = 260, known = new Map();
 /** The next good pair, remembered: null when it cannot be done any more, undefined when nobody can tell. */
-function way(s) {
-  const key = s.g + s.p.join() + '/' + s.off.join(); let r = known.get(key);
-  if (r === undefined) { r = { way: solve(s, piles(s), STEPS) }; if (known.size > 80) known.clear(); known.set(key, r); }
+function way(s, more) {
+  const keyOf = s => s.g + s.p.join() + '/' + s.off.slice().sort().join(), key = keyOf(s), up = piles(s); let r = known.get(key);
+  if (!r) { if (known.size > 160) known.clear(); const path = solve(s, up, STEPS); known.set(key, r = { way: path && path[0].map(c => up[c].at(-1)) }); }
+  if (more && r.way === undefined && !r.tried) {                // for a hint it is worth another dozen tries, each a little different, and the answer is kept to its end
+    r.tried = true; let path; for (let k = 0; k < 12 && !path; k++) path = solve(s, up, STEPS, new Rng(key + k));
+    if (path) { const t = JSON.parse(JSON.stringify(s)); for (const q of path) { const u = piles(t), pair = q.map(c => u[c].at(-1)), k = keyOf(t); if (k === key) r.way = pair; else known.set(k, { way: pair }); take(t, ...pair); } }
+  }
   return r.way;
 }
 
@@ -104,16 +108,19 @@ function order(rng, w, h0, keep = []) {
 function pull(rng, f, h) { let x = rng.f() * f.reduce((a, c) => a + h[c] ** 2, 0), i = 0; while (i < f.length - 1 && (x -= h[f[i]] ** 2) > 0) i++; return f.splice(i, 1)[0]; }
 /** How often a hand that takes any pair it sees gets stuck, in n tries. */
 function risk(s, rng, n) {
-  const up = piles(s), cells = up.map((_, c) => c).filter(c => up[c]), w = s.w, sign = up.map(u => u.map(i => s.g[i])); let lost = 0;
+  const up = piles(s), W = s.w + 2, at = [], full = new Int8Array(W * s.h), sign = new Int8Array(W * s.h * 8), all = left(s), open = [], pairs = []; let lost = 0;
+  up.forEach((u, c) => { const q = (c / s.w | 0) * W + c % s.w + 1; at.push(q); full[q] = u.length; u.forEach((i, l) => { sign[q * 8 + l] = LETTERS.indexOf(s.g[i]); }); });      // with an empty cell at both ends of each row
   for (let t = 0; t < n; t++) {
-    const h = up.map(u => u.length); let rest = left(s);
-    while (rest) { const seen = {}, p = []; for (const c of cells) if (opens(h, w, c)) { const g = sign[c][h[c] - 1], l = seen[g] ||= []; for (const o of l) p.push(o, c); l.push(c); } if (!p.length) { lost++; break; } const k = rng.int(p.length / 2) * 2; h[p[k]]--; h[p[k + 1]]--; rest -= 2; }
+    const h = full.slice(); let rest = all;
+    while (rest) {
+      let m = 0, k = 0; for (const q of at) { const x = h[q]; if (x && (h[q - 1] < x || h[q + 1] < x)) { const g = sign[q * 8 + x - 1]; for (let i = 0; i < m; i += 2) if (open[i] === g) { pairs[k++] = open[i + 1]; pairs[k++] = q; } open[m++] = g; open[m++] = q; } }
+      if (!k) { lost++; break; } const i = rng.int(k / 2) * 2; h[pairs[i]]--; h[pairs[i + 1]]--; rest -= 2;
+    }
   }
   return lost / n;
 }
 /** Of a few deals the one that is about as unforgiving as it should be. */
 function best(rng, hard) { const want = hard < .12 ? 0 : lerp(.12, .97, hard); let s = null, off = 9; for (let k = 0; k < 9 && off > .07; k++) { const t = deal(rng, hard); if (!t) continue; const d = Math.abs(risk(t, rng, 8) - want); if (d < off) { off = d; s = t; } } return s; }
-const LETTERS = 'drfmsehbozwkp';
 function deal(rng, hard, lock) {
   const n = hard < .12 ? 0 : hard < .25 ? 1 : hard < .45 ? 2 : hard < .65 ? 3 : hard < .85 ? 4 : 5, rows = rng.pick(lock ? SHAPES[n].filter(x => /(^|\/)1[1-4]{3,}/.test(x)) : SHAPES[n]).split('/'), w = rows[0].length;
   const h = []; rows.join('').split('').forEach((k, c) => { if (+k) h[c] = +k; });
@@ -343,7 +350,7 @@ export default {
   },
   auto(s) {
     if (s.hit || this.status(s)) return null;
-    let pair = way(s); const up = piles(s);
+    let pair = way(s, true); const up = piles(s);
     if (!pair) { const f = freeTiles(s, up), h = up.map(u => u.length); let best = -1; pair = null; f.forEach((a, x) => f.forEach((b, y) => { if (x < y && s.g[a] === s.g[b]) { const v = worth(h, s.w, cellOf(s.p[a])) + worth(h, s.w, cellOf(s.p[b])); if (v > best) { best = v; pair = [a, b]; } } })); }
     const [a, b] = pair, tap = i => { const { P, ox, oy } = field(s), c = cellOf(s.p[i]); return { type: 'tap', slot: 't' + i, x: ox + (c % s.w + .5) * P, y: oy + ((c / s.w | 0) + .5) * P }; };
     if (s.sel === a) return tap(b); if (s.sel === b) return tap(a); return { ...tap(a), to: 't' + b };
