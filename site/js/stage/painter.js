@@ -78,7 +78,7 @@ function work() {
   const g = easel(), words = []; let hand = 'Piazzolla';
   onmessage = async ({ data: { id, n, news, face } }) => {
     if (face) hand = 'P' + id; words.push(...news); words.forEach((w, i) => { if (face || i >= words.length - news.length) words[i] = w.replace(/Piazzolla|P\d+/, hand); });      // a new name for each file: once a name has been looked for in vain, the browser never looks again
-    if (face) try { const f = new FontFace(hand, `url("${face}")`, { weight: '400 800' }); fonts.add(f); await f.load(); } catch { /* then its writing will not look like ours */ }
+    if (face) try { const f = new FontFace(hand, typeof face === 'string' ? `url("${face}")` : face, { weight: '400 800' }); fonts.add(f); await f.load(); } catch { /* then its writing will not look like ours */ }
     const p = paint(g, n, n.length, words); postMessage({ id, p }, p.map(a => a.buffer));
   };
   postMessage({ id: 0 });
@@ -100,7 +100,8 @@ export class Painter {
   /** The other thread has no letters of its own. It is given the files this page has loaded, one after another, until it writes exactly as we do; if it never does, boards with writing on them are painted here. */
   async learn() {
     await document.fonts.load('700 40px Piazzolla', '0123456789').catch(() => 0); const pen = this.pen, files = performance.getEntriesByType('resource').map(e => e.name).filter(u => /piazzolla.*\.woff2/i.test(u));
-    for (const face of [null, ...files]) {
+    for (const file of [null, ...files]) {
+      const face = file && await fetch(file).then(r => (r.ok ? r.arrayBuffer() : file), () => file);      // the letters themselves, not their address: not every browser lets that thread fetch what is kept here for a day without a network
       if (!this.up) return; pen.start(); pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, PIC, PIC); pen.px = 1; [[700, 12], [800, 21], [700, 44], [800, 90]].forEach(([weight, size], i) => text(pen, '0123456789', 128, 20 + i * 56, size, '#ece4d3', { weight }));
       const n = pen.n.slice(0, pen.end), ours = paint(this.g ||= easel(), n, n.length, pen.words)[0], theirs = await new Promise(r => this.send(n, r, face)); if (ours.every((x, i) => x === theirs[i])) { this.writes = true; return; }
     }
