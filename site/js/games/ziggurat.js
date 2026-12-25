@@ -234,7 +234,7 @@ export default {
     const n = { c: 'brittle', a: 'glazed', b: 'glazed', o: 'glazed', g: 'plank' }[k.t] || 'block'; g.solid('ziggurat ' + n, { z: 0, color: k.tint, rim: k.t === 'a' ? BRONZE : k.t === 'b' ? SHELL : mix(k.tint, INK, .3) }); g.top = 425; g.brim = 460;
   },
   face(g, s, k) {
-    if (g.carve) { if ('cab'.includes(k.t)) g.solid('ziggurat crumb', { z: 60, s: 60, color: k.tint }); return; }      // for the dust it goes to
+    if (g.carve) { if ('cab'.includes(k.t)) g.solid('ziggurat crumb', { z: 60, s: 60, color: k.tint }); return; }      // for its dust
     g.fillStyle = k.tint; fade(g, .4, () => g.fillRect(90, 90, 820, 820)); g.beginPath(); g.roundRect(0, 0, 1000, 1000, 60); g.rect(120, 120, 760, 760); g.fill('evenodd'); if (!fine(g, 1000, 22)) return;
     if ('abo'.includes(k.t)) { g.strokeStyle = k.t === 'a' ? GOLD : SHELL; g.lineWidth = 40; g.strokeRect(90, 90, 820, 820); } if (k.t === 'c') line(g, [[1000, 250], [820, 360], [880, 600], [760, 1000]], 30, INK);
   },
