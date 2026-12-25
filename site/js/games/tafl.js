@@ -134,7 +134,7 @@ function figure(g, k, pal, safe) {
 const since = (v, t0, now, T) => (v.calm || t0 === undefined ? 1 : clamp((now - t0) / T));
 
 const game = {
-  id: 'tafl', name: 'Tafl', age: 'Ireland, before 1200. How it was played, nobody wrote down', against: true, cap: .8, drag: true,
+  id: 'tafl', name: 'Tafl', age: 'Ireland, before 1200. How it was played, nobody wrote down', against: true, drag: true,
   rule: 'Bring your king to a corner. All go straight as far as they like, and whoever is caught between two of the other side is taken, the king too.',
   boonRule: 'Win inside one of theirs and it is gone, inside your own man and nobody can take him, inside the king and the ring around him opens, inside an empty cell and a man of yours stands there.',
   tween: 260, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },

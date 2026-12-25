@@ -171,7 +171,7 @@ const since = (v, t0, now, T) => (v.calm || t0 === undefined ? 1 : clamp((now - 
 const fall = t => (t >= 1 ? 0 : t < .68 ? 1 - (t / .68) ** 2 : .09 * Math.sin(Math.PI * (t - .68) / .32));
 
 const game = {
-  id: 'draughts', name: 'Draughts', age: 'The first book about it: Valencia, 1547', against: true, cap: .8, drag: true,
+  id: 'draughts', name: 'Draughts', age: 'The first book about it: Valencia, 1547', against: true, drag: true,
   rule: 'Step forward aslant, and jump over their men to take them: who can jump, must. At the far side your man is crowned and goes both ways.',
   boonRule: 'Win inside one of their men and it is gone, inside your own and he is crowned, inside an empty cell and a man of yours stands there.',
   tween: 270, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },
