@@ -86,7 +86,7 @@ function aims(s, only = -1) {
 function rest(s) { s.go = 0; s.one = 0; s.t = 0; s.shots = []; s.to = s.p; }
 
 /* ---------- looks ---------- */
-const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), BRASS = mix(M.gold, M.shell, .42), CLAY = mix(M.jasper, M.shell, .42), SKIN = mix(M.jasper, M.shell, .28), STRAW = mix(M.gold, M.jasper, .38), STALK = mix(M.gold, M.bitumen, .5), HAIR = mix(M.bitumen, M.lapis, .12), WING = mix(M.shell, M.gold, .22);
+const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), BRASS = mix(M.gold, M.shell, .42), CLAY = mix(M.jasper, M.shell, .42), SKIN = mix(M.jasper, M.shell, .28), STRAW = mix(mix(M.gold, M.shell, .6), M.bitumen, .20), STALK = mix(M.gold, M.bitumen, .3), HAIR = mix(M.bitumen, M.lapis, .12), WING = mix(M.shell, M.gold, .22), AIR = mix(mix(M.slate, M.lapis, .12), M.bitumen, .34), SOIL = mix(M.jasper, M.bitumen, .42);      // the evening over the field, and its earth
 const ROWS = [[M.malachite, M.turquoise, M.malachite, M.jasper], [M.turquoise, M.malachite, M.jasper, M.malachite], [M.malachite, M.jasper, M.turquoise, M.malachite]], QUEEN = M.carnelian;
 const hue = (s, i) => (s.w[i] > 3 ? QUEEN : ROWS[s.k][i / s.n | 0]), WREATH = 214;      // the board that is left when they have gone, in a ring of barley
 /** How a locust stands about its place: the breath that runs through the rows, the start when one beside it is hit, and the shiver of one that is about to leave. */
@@ -164,19 +164,19 @@ export default {
 
   base(g, s, pal, v, now) {
     if (g.carve) return this.base3(g, s, pal, v, now);
-    tray(g, pal); const air = mix(pal.bg, M.bitumen, .42), soil = mix(M.jasper, M.bitumen, .72); g.fillStyle = air; rr(g, 40, 40, 920, 920, 10); g.fill(); g.fillStyle = soil; g.fillRect(40, 872, 920, 88);
+    tray(g, pal); const air = AIR, soil = SOIL; g.fillStyle = air; rr(g, 40, 40, 920, 920, 10); g.fill(); g.fillStyle = soil; g.fillRect(40, 872, 920, 88);
     if (fine(g, 30, 5)) for (let i = 0; i < 4; i++) line(g, [[44, 888 + i * 20], [956, 888 + i * 20]], 4, mix(soil, M.jasper, .22));
     for (let e = 0; e < N; e++) ear2(g, earX(e), ROOT - 8, 104, wind(s, e, v, now), s.ears[e] === 1);
   },
   base3(g, s, pal, v, now) {
-    const air = mix(pal.bg, M.bitumen, .45), soil = mix(M.jasper, M.bitumen, .70); g.fillStyle = air; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
+    const air = AIR, soil = SOIL; g.fillStyle = air; g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 50', { z: 0, color: pal.bg, rim: pal.tint });
     g.solid('locusts field', { x: 500, y: 913, s: 906, z: -10, color: soil }); if (!left(s)) return;
     for (let e = 0; e < N; e++) if (s.ears[e] === 1) { const b = wind(s, e, v, now), t = v.given && v.given.e === e ? (now - v.given.t0) / 600 : 1; if (t < 1) continue; g.solid('locusts ear', { x: earX(e), y: ROOT, s: 118, z: 6, turn: -b, tilt: -.05 - .25 * Math.abs(b), color: STRAW, rim: STALK }); } else g.solid('locusts stubble', { x: earX(e), y: ROOT, s: 118, z: 6, turn: rand(e, 3) - .5, color: STALK, rim: STALK });
   },
   cell(g, s, k, pal, v = {}, now = 0) {
     if (k.wreath) {
       const n = Math.max(3, s.ears.filter(e => e).length); if (g.carve) { g.solid('locusts seat', { z: 0, color: M.gold, rim: STALK }); g.top = 60; g.brim = 80; } else tile(g, 0, 0, 1000, 1000, k.tint, 1, 70);
-      for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = 500 + Math.sin(a) * 800, y = 500 - Math.cos(a) * 800; if (g.carve) g.solid('locusts ear', { x: 500 + Math.sin(a - .42) * 830, y: 500 - Math.cos(a - .42) * 830, s: 640, z: 20, turn: -(a + 1.35), color: STRAW, rim: STALK }); else ear2(g, 500 + Math.sin(a - .42) * 830, 500 - Math.cos(a - .42) * 830, 560, a + 1.35, true); } return;
+      for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = 500 + Math.sin(a) * 800, y = 500 - Math.cos(a) * 800; if (g.carve) g.solid('locusts ear', { x: 500 + Math.sin(a - .42) * 830, y: 500 - Math.cos(a - .42) * 830, s: 640, z: 20, turn: -(a + 1.35), color: STRAW, rim: STALK }); else { g.save(); g.translate(500 + Math.sin(a - .42) * 830, 500 - Math.cos(a - .42) * 830); g.scale(5.4, 5.4); ear2(g, 0, 0, 104, a + 1.35, true); g.restore(); } } return;
     }
     if (g.carve) { g.solid('locusts tablet', { z: 0, color: k.tint, rim: k.h === 2 ? BRASS : BRONZE }); g.top = 335; g.brim = 372; return; }
     g.save(); limbs2(g, k, v, now); g.restore(); tile(g, 0, 0, 1000, 1000, k.tint, k.i, 150);
@@ -191,7 +191,7 @@ export default {
     const c = k.tint, hard = k.h === 2 || k.h > 3; fade(g, .42, () => { g.fillStyle = c; g.fillRect(130, 130, 740, 740); }); g.fillStyle = mix(c, M.bitumen, .22); g.beginPath(); g.roundRect(0, 0, 1000, 1000, 150); g.roundRect(150, 150, 700, 700, 40); g.fill('evenodd');
     if (hard) { g.strokeStyle = BRASS; g.lineWidth = 70; g.beginPath(); g.roundRect(70, 70, 860, 860, 110); g.stroke(); if (fine(g, 1000, 20)) for (const [x, y] of [[90, 90], [910, 90], [90, 910], [910, 910]]) disc(g, x, y, 80, k.h > 3 ? M.lapis : M.shell); }
     if (k.h === 3 && fine(g, 1000, 20)) line(g, [[80, 60], [200, 160], [120, 300]], 30, BRASS);
-    if (k.got) { g.save(); ear2(g, 420, 1330, 520, 1.5, true); g.restore(); }
+    if (k.got) { g.save(); g.translate(180, 1230); g.scale(6, 6); ear2(g, 0, 0, 104, 1.5, true); g.restore(); }
   },
   over(g, s, pal, v, now) {
     if (!left(s) && !v.down?.length) return; const quiet = v.calm;
@@ -203,7 +203,7 @@ export default {
     for (const b of bits(v, now)) { const p = flown(b, now); if (g.carve) g.solid('bricks shard', { x: p.x, y: p.y, s: p.s * 1.3, z: p.z * 1.4 + 30, color: b.c, turn: p.a, tilt: b.a + p.a * 1.7 }); else { const q = p.s * .6; poly(g, [0, 1, 2].map(i => [p.x + Math.cos(p.a + i * 2.1) * q, p.y - p.z * .3 + Math.sin(p.a + i * 2.1) * q]), b.c); } }
     if (!left(s)) return;
     if (v.given && now - v.given.t0 < 600 && now >= v.given.t0) { const u = (now - v.given.t0) / 600, { e, x, y } = v.given, X = lerp(x, earX(e), ss(0, 1, u)), Y = lerp(y + 40, ROOT, u * u); if (g.carve) g.solid('locusts ear', { x: X, y: Y, s: 118, z: 6 + 70 * (1 - u), turn: (1 - u) * 5, color: STRAW, rim: STALK }); else ear2(g, X, Y, 104, (1 - u) * -5, true); }
-    if (v.called !== undefined && now - v.called < 900 && now >= v.called && !quiet) { const i = s.w.findIndex(w => w > 3); if (i >= 0) { const [x, y] = home(s, i), u = (now - v.called) / 900; for (const d of [0, .3]) if (u > d) { const w = (u - d) / .7, r = 60 + 300 * w; if (g.carve) { g.at(70, 5); g.glow = 1.2 * (1 - w); } fade(g, 1 - w, () => ring(g, x, y, r, 7, mix(M.gold, M.carnelian, .4))); if (g.carve) { g.glow = 0; g.at(); } } } }
+    if (v.called !== undefined && now - v.called < 900 && now >= v.called && !quiet) { const i = s.w.findIndex(w => w > 3); if (i >= 0) { const [x, y] = home(s, i), u = (now - v.called) / 900; for (const d of [0, .3]) if (u > d) { const w = (u - d) / .7, r = Math.min(50 + 190 * w, x - 42, 958 - x); if (g.carve) { g.at(4, 3); g.glow = 1.6 * (1 - w); } fade(g, 1 - w, () => ring(g, x, y, r, 5, mix(M.gold, M.carnelian, .4))); if (g.carve) { g.glow = 0; g.at(); } } } }
     for (const [x, y] of s.shots) if (g.carve) { g.solid('locusts bullet', { x, y, s: 34, z: 62, turn: y * .05, color: CLAY }); if (!quiet) g.solid('locusts streak', { x, y: y + 16, s: 120, z: 60, color: M.shell, glow: .8 }); } else { if (fine(g, 20, 4) && !quiet) fade(g, .3, () => line(g, [[x, y + 12], [x, y + 54]], 12, M.shell)); g.fillStyle = CLAY; g.beginPath(); g.ellipse(x, y, 11, 17, 0, 0, 7); g.fill(); }
     if (!s.go && !over(s) && g.px > .3) for (let i = 0; i < 3; i++) for (const q of [-1, 1]) { const X = s.p + q * (74 + i * 26); if (g.carve) { g.at(14, 5); g.glow = .9 - i * .25; disc(g, X, STAND + 16, 6 - i, M.gold); g.glow = 0; g.at(); } else disc(g, X, STAND + 16, 7 - i * 1.4, mix(M.gold, pal.bg, i * .22)); }      // it waits: it can be led to both sides
     this.slinger(g, s, pal, v, now);
