@@ -1,8 +1,8 @@
 // The page where it is served, as a stranger finds it, on a pretended phone and a desktop: the opening by real taps, the title, the way to the well, a reload, an address that leads nowhere.
-// node tools/live.mjs [address]   Run it after every deploy.
+// node tools/live.mjs [address]   Run it after every deploy. BY=webkit: by an iPhone's engine, drawn on the processor.
 import { chromium } from 'playwright-core'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const base = path.join(os.homedir(), '.cache/ms-playwright'), dir = fs.readdirSync(base).find(d => d.startsWith('chromium-')), U = process.argv[2] || 'https://board-of-sand.pages.dev/'; let faults = 0;
-const b = await chromium.launch({ executablePath: path.join(base, dir, 'chrome-linux64/chrome'), headless: false, args: ['--headless=new', '--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-gl=angle', '--use-angle=gl-egl'] });
+const b = process.env.BY ? await (await import('./browser.mjs')).launch(process.env.BY) : await chromium.launch({ executablePath: path.join(base, dir, 'chrome-linux64/chrome'), headless: false, args: ['--headless=new', '--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-gl=angle', '--use-angle=gl-egl'] });
 for (const [n, w, h, touch] of [['phone', 390, 844, true], ['desktop', 1440, 900, false]]) {
   const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch }), p = await c.newPage(), bad = [], hosts = new Set(); let bytes = 0;
   p.on('console', m => { if (/error|warning/.test(m.type()) && !/preloaded using link preload/.test(m.text())) bad.push(m.text().slice(0, 300)); }); p.on('pageerror', e => bad.push(String(e))); p.on('requestfailed', r => bad.push('failed ' + r.url())); p.on('response', async r => { hosts.add(new URL(r.url()).host); if (r.status() >= 400) bad.push(r.status() + ' ' + r.url()); bytes += +(await r.headerValue('content-length').catch(() => 0) || 0); });
