@@ -4,6 +4,10 @@
 //   morris bone    a turned draughtsman of bone, rings and dots on its face. color, rim (what is let into it)
 //   morris thorn   a squat spire with eight sides. color, rim
 //   morris crown   what a man wears whom nobody can take
+//   hex pillar 0-3 a pillar of basalt, its corners at 15 degrees and every 60 after, chipped at the edge. 1 across the corners, .4 high
+//   hex cap        a plate that lies on a pillar that is somebody's. color, rim (a line let into it)
+//   hex eye        a cut agate, banded like an eye. color, rim
+//   hex fang       a stone with three sides, its tip of another kind. color, rim
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2, { sin, cos, abs, min, max, hypot, atan2, PI } = Math;
@@ -89,6 +93,40 @@ function crown() {
   around(c, leaf, 12, .384, .272); around(c, dome(.017, .02, 10), 12, .372, .283, PI / 12); c.add(dome(.062, .036, 24), T(0, 0, .236)).add(hoop(.1, .014, .016, 32), T(0, 0, .236)); return c.geo();
 }
 
+/* ---------- hex ---------- */
+const chance = seed => () => ((seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 1640531527 | 0) >>> 0) / 4294967296;
+/** Six sides through rows of [z, how far in, ao]. give(angle, row) -> [further in, lower] roughens it; the last row is closed. */
+function sixfold(rows, m, give = () => [0, 0]) {
+  if (coarse) m = 2; const c = new Cut(), N = 6 * m, out = [];
+  for (let k = 0; k < 6; k++) { const a = PI / 12 + k * PI / 3, b = a + PI / 3; for (let j = 0; j < m; j++) { const t = j / m, x = lerp(cos(a), cos(b), t), y = lerp(sin(a), sin(b), t), q = j ? 1 : .972; out.push([x * q, y * q]); } }
+  rows.forEach(([z, d, ao], r) => out.forEach(([x, y]) => { const [e, f] = give(atan2(y, x), r), k = .5 * (1 - d - e); c.v(x * k, y * k, z - f, 0, 0, 1, ao); }));
+  for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = r * N; c.tri(a + i, a + j, a + N + j); c.tri(a + i, a + N + j, a + N + i); }
+  const mid = c.v(0, 0, rows.at(-1)[0], 0, 0, 1, rows.at(-1)[2]), top = (rows.length - 1) * N; for (let i = 0; i < N; i++) c.tri(top + i, top + (i + 1) % N, mid); return c;
+}
+const smooth = c => { const g = c.geo(); g.computeVertexNormals(); return g; };
+function pillar(seed) {
+  const f = chance(seed * 7919 + 13), bites = Array.from({ length: 5 }, () => [f() * TAU, .03 + f() * .075, .1 + f() * .17]), wave = Array.from({ length: 3 }, () => [2 + (f() * 5 | 0), f() * TAU]), crack = .15 + f() * .12;
+  const bite = a => { let d = 0; for (const [t, deep, w] of bites) { const q = abs(((a - t) % TAU + TAU * 1.5) % TAU - PI) / w; if (q < 1) d = max(d, deep * (1 - q * q)); } return d; }, rub = a => wave.reduce((s, [n, t]) => s + sin(a * n + t), 0) * .004;
+  const rows = [[0, .015, .1], [crack - .012, .008, .4], [crack, .035, .15], [crack + .012, .006, .45], [.34, 0, .75], [.375, .008, .95], [.393, .03, 1], [.4, .065, 1], [.398, .13, .92], [.397, .2, .9]], K = [0, 0, 0, 0, .25, .6, 1, .9, .3, 0], L = [0, 0, 0, 0, 0, .35, .3, .12, 0, 0];
+  return smooth(sixfold(rows, 7, (a, r) => { const b = bite(a); return [b * K[r] + (r > 3 && r < 8 ? rub(a) + (f() - .5) * .008 : rub(a)), b * L[r] + (r > 6 ? f() * .004 : 0)]; }));
+}
+function cap() {
+  return { color: smooth(sixfold([[0, .02, .3], [.022, .012, .8], [.034, .024, 1], [.038, .05, 1], [.038, .078, .7], [.034, .082, .5], [.034, .118, .5], [.038, .122, .7], [.038, .16, .95]], 2)), rim: smooth(sixfold([[.03, .08, .6], [.0365, .084, .9], [.0365, .116, .9], [.03, .12, .6]], 2)) };
+}
+const swell = r => .075 + .185 * Math.sqrt(max(0, 1 - (r / .372) ** 2));
+function eye() {
+  const c = [[.33, 0, .2], [.362, .02, .5], [.372, .05, .85], [.372, .075, 1]]; for (const r of [.36, .335, .3, .255]) c.push([r, swell(r)]); c.push([.248, swell(.248) - .008, .6], [.206, swell(.206) - .008, .6], [.2, swell(.2)], [.16, swell(.16)], [.108, swell(.108)], [.1, swell(.1) - .008, .6], [0, swell(0) - .008, .6]);
+  const band = (a, b, n, up = .003) => lathe([[a, swell(a) - .01, .5], ...Array.from({ length: n + 1 }, (_, i) => { const r = lerp(a - .003, b + .003, i / n); return [r, swell(r) + up]; }), ...(b > 0 ? [[b, swell(b) - .01, .5]] : [])], 56, { crease: .5 });
+  return { color: lathe(c, 56, { crease: .62 }).geo(), rim: band(.247, .207, 2).add(band(.099, 0, 3)).add(lathe([[.366, .012, .4], [.38, .022, .9], [.38, .036, .9], [.368, .046, .5]], 56)).geo() };
+}
+function fang() {
+  const a = -PI / 2, c = facets(3, [[.2, 0, .2], [.222, .018, .5], [.222, .07, .95], [.21, .084, 1], [.2, .086, .5], [.2, .1, .5]], .16, a).add(facets(3, [[.208, .098, .5], [.21, .11, .9], [.072, .318, 1], [.066, .322, .7], [.062, .322, .5]], .16, a));
+  const r = facets(3, [[.204, .082, .5], [.214, .088, 1], [.214, .098, 1], [.204, .104, .5]], .16, a).add(facets(3, [[.06, .316, .5], [.068, .328, .9], [.014, .41, 1], [0, .416, 1]], .16, a)); const slope = atan2(.138, .208);
+  for (let k = 0; k < 3; k++) { const t = a + k * TAU / 3, on = (h, w) => new THREE.Matrix4().makeRotationZ(t).multiply(new THREE.Matrix4().makeTranslation(lerp(.21, .072, h), w, lerp(.11, .318, h))).multiply(new THREE.Matrix4().makeRotationY(PI / 2 - slope)); r.add(dome(.03, .012, 12), on(.3, 0)).add(dome(.02, .009, 10), on(.16, .16)).add(dome(.02, .009, 10), on(.16, -.16)); }
+  return { color: c.geo(), rim: r.geo() };
+}
+
 export function sculpt(pool) {
   pool.model('morris bone', bone(), rough(bone)); pool.model('morris thorn', thorn(), rough(thorn)); pool.model('morris crown', crown(), rough(crown));
+  for (let k = 0; k < 4; k++) pool.model('hex pillar ' + k, pillar(k + 1), rough(() => pillar(k + 1))); pool.model('hex cap', cap()); pool.model('hex eye', eye(), rough(eye)); pool.model('hex fang', fang(), rough(fang));
 }
