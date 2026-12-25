@@ -118,6 +118,8 @@ function kin(tint) {
   return k;
 }
 const BRASS = mix(M.gold, M.jasper, .45), trim = (pal, me) => (me ? (pal.me === M.shell ? M.lapis : M.shell) : pal.foe === M.bitumen ? M.shell : M.bitumen);
+/** The stone of the throne, and of the cell the king stands on. */
+const royal = pal => (pal.me === M.shell && pal.tint !== M.lapis ? M.lapis : pal.tint === M.turquoise ? M.shell : M.turquoise);
 /** Yours: a round head over a shield. The king wears a wall of towers. Theirs: a pointed helmet. */
 function figure(g, k, pal, safe) {
   const me = k !== 'f', c = me ? pal.me : pal.foe, e = me ? pal.meRim : pal.foeRim, t = trim(pal, me), rich = fine(g, 400, 12), arch = q => { g.beginPath(); g.moveTo(500 - q, 500 + q); for (let i = 0; i <= 12; i++) { const a = Math.PI * (1 + i / 12); g.lineTo(500 + q * Math.cos(a), 440 + q * Math.sin(a)); } g.lineTo(500 + q, 500 + q); g.closePath(); g.fill(); };
@@ -145,10 +147,10 @@ const game = {
 
   slots(s, pal, v) {
     const by = kin(pal.tint), own = mix(pal.me, pal.tint, .42), foe = pal.foe === M.bitumen ? M.slate : mix(pal.foe, pal.tint, .22), out = [], late = [], full = new Set(s.p.map(e => e[1])), q = CELL - 4;
-    for (let i = 0; i < N; i++) if (!full.has(i)) { const [x, y] = at(i), c = i % 7, r = i / 7 | 0, h = Math.max(Math.abs(c - 3), Math.abs(r - 3)); out.push({ id: named(s, i), x: x + 2, y: y + 2, s: q, tint: corner(i) ? mix(M.gold, pal.tint, .3) : i === MID ? (pal.tint === M.lapis ? M.turquoise : M.lapis) : mix(pal.tint, by, h * .13 + .1 * ((c + r) & 1)), label: corner(i) ? 'a corner' : i === MID ? 'the throne' : 'an empty cell', enter: 'none' }); }
+    for (let i = 0; i < N; i++) if (!full.has(i)) { const [x, y] = at(i), c = i % 7, r = i / 7 | 0, h = Math.max(Math.abs(c - 3), Math.abs(r - 3)); out.push({ id: named(s, i), x: x + 2, y: y + 2, s: q, tint: corner(i) ? mix(M.gold, pal.tint, .3) : i === MID ? royal(pal) : mix(pal.tint, by, h * .13 + .1 * ((c + r) & 1)), label: corner(i) ? 'a corner' : i === MID ? 'the throne' : 'an empty cell', enter: 'none' }); }
     for (const [id, i] of s.p) {
       let [x, y] = at(i); x += 2; y += 2; const me = id[0] !== 'f', h = v?.hold; if (h && h.id === id) { x = clamp(h.x - q / 2, 0, 1000 - q); y = clamp(h.y - q / 2, 0, 1000 - q); }
-      (h?.id === id || v?.go?.[id] || id === s.sel ? late : out).push({ id, x, y, s: q, tint: id === 'k' ? (pal.tint === M.lapis ? M.turquoise : M.lapis) : me ? own : foe, label: id === 'k' ? 'your king' : me ? (s.safe.includes(id) ? 'your man whom nobody can take' : 'your man') : 'their man' });
+      (h?.id === id || v?.go?.[id] || id === s.sel ? late : out).push({ id, x, y, s: q, tint: id === 'k' ? royal(pal) : me ? own : foe, label: id === 'k' ? 'your king' : me ? (s.safe.includes(id) ? 'your man whom nobody can take' : 'your man') : 'their man' });
     }
     return [...out, ...late];
   },
