@@ -198,7 +198,7 @@ const game = {
   },
 
   base(g, s, pal, v, now) {
-    tray(g, pal); const G = BOARD[s.n], w = PEG(G), carve = g.carve, z = (a, b) => { if (carve) a === undefined ? g.at() : g.at(a, b); }, floor = mix(mix(M.slate, pal.bg, .3), M.bitumen, .3);
+    tray(g, pal); const G = BOARD[s.n], w = PEG(G), carve = g.carve, z = (a, b) => { if (carve) a === undefined ? g.at() : g.at(a, b); }, floor = pal.foe === M.bitumen ? mix(M.slate, M.shell, .16) : mix(mix(M.slate, pal.bg, .3), M.bitumen, .3);
     z(0, 10); g.fillStyle = floor; g.beginPath(); g.roundRect(EDGE - 34, EDGE - 34, SPAN + 68, SPAN + 68, 26); g.fill();
     // a fine groove from peg to peg, wherever a cord may still come
     if (fine(g, 1000, 200)) { z(10, 1.5); for (let x = 0; x < G.E; x++) if (!s.e[x]) { const [a, b, c, d] = G.ends[x], h = x < G.H, q = w * .7; line(g, [[a + (h ? q : 0), b + (h ? 0 : q)], [c - (h ? q : 0), d - (h ? 0 : q)]], 6, mix(floor, M.shell, .3), 'butt'); } }
