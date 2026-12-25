@@ -77,7 +77,7 @@ const free = (s, x, y, but = 0) => s.b.every((b, i) => i === but || !here(s, i) 
 function home(s) { for (let k = 0; k < 60; k++) { const x = HOME[0] + (k % 2 ? -1 : 1) * Math.ceil(k / 2) % 9 * 38, y = HOME[1] - (k / 18 | 0) * 40; if (free(s, x, y)) { s.b[0] = [x, y, 0, 0]; break; } } s.w = 0; }
 function still(s) { for (const b of s.b) b[2] = b[3] = 0; s.go = s.t = 0; }
 /** Everything has come to rest: what the shot was worth. */
-function ended(s, v, now) { still(s); s.p = 0; if (s.w) { s.left = max(0, s.left - 1); home(s); if (v) v.back = now; } s.run = 0; }
+function ended(s, v, now) { still(s); s.p = 0; if (s.w) { s.left = max(0, s.left - 1); home(s); if (v) { v.back = now; if (v.q) v.q[0] = UP; } } s.run = 0; }
 /** The nearest mouth to a ball, by way of nothing in particular. */
 const mouth = (s, i) => { const [x, y] = s.b[i]; let at = 0, d = 1e9; HOLES.forEach(([a, b], k) => { const q = hypot(a - x, b - y); if (q < d) { d = q; at = k; } }); return at; };
 
@@ -92,27 +92,35 @@ const spare = (n, hard) => n + Math.round(hard < .3 ? lerp(8, 4, hard / .3) : le
 /* ---------- looks ---------- */
 export const STONES = [M.shell, M.lapis, M.carnelian, M.malachite, M.jasper, M.turquoise, M.amethyst, M.rose];
 const NAMES = ['white', 'lapis', 'carnelian', 'malachite', 'jasper', 'turquoise', 'amethyst', 'rose'], BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), BRASS = mix(M.gold, M.shell, .3), FIRE = mix(M.jasper, M.shell, .45);
-export const cup = (n, k) => [500 + (k - (n - 1) / 2) * 112, 92], cups = s => s.b.length - 1;
-const wick = (s, i, n = max(s.most, s.left)) => [500 + (i - (n - 1) / 2) * min(54, 800 / n), 973];
-const SINK = 340, RUN = 620;      // how long a ball takes to go down, and to run along the shelf to its cup
+const FACING = [.75, .5, .25, 1.25, 1.5, 1.75].map(a => a * Math.PI);
+export const cup = (n, k) => [500 + (k - (n - 1) / 2) * 112, 77], cups = s => s.b.length - 1;
+const wick = (s, i, n = max(s.most, s.left)) => { const a = Math.ceil(n / 2), l = i < a, k = l ? a - 1 - i : i - a, d = min(43, 270 / max(1, a - 1)); return [500 + (l ? -1 : 1) * (84 + k * d), 978]; };      // in two rows, to the left and to the right of the mouth in the middle
+const SINK = 340, RUN = 720, CHUTE = 72;      // how long a ball takes to go down, and to run along the shelf to its cup
 /** How it lies in the hand of the clock: where a ball is to be seen, how high, and whether it is on its way. */
 function where(s, v, now, i) {
-  const at = s.in.indexOf(i), f = v.fall?.[i], t = f ? now - f.t0 : 1e9;
+  const at = s.in.indexOf(i), f = v.fall?.[i], t = f ? now - f.t0 - f.go : 1e9;
   if (at >= 0) {
-    const [cx, cy] = cup(cups(s), at); if (!(t >= 0 && t < SINK + RUN) || v.calm) return [cx, cy, 0]; if (t < SINK) { const [hx, hy] = HOLES[f.h], q = t / SINK; return [lerp(f.x, hx, easeOut(q)), lerp(f.y, hy, easeOut(q)), -170 * q * q, 1]; }
-    const q = (t - SINK) / RUN, x = lerp(-R, cx, easeOut(q)); return [x, cy, x < 60 ? -40 : 0, 1];
+    const [cx, cy] = cup(cups(s), at); if (!(t >= -(f?.go ?? 0) && t < SINK + RUN) || v.calm) return [cx, cy, 0]; if (t < 0) { const q = ss(0, 1, 1 + t / f.go) , [lx, ly] = LIPS[f.h]; return [lerp(f.sx, lx, q), lerp(f.sy, ly, q), 0, 1]; } if (t < SINK) { const [hx, hy] = HOLES[f.h], q = t / SINK; return [lerp(f.x, hx, easeOut(q)), lerp(f.y, hy, easeOut(q)), -170 * q * q, 1]; }
+    const q = (t - SINK) / RUN; return q < .2 ? [CHUTE, cy, -120 * (1 - q * 5), 1] : [lerp(CHUTE, cx, easeOut((q - .2) / .8)), cy, 0, 1];
   }
   const b = s.b[i], up = i ? v.up?.[i] : v.back; if (up !== undefined && !v.calm) { const q = (now - up) / 420; if (q < 0 && q > -2) return [b[0], b[1], 150, 1]; if (q >= 0 && q < 1) return [b[0], b[1], 150 * (1 - q) * (1 - q) * abs(cos(q * 4.6)), 1]; }
   const k = s.go && now - (v.tk ?? -1e9) < 90 ? s.t : 0; return [b[0] + b[2] * k, b[1] + b[3] * k, 0];
 }
-/** A ball rolls: the way it lies is turned about the axis across its path. Kept as a matrix of nine, y up. */
-function turnBy(q, dx, dy) {
-  const l = hypot(dx, dy); if (l < 1e-6) return; const a = l / R, x = dy / l, y = dx / l, c = cos(a), S = sin(a), k = 1 - c, m = [c + x * x * k, x * y * k, y * S, x * y * k, c + y * y * k, -x * S, -y * S, x * S, c], o = q.slice();
-  for (let r = 0; r < 3; r++) for (let j = 0; j < 3; j++) q[r * 3 + j] = m[r * 3] * o[j] + m[r * 3 + 1] * o[3 + j] + m[r * 3 + 2] * o[6 + j];
+/* How a ball lies: four numbers, a turn of the whole. The crown with its board is cut flat, so a ball is a little lighter up there, and the slower it rolls the more it sees to it that it comes to rest with the crown up. */
+const UP = [0, 0, 0, 1], by = (p, q) => [p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1], p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0], p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3], p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2]];
+/** The turn that comes from rolling so far to the right and so far up. */
+const rolled = (dx, dy) => { const l = hypot(dx, dy); if (l < 1e-9) return UP; const h = l / R / 2, k = sin(h) / l; return [-dy * k, dx * k, 0, cos(h)]; };
+/** From one way of lying to another, so much of the way. */
+function between(p, q, t) { let d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]; const g = d < 0 ? -1 : 1, w = Math.acos(min(1, d * g)); let a = 1 - t, b = t; if (w > 1e-3) { a = sin(a * w) / sin(w); b = sin(b * w) / sin(w); } const o = [0, 1, 2, 3].map(i => p[i] * a + q[i] * b * g), l = hypot(...o); return o.map(x => x / l); }
+const lies = (v, i) => ((v.q ||= {})[i] ||= UP);
+/** How far it will still roll if nothing is in the way. */
+const coast = m => m / DRAG - STOP / DRAG / DRAG * Math.log(1 + DRAG * m / STOP);
+/** Which way it lies at this moment, for whoever draws it. */
+function lying(s, v, now, i) {
+  const f = v.fall?.[i], t = f ? now - f.t0 - f.go : 1e9, at = i ? s.in.indexOf(i) : -1; if (v.calm) return UP;
+  if (at >= 0) { if (!(t < SINK + RUN)) return UP; const [cx] = cup(cups(s), at); if (t < SINK) return between(f.q || UP, rolled(CHUTE - cx, 0), ss(0, 1, max(0, t) / SINK)); return rolled(where(s, v, now, i)[0] - cx, 0); }
+  const q = v.q?.[i]; if (!q || q === UP) return UP; const e = (now - (v.tk ?? -1e9) - (s.go ? 90 : 0)) / 380; return e <= 0 ? q : e >= 1 ? UP : between(q, UP, ss(0, 1, e));
 }
-const lies = (v, i) => ((v.q ||= {})[i] ||= (() => { const q = [1, 0, 0, 0, 1, 0, 0, 0, 1]; turnBy(q, 40 + i * 31, 25 - i * 17); turnBy(q, i * 23, 60); return q; })());
-/** The same as three turns: about the upright axis, over, and about its own. */
-export function turns(q) { const b = Math.acos(clamp(q[8], -1, 1)); return sin(b) < 1e-4 ? { turn: atan2(q[3], q[0]), tilt: b, spin: 0 } : { turn: atan2(q[2], -q[5]), tilt: b, spin: atan2(q[6], q[7]) }; }
 
 /** What the page hears and sees while they roll. */
 const witness = (s, ctx) => {
@@ -120,7 +128,7 @@ const witness = (s, ctx) => {
   return {
     touch(i, j, w) { if (!i && !s.run) s.hit = j; if (w > .05 && hush('t')) ctx.sound(w > .5 ? 'place' : 'tick'); },
     side(i, w) { if (w > .12 && hush('s')) ctx.sound('turn'); },
-    pot(i, h, r) { (v.fall ||= {})[i] = { t0: ctx.now, x: r.x[i], y: r.y[i], h }; if (i) { s.in.push(i); ctx.sound('drop'); ctx.sound('clear', { k: s.run++ }); } else { s.w = 1; ctx.sound('no'); } v.lit = { t0: ctx.now, h }; },
+    pot(i, h, r) { (v.fall ||= {})[i] = { t0: ctx.now, go: 0, x: r.x[i], y: r.y[i], h, q: v.q?.[i] }; if (i) { s.in.push(i); ctx.sound('drop'); ctx.sound('clear', { k: s.run++ }); } else { s.w = 1; ctx.sound('no'); } v.lit = { t0: ctx.now, h }; },
   };
 };
 
@@ -138,7 +146,7 @@ export default {
   near(rng, o) { const s = this.init(rng, o), i = 1 + rng.int(s.b.length - 1); s.in = s.b.map((b, j) => j).filter(j => j && j !== i); s.left = 4; s.hit = i; s.a = atan2(s.b[i][0] - s.b[0][0], s.b[0][1] - s.b[i][1]); return { s, home: 'b' + i }; },
 
   live(s, v, now) {
-    if (s.go && now - (v.tk ?? -1e9) < 90) return true; if (v.fall) for (const k in v.fall) if (now - v.fall[k].t0 < SINK + RUN + 60) return true;
+    if (now - (v.tk ?? -1e9) < 480) return true; if (v.fall) for (const k in v.fall) if (now - v.fall[k].t0 - v.fall[k].go < SINK + RUN + 60) return true;
     if (v.up) for (const k in v.up) if (now - v.up[k] < 460 && now - v.up[k] > -900) return true;
     return now - (v.back ?? -1e9) < 460 || now - (v.cue?.t0 ?? -1e9) < 300 || now - (v.lit?.t0 ?? -1e9) < 700;
   },
@@ -146,7 +154,10 @@ export default {
     return s.b.map((b, i) => { const [x, y, z, way] = where(s, v || {}, now, i), c = i ? s.c[i - 1] : 0; return { id: 'b' + i, x: clamp(x - H, 0, 1000 - 2 * H), y: clamp(y - H, 0, 1000 - 2 * H), s: 2 * H, tint: STONES[c], enter: 'none', label: i ? `the ${NAMES[c]} ball` : 'the white ball', i, z, X: x, way, dim: way || s.go ? .85 : 1 }; });
   },
   relief: { inset: .66, few: true },
-  slot3(THREE, k, m, s, v) { const X = place(THREE, m, (raised(v, k.id) * k.s + k.z) / 1000); X.elements[12] = k.X / 1000 - .5; return X; },
+  slot3(THREE, k, m, s, v, now) {
+    const X = place(THREE, m, (raised(v, k.id) * k.s + k.z) / 1000), q = lying(s, v, now, k.i), h = B * R / H / 1000; X.elements[12] = k.X / 1000 - .5; if (q === UP) return X;
+    return X.multiply(new THREE.Matrix4().makeTranslation(0, 0, h)).multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...q))).multiply(new THREE.Matrix4().makeTranslation(0, 0, -h));
+  },
   /** A finger on a ball: the ball, not a square. The white one is for pulling, so nobody falls into it by waiting. */
   pick3(st, core, x, y) {
     const e = st.rail3(st.cam.place, st.cam.slot, st.cam.t).invert(), ray = st.ray(x, y).clone().applyMatrix4(e), o = ray.origin, d = ray.direction; let at = null, best = 1e9;
@@ -166,13 +177,13 @@ export default {
   },
   base3(g, s, pal, v, now) {
     const lit = v.lit && now - v.lit.t0 < 700 && now >= v.lit.t0 ? v.lit : null, see = this.goal(s, v, now);
-    g.solid('billiards table', { z: 0, color: mix(pal.bg, M.jasper, .22), rim: pal.tint }); g.solid('billiards rail ' + s.k, { z: 0, color: mix(M.jasper, M.bitumen, .5), rim: M.gold });
-    HOLES.forEach(([x, y], i) => g.solid('billiards mouth', { x, y, s: i % 3 === 1 ? 118 : 128, z: 0, color: BRONZE, glow: lit?.h === i ? 1.6 * (1 - (now - lit.t0) / 700) : see === i ? .5 : 0 }));
-    const n = cups(s); for (let i = 0; i < n; i++) { const [x, y] = cup(n, i); g.solid('billiards cup', { x, y, s: 2 * R, z: 0, color: BRONZE }); }
-    const N = max(s.most, s.left); for (let i = 0; i < N; i++) { const [x, y] = wick(s, i), on = i < s.left; g.solid('billiards lamp', { x, y, s: 34, z: 44, color: BRASS }); if (on) g.solid('flame', { x, y, s: 40, z: 52, color: FIRE }); }
+    g.solid('billiards table', { z: 0, color: mix(M.bitumen, pal.bg, .3), rim: pal.tint }); g.solid('billiards rail ' + s.k, { z: 0, color: mix(M.carnelian, M.bitumen, .45), rim: BRASS });
+    HOLES.forEach(([x, y], i) => g.solid(i % 3 === 1 ? 'billiards mid' : 'billiards mouth', { x, y, s: 100, z: 0, turn: FACING[i], color: BRONZE, glow: lit?.h === i ? 1.6 * (1 - (now - lit.t0) / 700) : see === i ? .5 : 0 }));
+    const n = cups(s); for (let i = 0; i < n; i++) { const [x, y] = cup(n, i); g.solid('billiards cup', { x, y, s: 88, z: 0, color: BRONZE }); }
+    const N = max(s.most, s.left); for (let i = 0; i < N; i++) { const [x, y] = wick(s, i), on = i < s.left; g.solid('billiards lamp', { x, y, s: 34, z: 58, color: BRASS }); if (on) g.solid('flame', { x, y, s: 40, z: 66, color: FIRE }); }
   },
   cell(g, s, k, pal, v) {
-    if (g.carve) { const S = B * R / H; g.solid('billiards ball', { s: S, z: S / 2, color: k.tint, rim: k.i ? BRASS : BRONZE, ...turns(lies(v, k.i)) }); g.solid('billiards crown', { s: S, z: 0, color: k.i ? BRASS : BRONZE }); g.top = S * .985; g.brim = S * 1.03; return; }
+    if (g.carve) { const S = B * R / H; g.solid('billiards ball', { s: S, z: 0, color: k.tint, rim: k.i ? BRASS : BRONZE }); g.top = S * .866; g.brim = S * .872; return; }
     disc(g, 500, 500, 707, mix(k.tint, M.bitumen, .45)); disc(g, 500, 500, 660, k.tint);
   },
   face(g, s, k, pal) {
@@ -207,7 +218,7 @@ export default {
       if (p === s.p && f === s.f && to === s.a) return false; if (f >= 1 && s.f < 1) ctx.sound('tick'); s.p = p; s.f = f; s.a = to; return true;
     }
     if (a.type === 'tap') {
-      if (a.x == null) return false; const x = a.x - s.b[0][0], y = a.y - s.b[0][1]; if (a.slot === 'b0' || hypot(x, y) < R * 1.1) return this.shoot(s, s.a, s.g, ctx); const at = a.slot && here(s, +a.slot.slice(1)) ? s.b[+a.slot.slice(1)] : null, to = at ? atan2(at[0] - s.b[0][0], s.b[0][1] - at[1]) : atan2(x, -y); if (a.y < 150 || abs(to - s.a) < 1e-6) return false; s.a = to; s.p = 0; ctx.sound('tick'); return true;
+      if (a.x == null) return false; const x = a.x - s.b[0][0], y = a.y - s.b[0][1]; if (a.slot === 'b0' || hypot(x, y) < R * 1.1) return this.shoot(s, s.a, s.g, ctx); const at = a.slot && here(s, +a.slot.slice(1)) ? s.b[+a.slot.slice(1)] : null, to = at ? atan2(at[0] - s.b[0][0], s.b[0][1] - at[1]) : atan2(x, -y); if (a.y < 135 || abs(to - s.a) < 1e-6) return false; s.a = to; s.p = 0; ctx.sound('tick'); return true;
     }
     if (a.type !== 'key') return false; const k = a.key;
     if (k === 'left' || k === 'right') { s.a += (k === 'left' ? -1 : 1) * (a.again ? .03 : .012); s.p = 0; return true; }
@@ -220,22 +231,26 @@ export default {
   /** A whole shot at once, until everything lies still: how it plays itself. */
   whole(s, a, ctx) { if (!s.go) this.shoot(s, a.a ?? s.a, a.f ?? .5, ctx); const r = new Roll(s), see = witness(s, ctx); let k = 0; while (r.step(see) && k++ < 2500); r.give(s); ended(s, ctx.v, ctx.now); return true; },
   tick(s, dt, ctx) {
-    if (!s.go || this.status(s)) return false; const v = ctx.v, r = new Roll(s), see = witness(s, ctx), n = s.in.length + s.w; v.tk = ctx.now; s.t += min(dt, 100); let go = 1, x = Float64Array.from(r.x), y = Float64Array.from(r.y);
-    while (s.t >= DT && go) { s.t -= DT; go = r.step(see); for (let i = 0; i < r.n; i++) if (r.on[i] && (r.x[i] !== x[i] || r.y[i] !== y[i])) { turnBy(lies(v, i), r.x[i] - x[i], y[i] - r.y[i]); x[i] = r.x[i]; y[i] = r.y[i]; } }
+    if (!s.go || this.status(s)) return false; const v = ctx.v, r = new Roll(s), see = witness(s, ctx), n = s.in.length + s.w; v.tk = ctx.now; s.t += min(dt, 100); let go = 1; const x = Float64Array.from(r.x), y = Float64Array.from(r.y);
+    while (s.t >= DT && go) { s.t -= DT; go = r.step(see); for (let i = 0; i < r.n; i++) if (r.on[i] && (r.x[i] !== x[i] || r.y[i] !== y[i])) this.turn(v, i, r.x[i] - x[i], y[i] - r.y[i], r.m[i], r.u[i], -r.v[i]), x[i] = r.x[i], y[i] = r.y[i]; }
     r.give(s); if (!go) ended(s, v, ctx.now); return !go || s.in.length + s.w !== n;
+  },
+  /** A ball has rolled this far, and goes on at this speed: so it lies now. */
+  turn(v, i, dx, dy, m, u, w) {
+    let q = by(rolled(dx, dy), lies(v, i)); const d = coast(m), l = hypot(dx, dy); if (d < 1100) { const e = m ? rolled(-u / m * d, -w / m * d) : UP; q = between(q, e, l / (l + d)); } v.q[i] = q;
   },
   status: s => (!left(s) ? 'won' : s.left <= 0 && !s.go ? 'lost' : null),
 
   boon(s, id, ctx) {
     const i = +id.slice(1); s.p = 0; if (!i) { s.left += 2; return 'The white ball brings two more shots.'; } if (!here(s, i)) { s.left++; return 'It lies in its cup already, and brings one more shot.'; }
-    const h = mouth(s, i), b = s.b[i]; (ctx.v.fall ||= {})[i] = { t0: ctx.now, x: b[0], y: b[1], h, far: 1 }; b[2] = b[3] = 0; s.in.push(i); ctx.v.lit = { t0: ctx.now + 300, h }; return `The ${NAMES[s.c[i - 1]]} ball rolls into the nearest pocket.`;
+    const h = mouth(s, i), b = s.b[i]; const [lx, ly] = LIPS[h], go = clamp(hypot(lx - b[0], ly - b[1]) * 1.7, 200, 900); (ctx.v.fall ||= {})[i] = { t0: ctx.now, go, sx: b[0], sy: b[1], x: lx, y: ly, h, q: rolled(lx - b[0], b[1] - ly) }; b[2] = b[3] = 0; s.in.push(i); ctx.v.lit = { t0: ctx.now + go, h }; return `The ${NAMES[s.c[i - 1]]} ball rolls into the nearest pocket.`;
   },
   /** The ball you touched last, or the one that is nearest to a mouth. */
   wound(s) { if (s.hit && here(s, s.hit)) return 'b' + s.hit; let at = 0, best = 1e9; for (let i = 1; i < s.b.length; i++) if (here(s, i)) { const [a, b] = HOLES[mouth(s, i)], d = hypot(s.b[i][0] - a, s.b[i][1] - b); if (d < best) { best = d; at = i; } } return 'b' + at; },
   /** The ball rolls in, and so that there is a game again, some of the others come back to the table. */
   revive(s, id = this.wound(s), ctx) {
     const i = +id.slice(1), rolls = i && here(s, i), v = ctx.v; if (s.go) ended(s); let back = 0;
-    while (left(s) - (rolls ? 1 : 0) < 4 && s.in.length) { let k = s.in.length - 1; if (s.in[k] === i && k) k--; const j = s.in.splice(k, 1)[0], at = SPOTS.find(([x, y]) => free(s, x, y, j)); s.b[j] = [...at, 0, 0]; if (v.fall) delete v.fall[j]; (v.up ||= {})[j] = ctx.now + 120 * back++; }
+    while (left(s) - (rolls ? 1 : 0) < 4 && s.in.length) { let k = s.in.length - 1; if (s.in[k] === i && k) k--; const j = s.in.splice(k, 1)[0], at = SPOTS.find(([x, y]) => free(s, x, y, j)); s.b[j] = [...at, 0, 0]; if (v.fall) delete v.fall[j]; if (v.q) delete v.q[j]; (v.up ||= {})[j] = ctx.now + 120 * back++; }
     if (rolls) this.boon(s, id, ctx); const k = left(s) + 2 + (rolls ? 0 : 1); s.left = max(s.left, k); s.most = max(s.left, cups(s)); s.p = 0; s.hit = 0; s.a = facing(s);
     const more = back ? `${back === 1 ? 'one' : COUNT[back]} ${rolls ? back === 1 ? 'other' : 'others' : back === 1 ? 'ball' : 'balls'} ${back === 1 ? 'is' : 'are'} back on the table` : '', shots = `you have ${COUNT[k]} shots`;
     return rolls ? `The ${NAMES[s.c[i - 1]]} ball rolls into the nearest pocket${back ? ', ' + more + ',' : ''} and ${shots}.` : back ? `${more[0].toUpperCase() + more.slice(1)} and ${shots}.` : `Y${shots.slice(1)}.`;
