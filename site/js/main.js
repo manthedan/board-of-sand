@@ -101,7 +101,7 @@ function describe() {
     s.textContent = ' in ' + (world.falls && u.core.type === 'lights' ? spotOf(u.core, slot) : engine.cellOf(u.core, slot).label);
     li.append(b, s); list.append(li);
   }
-  $('law').textContent = '';
+  $('law').textContent = ''; $('law').className = '';
   if (world.law !== 'mixed') {
     const b = document.createElement('button'); b.textContent = 'Back to the labyrinth'; b.onclick = () => enter('mixed');
     const s = document.createElement('span'); s.textContent = world.falls ? '' : `Nothing but ${core.game.name}, for ever. `; $('law').append(s, b);
@@ -119,8 +119,8 @@ function stake() {
   document.querySelector('.here').dataset.first = way.kind === 'shut' || way.text && chain < 3 ? 'way' : 'stake';
   $('deal').textContent = core.over ? 'Deal again' : 'New deal'; squeeze();
 }
-/** The words keep clear of the board and of the buttons. When there is more to say than room to say it, the least needed goes first: beads far up, then the second gold line, the small print, the rule, and last what a gift does (pointing at it tells you). */
-const SPARE = ['far', 'second', 'small', 'near', 'rule', 'under', 'does'];
+/** The words keep clear of the board and of the buttons. When there is more to say than room to say it, the least needed goes first: the frame of the door to the well, beads far up, then the second gold line, the small print, the rule, and last what a gift does (pointing at it tells you). */
+const SPARE = ['frame', 'far', 'second', 'small', 'near', 'rule', 'under', 'does'];
 function squeeze() {
   const box = document.querySelector('.where'), f = engine.frame; box.dataset.spare = ''; if (!engine.dpr) return;
   const low = () => { const r = box.getBoundingClientRect(), c = document.querySelector('.controls').getBoundingClientRect(), side = c.left < r.right && c.right > r.left; return r.bottom + 6 > (side ? c.top : innerHeight) || document.body.classList.contains('tall') && r.bottom > (f.cy - f.size / 2) / engine.dpr; };
@@ -164,13 +164,13 @@ function tally() {
   }));
   keep();
 }
-/** The way to the well, back to where you were in it, and up again. */
+/** The way to the well, back to where you were in it, and up again. A door, with a lamp on it for those who have not gone in. */
 function road(core) {
-  const w = world.well, t = w.tally(core), b = make('button'), s = make('span'), last = w.hub.s.last, go = addr => () => { if (!engine.lock && engine.settled) engine.travel(addr); };
-  if (!t) { s.textContent = `${w.score || 'One place in here has a bottom.'} `; b.textContent = 'Go to the well'; b.onclick = go(w.addr); }
+  const w = world.well, t = w.tally(core), b = make('button', 'door'), s = make('span'), last = w.hub.s.last, go = addr => () => { if (!engine.lock && engine.settled) engine.travel(addr); };
+  if (!t) { s.textContent = `${w.score || 'One place in here has a bottom.'} `; b.innerHTML = LAMP; b.append('Go to the well'); b.onclick = go(w.addr); }
   else if (t.hub) { const at = last && world.exists(last) && w.where(last), r = at && w.hub.s.runs[at.shaft]; if (!r) return; s.textContent = `You were on floor ${at.d}${r.floors ? ` of ${r.floors}` : ''} of a shaft. `; b.textContent = 'Go on there'; b.onclick = go(last); }
   else { b.textContent = 'Up to the well'; b.onclick = go(w.addr); }
-  $('law').append(s, b);
+  $('law').className = 'doorway'; $('law').append(s, b);
 }
 let armed = '', sayT = 0, told = null;      // told: the lost board that the words on the screen are about
 function say(t, hold, ms = 3400, about = null) {
@@ -291,7 +291,7 @@ function finale() {
 $('title').addEventListener('pointermove', e => engine.sand?.stir?.(e.clientX, e.clientY));
 function begin() {
   rising = false; if (!document.body.classList.contains('opening')) return;
-  $('title').hidden = true; engine.sand?.scatter?.(); document.body.classList.remove('opening'); reframe(1000); canvas.focus({ preventScroll: true });
+  $('title').hidden = true; engine.sand?.scatter?.(); document.body.classList.remove('opening'); describe(); reframe(1000); canvas.focus({ preventScroll: true });      // the words were written while there was nothing to see yet but one board: now they may name the way to the well
 }
 $('begin').onclick = begin;
 

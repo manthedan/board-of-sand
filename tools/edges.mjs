@@ -1,5 +1,6 @@
 // What a second reader of the code asked: does it hold where hardly anybody goes?   node tools/edges.mjs [site path] [name]
 // Leaving while the well's win rises; the stone lid; a browser that stores nothing; an older browser; a crooked address; boards made ready before the pieces came; a title let go at once.
+// And what a player asked: how does one get to the well? The way there is shown from the first board on, and not only after the first journey.
 import { open } from './browser.mjs';
 const base = process.argv[2] || '/site/index.html', only = process.argv[3]; let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n, c ? '' : JSON.stringify(x)); };
 const up = p => p.waitForFunction(() => window.sand && !document.body.classList.contains('dark'), null, { timeout: 60000 }).then(() => true, () => false);
@@ -49,6 +50,15 @@ const tests = {
     const { p, errors, close } = await open({ url: `${base}#mixed-6`, wait: 300 }); await up(p); await kit(p);
     const r = await p.evaluate(async () => { const E = sand.engine; await calm(); await nap(2500); let had = 0, left = 0, wrong = 0; const all = [...sand.world.cores.values()]; for (const c of all) had += !!c.v.ahead || !!c.v.stones; for (const c of all) if (c.v.ahead === undefined || !c.v.ahead) c.v.ahead = c.v.stones && { ...c.v.stones }; const ready = all.filter(c => c.v.ahead).length; E.recarve(); for (const c of all) left += !!c.v.ahead; return { had, ready, left }; });
     ok('boards made ready before the pieces came are made again', r.ready > 0 && r.left === 0, r); await close();
+  },
+  async way() {
+    for (const [n, w, h, touch] of [['phone', 390, 844, true], ['short phone', 360, 640, true], ['desktop', 1280, 800, false]]) {
+      const { p, errors, close } = await open({ url: base, w, h, touch, wait: 300 }); await up(p); await kit(p);
+      const see = () => p.evaluate(() => { const b = document.querySelector('#law button'), r = b?.getBoundingClientRect(); return { is: b?.innerText || '', seen: !!r && r.width > 40 && r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(b.closest('.where')).visibility !== 'hidden', rule: document.getElementById('rule').offsetHeight > 0 }; });
+      const before = await see(); await p.evaluate(async () => { const E = sand.engine; await calm(); E.play(E.askHint()); }); await p.waitForFunction(() => !document.getElementById('title').hidden, null, { timeout: 60000 }); await p.waitForTimeout(900); await p.locator('#begin').click(); await p.waitForTimeout(400); await p.evaluate(() => calm());
+      const r = await see(); ok(`${n}: during the opening nothing leads away`, !before.is, before); ok(`${n}: after it the way to the well is there, and so is the rule`, r.is === 'Go to the well' && r.seen && r.rule, r);
+      if (r.seen) { const b = p.locator('#law button'); touch ? await b.tap() : await b.click(); await p.waitForTimeout(300); await p.evaluate(() => calm()); } ok(`${n}: and it leads there`, await p.evaluate(() => sand.engine.cam.place.core.addr === sand.world.well.addr) && !errors.length, errors); await close();
+    }
   },
   async title() {
     const { p, errors, close } = await open({ url: `${base}#mixed-6`, wait: 300 }); await up(p); await kit(p);

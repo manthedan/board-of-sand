@@ -57,6 +57,11 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 #way { margin-top: 8px; } #way.key { color: #f3b46a; } #way:empty { display: none; }
 #law { margin-top: 12px; color: var(--quiet); font-size: 14.5px; }
 #law button { color: var(--shell); text-decoration: underline; text-decoration-color: var(--carnelian); text-underline-offset: 3px; }
+.doorway { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; line-height: 1.25; }
+#law .door { position: relative; display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 3px 14px 4px; border-radius: 4px; background: rgb(23 18 15 / .72); box-shadow: inset 0 0 0 1px rgb(221 165 58 / .5); font-weight: 650; font-size: 15.5px; text-decoration: none; white-space: nowrap; transition: background .12s, box-shadow .12s; }
+#law .door::after { content: ""; position: absolute; inset: -7px -4px; }      /* easier to hit than it looks */
+#law .door:hover, #law .door:focus-visible { background: rgb(60 44 24 / .92); box-shadow: inset 0 0 0 2px var(--gold); }
+.door svg { width: 23px; height: auto; margin-left: -4px; overflow: visible; } .door .clay { fill: #b98a5a; } .door .flame { fill: #ffc04d; filter: drop-shadow(0 0 4px rgb(255 146 52 / .9)); }
 #law:empty, #stake:empty { display: none; }
 /* ---------- the well: how deep, how many lamps, what you were given ---------- */
 #run { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; margin-bottom: 5px; }
@@ -90,6 +95,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .laid #rule { display: none; }
 .controls button:disabled { color: rgb(236 228 211 / .36); box-shadow: inset 0 0 0 1px rgb(236 228 211 / .1); cursor: default; }
 /* no room for all of it: what goes first (see squeeze) */
+.where[data-spare~="frame"] #law.doorway { gap: 0 8px; margin-top: 2px; line-height: 1.2; } .where[data-spare~="frame"] #law .door { min-height: 0; padding: 0; background: none; box-shadow: none; text-decoration: underline; font-size: inherit; line-height: inherit; } .where[data-spare~="frame"] #law .door svg { width: 15px; margin: -3px -2px 0 0; }
 [data-spare~="far"] #thread li:nth-last-child(n+3), [data-spare~="near"] #thread li:nth-last-child(n+2), [data-spare~="small"] #law span, [data-spare~="rule"] #rule, [data-spare~="under"] .offer i, [data-spare~="does"] .offer small,
 [data-spare~="second"] .here[data-first="way"] #stake, [data-spare~="second"] .here[data-first="stake"] #way { display: none; }
 
@@ -203,6 +209,8 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .tall h1 { font-size: 27px; }
 .tall #rule, .tall #stake, .tall #way { margin-top: 3px; font-size: 15px; line-height: 1.3; }
 .tall #law { margin-top: 3px; font-size: 13.5px; }
+.tall #law.doorway { margin-top: 7px; }
+.tall #law .door { min-height: 32px; padding: 2px 11px 3px; gap: 7px; font-size: 14.5px; } .tall .door svg, .low .door svg { width: 19px; margin-left: -3px; }
 .tall .controls { left: 12px; right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--sill, 0px)); width: auto; grid-template-columns: repeat(4, 1fr); }
 .tall .controls .main { grid-column: span 2; }
 .tall .controls button { padding: 0 4px; }
@@ -229,6 +237,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 .low h1 { font-size: 22px; letter-spacing: -.008em; }
 .low #rule, .low #stake, .low #way { margin-top: 3px; font-size: 14px; line-height: 1.22; }
 .low #law { margin-top: 4px; font-size: 13px; line-height: 1.22; }
+.low #law .door { min-height: 28px; padding: 1px 10px 2px; gap: 7px; font-size: 13.5px; } .low #law.doorway { gap: 5px 8px; margin-top: 6px; }
 .low .controls { bottom: max(10px, env(safe-area-inset-bottom)); gap: 5px; }
 .low .controls button { min-height: 36px; padding: 0 4px; font-size: 14.5px; }
 .low .controls .main { min-height: 44px; gap: 6px; }
@@ -254,7 +263,7 @@ h1 { font-size: 34px; line-height: 1.04; font-weight: 750; letter-spacing: -.012
 @media (max-height: 359px) { .low .mark, .low #law span { display: none; } .low #rule, .low #stake, .low #way { font-size: 13px; line-height: 1.2; } .low .controls .main { min-height: 40px; } }
 @media (max-width: 380px) { .tall .controls button { padding: 0; font-size: 14px; } }
 @media (max-width: 350px) { .tall .controls button { font-size: 13.5px; } .tall #rule, .tall #stake, .tall #way { font-size: 13.5px; line-height: 1.2; } }
-@media (max-height: 700px) { .tall .mark, .tall #law span { display: none; } .tall h1 { font-size: 23px; } .tall #thread li:last-child { font-size: 13px; } .tall #rule, .tall #stake, .tall #way { margin-top: 2px; line-height: 1.22; } .tall #law { font-size: 12.5px; line-height: 1.2; margin-top: 2px; } .tall .controls .main { min-height: 46px; } .tall .controls button { min-height: 38px; } }
+@media (max-height: 700px) { .tall .mark, .tall #law span { display: none; } .tall h1 { font-size: 23px; } .tall #thread li:last-child { font-size: 13px; } .tall #rule, .tall #stake, .tall #way { margin-top: 2px; line-height: 1.22; } .tall #law { font-size: 12.5px; line-height: 1.2; margin-top: 2px; } .tall #law.doorway { margin-top: 4px; } .tall #law .door { min-height: 27px; padding: 1px 9px 2px; font-size: 13.5px; } .tall .controls .main { min-height: 46px; } .tall .controls button { min-height: 38px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #curtain i:nth-child(3) { opacity: .6; transform: rotateX(28deg) scale(.5); } }
 
 /* ---------- the Aleph: inside it there is nothing but the light and the words ---------- */
