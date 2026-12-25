@@ -1,44 +1,42 @@
 // The siege. An engine with a long beam, a castle of loose blocks, and three idols on and in it.
-// The blocks are real: squares with weight and friction that lean on each other, tip, slide and come to rest. A pile that nobody touches sleeps, and a sleeping pile does not stir by a hair.
-// Time goes in steps of five milliseconds, and after every step the numbers are rounded, so a slow screen, a fast one and a saved game see the same fall.
+// The blocks are real: squares with weight and friction that lean on each other, tip, slide and come to rest. What nobody touches sleeps, and does not stir by a hair.
+// Time goes in steps of five milliseconds, and the numbers are rounded after each, so a slow screen, a fast one and a saved game see the same fall.
 import { M, clamp, lerp, ss, tray, tile, rosette, disc, line, poly, mix, shade, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
 
 const { abs, min, max, sin, cos, hypot, sqrt, round, PI, atan2 } = Math, D = PI / 180;
-const DT = 5, FALL = .0016, GROUND = 884, LEFT = 384, RIGHT = 958, C = 84;      // one step of time; weight, in units a millisecond each millisecond; the floor, the mantlet and the frame, which stop what slides; the side of a block
-const KIND = {      // half as wide and half as high as it is, what a square unit of it weighs, how hard it holds on, and the blow that breaks it
-  b: { w: C / 2 - .7, h: C / 2, d: 1, f: .62, hard: 1.0 }, s: { w: C / 2 - .7, h: C / 2, d: 2.3, f: .7 }, w: { w: C / 2 - .7, h: C / 2, d: .45, f: .5, hard: .5 },
-  l: { w: C * 1.5 - .7, h: 28, d: .5, f: .5, hard: .85 }, r: { w: C * 1.5 - .7, h: 28, d: 1.6, f: .65 }, i: { w: 29, h: 39, d: .8, f: .6, hard: .34 },
+const DT = 5, FALL = .0016, GROUND = 884, LEFT = 384, RIGHT = 958, C = 84;      // one step of time; weight; the floor, the mantlet and the frame, which stop what slides; the side of a block
+const KIND = {      // half its width and height, how heavy, how hard it holds on, and the blow that breaks it
+  b: { w: 41.3, h: 42, d: 1, f: .62, hard: 1 }, s: { w: 41.3, h: 42, d: 2.3, f: .7 }, w: { w: 41.3, h: 42, d: .45, f: .5, hard: .5 },
+  l: { w: 125.3, h: 28, d: .5, f: .5, hard: .85 }, r: { w: 125.3, h: 28, d: 1.6, f: .65 }, i: { w: 29, h: 39, d: .8, f: .6, hard: .34 },
 };
 for (const k of Object.values(KIND)) { k.m = 4 * k.w * k.h * k.d / 7000; k.i = k.m * (k.w * k.w + k.h * k.h) / 3; }      // a brick weighs one
 const SHOT = { r: 25, m: 3.4, f: .45 }; SHOT.i = SHOT.m * SHOT.r * SHOT.r / 2;
 
 /* ---------- the pile ---------- */
-const SLOP = .25, MARGIN = 1.2, NEARLY = .3, QUIET = 60, STILL = .014, CALM = .00022;      // how deep two may sit in each other; from where they feel each other; how many steps something must be quiet before it sleeps, and what quiet means
+const SLOP = .25, MARGIN = 1.2, NEARLY = .3, QUIET = 60, STILL = .014, CALM = .00022;      // how deep two may sit in each other; from where they feel each other; how many quiet steps before sleep, and what quiet means
 const r2 = x => round(x * 100) / 100, r5 = x => round(x * 1e5) / 1e5, r7 = x => round(x * 1e7) / 1e7;
 function body(k, e, at) { const K = k === 'o' ? SHOT : KIND[k], [x, y, a, q = QUIET, u = 0, v = 0, w = 0] = at; return { k, e, x, y, a, q, u, v, w, W: K.w, H: K.h, R: K.r || 0, r: K.r || hypot(K.w, K.h), im: 1 / K.m, ii: 1 / K.i, f: K.f, hard: K.hard, c: cos(a), n: sin(a), dead: 0, hit: 0, g: 0, i: 0 }; }
-/** The pile as things that can move, made from the state. */
 function lift(s) { const b = s.b.map(e => body(e[1], e, e.slice(2))); if (s.o) b.push(body('o', s.o, s.o)); return { b, m: new Map() }; }
-/** And back into the state: what sleeps needs three numbers, what moves seven. */
+/** Into the state: what sleeps needs three numbers, what moves seven. */
 function lay(s, w) {
   s.b = []; s.o = null; for (const b of w.b) { const p = b.q >= QUIET ? [b.x, b.y, b.a] : [b.x, b.y, b.a, b.q, b.u, b.v, b.w]; if (b.k === 'o') s.o = p; else s.b.push([b.e[0], b.k, ...p]); }
 }
 const touch = (A, B, nx, ny, x, y, sep, id) => ({ A, B, nx, ny, ax: x - A.x, ay: y - A.y, bx: B ? x - B.x : 0, by: B ? y - B.y : 0, sep, id, N: 0, T: 0, mn: 0, mt: 0, mu: 0, e: 0, v0: 0 });
-/** Two boxes: the face that keeps them apart best, and the edge of the other cut to its width. The normal points from A to B. */
+/** Two boxes: the face that keeps them apart best, and the edge of the other cut to its width. */
 function boxes(A, B, out) {
   const dx = B.x - A.x, dy = B.y - A.y, co = abs(A.c * B.c + A.n * B.n), si = abs(A.c * B.n - A.n * B.c), ax = A.c * dx + A.n * dy, ay = A.c * dy - A.n * dx, bx = B.c * dx + B.n * dy, by = B.c * dy - B.n * dx;
-  const f0 = abs(ax) - A.W - co * B.W - si * B.H; if (f0 > MARGIN) return; const f1 = abs(ay) - A.H - si * B.W - co * B.H; if (f1 > MARGIN) return; const f2 = abs(bx) - B.W - co * A.W - si * A.H; if (f2 > MARGIN) return; const f3 = abs(by) - B.H - si * A.W - co * A.H; if (f3 > MARGIN) return;
+  const f0 = abs(ax) - A.W - co * B.W - si * B.H, f1 = abs(ay) - A.H - si * B.W - co * B.H, f2 = abs(bx) - B.W - co * A.W - si * A.H, f3 = abs(by) - B.H - si * A.W - co * A.H; if (max(f0, f1, f2, f3) > MARGIN) return;
   let f = 1, s = f1; if (f0 > s + NEARLY) { f = 0; s = f0; } if (f3 > s + NEARLY) { f = 3; s = f3; } if (f2 > s + NEARLY) f = 2;
   const P = f < 2 ? A : B, Q = f < 2 ? B : A, up = f & 1, g = f < 2 ? 1 : -1, d = f === 0 ? ax : f === 1 ? ay : f === 2 ? -bx : -by, o = d < 0 ? -1 : 1;      // P holds the face, Q leans on it
   const nx = (up ? -P.n : P.c) * o, ny = (up ? P.c : P.n) * o, tx = -ny, ty = nx, hn = up ? P.H : P.W, ht = up ? P.W : P.H;
   const lx = -(nx * Q.c + ny * Q.n), ly = -(ny * Q.c - nx * Q.n), side = abs(lx) > abs(ly) ? (lx > 0 ? 0 : 2) : ly > 0 ? 1 : 3;      // the edge of Q that looks at P
-  const p = side === 0 ? [Q.W, -Q.H, Q.W, Q.H] : side === 1 ? [Q.W, Q.H, -Q.W, Q.H] : side === 2 ? [-Q.W, Q.H, -Q.W, -Q.H] : [-Q.W, -Q.H, Q.W, -Q.H];
+  const p = [side > 1 ? -Q.W : Q.W, side % 3 ? Q.H : -Q.H, side % 3 ? -Q.W : Q.W, side > 1 ? -Q.H : Q.H];
   let x1 = Q.x + Q.c * p[0] - Q.n * p[1], y1 = Q.y + Q.n * p[0] + Q.c * p[1], x2 = Q.x + Q.c * p[2] - Q.n * p[3], y2 = Q.y + Q.n * p[2] + Q.c * p[3];
   let t1 = (x1 - P.x) * tx + (y1 - P.y) * ty, t2 = (x2 - P.x) * tx + (y2 - P.y) * ty, i1 = 0, i2 = 1; const l = t2 - t1; if (abs(l) < 1e-9) return;
   const cut = t => { const q = (t - t1) / l; return [x1 + (x2 - x1) * q, y1 + (y2 - y1) * q]; }, ends = [[x1, y1, t1, i1], [x2, y2, t2, i2]].map(([x, y, t, i]) => (t > ht ? [...cut(ht), 2 + i] : t < -ht ? [...cut(-ht), 4 + i] : [x, y, i])); if (max(t1, t2) < -ht || min(t1, t2) > ht) return;
   for (const [x, y, i] of ends) { const sep = (x - P.x) * nx + (y - P.y) * ny - hn; if (sep <= MARGIN) out.push(touch(A, B, nx * g, ny * g, x - nx * sep / 2, y - ny * sep / 2, sep, f * 64 + side * 8 + i)); }
 }
-/** The stone and a box, the normal from the stone to the box. */
 function round1(O, B, out) {
   const dx = O.x - B.x, dy = O.y - B.y, x = B.c * dx + B.n * dy, y = B.c * dy - B.n * dx, cx = clamp(x, -B.W, B.W), cy = clamp(y, -B.H, B.H); let nx = x - cx, ny = y - cy, l = hypot(nx, ny), sep;
   if (l > O.R + MARGIN) return; if (l > 1e-6) { nx /= l; ny /= l; sep = l - O.R; } else { const ex = B.W - abs(x), ey = B.H - abs(y); if (ex < ey) { nx = x < 0 ? -1 : 1; ny = 0; sep = -ex - O.R; } else { nx = 0; ny = y < 0 ? -1 : 1; sep = -ey - O.R; } }
@@ -91,8 +89,8 @@ function step(w, see, drag = 0) {
 /* ---------- what counts ---------- */
 const idols = s => s.b.reduce((n, e) => n + (e[1] === 'i'), 0), moving = s => s.d > 0 || !!s.o || s.b.some(e => e.length > 5), over = s => !idols(s) || (!s.n && !moving(s));
 const idOf = (n, k) => (k === 'i' ? 'i' : 'b') + n, find = (s, id) => s.b.findIndex(e => idOf(e[0], e[1]) === id);
-const LEAN = .62, SUNK = 40;      // an idol has fallen when it leans so far, or stands so much lower than it was set up
-/** One step of the whole thing, and what comes of it: what broke is gone, an idol that fell is gone, and a stone that has done its work crumbles. w.c: steps since the stone left, w.t: steps since it struck. */
+const LEAN = .62, SUNK = 40;      // an idol has fallen when it leans or has sunk so far
+/** One step, and what comes of it: what broke is gone, an idol that fell too, and a stone that has done its work crumbles. w.c: steps since the stone left, w.t: since it struck. */
 function go(w, see) {
   w.c++; if (w.t) w.t++; const on = step(w, see && { blow: (c, hit) => see.blow(c, hit, w) }, w.t > 260 ? min(.03, (w.t - 260) * .0001) : 0);
   for (const b of w.b) {
@@ -107,21 +105,21 @@ const rise = s => { const w = lift(s); w.h = s.h; w.c = s.c; w.t = s.t; return w
 const down = (s, w) => { lay(s, w); s.c = w.c; s.t = w.t; };
 
 /* ---------- the engine that throws ---------- */
-const AXLE = [214, 768], ARM = 142, WAIT = 22, LOW = -6, HIGH = 80;      // where the beam turns, how long it is, how many steps it takes to come over, and how flat and steep it can throw
+const AXLE = [214, 768], ARM = 142, WAIT = 22, LOW = -6, HIGH = 80;      // where the beam turns, how long it is, how many steps it takes to come over, how flat and steep it throws
 const force = p => .62 + p * .0082, tip = a => [AXLE[0] - ARM * sin(a * D), AXLE[1] - ARM * cos(a * D)];      // the stone leaves where the beam stands square to its way
 const start = (a, p) => { const [x, y] = tip(a), V = force(p); return { x, y, u: V * cos(a * D), v: -V * sin(a * D) }; };
 /** Where a stone thrown like this is after t milliseconds. */
 const along = (o, t) => [o.x + o.u * t, o.y + o.v * t + FALL * t * t / 2];
-/** The angle at which a throw of this strength goes through a point: the flat way, or the steep one. Null if it is too far. */
+/** The angle at which a throw of this strength goes through a point, flat or steep. Null if it is too far. */
 function angle(p, x, y, steep) { let a = 30; const V = force(p) ** 2; for (let i = 0; i < 6; i++) { const [X, Y] = tip(a), dx = x - X, dy = Y - y; if (dx < 30) return dy > 0 ? HIGH : LOW; const q = V * V - FALL * (FALL * dx * dx + 2 * dy * V); if (q < 0) return null; a = atan2(V + (steep ? 1 : -1) * sqrt(q), FALL * dx) / D; } return a; }
-/** How the engine is set for a stone to go through this point: with a good pull, or the hardest if that does not reach. */
+/** How to set the engine for a stone to go through this point: a good pull, or the hardest if need be. */
 function towards(x, y) { for (const p of [78, 88, 100]) { const a = angle(p, x, y); if (a !== null) return [clamp(r2(a), LOW, HIGH), p]; } return [44, 100]; }
-const PULL = 270, SHY = 34;      // so far back is all it can bear; less than this is no pull at all
+const PULL = 270, SHY = 34;      // as far back as it can bear; less than this is no pull
 /** A pull, from where the finger landed to where it is. */
 function pulled(a) { const x = a.x0 - a.x, y = a.y - a.y0, l = hypot(x, y); return l < SHY || x < -l * .5 ? null : [clamp(r2(atan2(y, max(x, 1)) / D), LOW, HIGH), round(clamp((l - SHY) / (PULL - SHY)) * 100)]; }
 
 /* ---------- castles ----------
-   Letter and column, from the left and from the ground up: each piece lies on whatever is there already. b brick, s heavy stone, w wood; l a beam of wood and r one of stone, three columns wide; i an idol. */
+   Letter and column; each piece lies on whatever is there already. b brick, s heavy stone, w wood, l a beam of wood and r one of stone, three columns wide, i an idol. */
 const CASTLES = [
   [0, 'b0 b2 b2 b4 b4 b4 i0 i2 i4'], [0, 'b1 b1 b3 b3 i2 l2 i2 b0 i0'],
   [0, 'w0 w0 w2 w2 l1 i.4 i1.6 b4 b4 i4'], [0, 'b0 b0 i1 b2 b2 i2 b3 b3 b3 i3'],
@@ -139,23 +137,22 @@ const COLUMN = 548;
 function build(t) { const b = []; for (const p of t.split(' ')) { const k = p[0], x = COLUMN + C * +p.slice(1), K = KIND[k]; let top = GROUND; for (const o of b) if (abs(o[2] - x) < KIND[o[1]].w + K.w - 3) top = min(top, o[3] - KIND[o[1]].h); b.push([b.length, k, r2(x), r2(top - K.h), 0]); } return b; }
 
 /* ---------- what happens in one go ---------- */
-/** Everything falls to where it will lie, at once; the eye is shown the same fall in its own time. */
+/** Everything falls at once; the eye is shown the same fall in its own time. */
 function settle(s, ctx) {
   const v = ctx.v; v.w = null; if (s.d) { s.d = 0; s.n++; } if (!v.calm && moving(s)) v.play = { w: rise(s), t0: ctx.now, k: 0, see: witness(v, ctx.now), of: s }; const w = rise(s); let k = 0; while (go(w) && k++ < 1500); for (const b of w.b) { b.q = QUIET; b.u = b.v = b.w = 0; } w.b = w.b.filter(b => b.k !== 'o'); down(s, w); s.c = s.t = s.r = 0;
 }
 /** What stands on it notices that a piece is gone. */
 function take(s, n, ctx) { const w = rise(s), b = w.b.find(b => b.k !== 'o' && b.e[0] === n); if (!b) return; stir(w, b); w.b = w.b.filter(x => x !== b); dust(ctx.v, ctx.now, b); down(s, w); settle(s, ctx); }
-/** The stone leaves. The one before it has been lying about long enough. */
 function hurl(s, w, v, now) { const o = start(s.a, s.p); w.b = w.b.filter(b => b.k !== 'o'); w.b.push(body('o', null, [o.x, o.y, 0, 0, o.u, o.v, .004])); w.c = w.t = 0; s.l = [s.a, s.p, 0]; if (v) v.loosed = now; }
 const ready = s => !s.d && (!s.o || s.t > 0);
 function loose(s, [a, p], ctx) { s.a = a; s.p = p; s.n--; s.d = WAIT; s.r = 0; ctx.v.tk = ctx.now; ctx.v.next = null; ctx.sound('string'); return true; }
-/** What a throw would bring: how many idols would be left, how much would have moved, and what it strikes first. */
-function trial(s, a, p, most = 420) { const w = rise(s), was = new Map(w.b.map(b => [b, b.x + b.y])); w.b = w.b.filter(b => b.k !== 'o'); s = { a, p }; hurl(s, w); let first = null; const see = { blow(c) { if (!first && c.A.R || !first && c.B?.R) first = c.A.R ? c.B : c.A; }, gone() {} }; for (let k = 0; k < most && go(w, see); k++); let m = 0; for (const b of w.b) if (b.k !== 'o') m += min(80, abs(b.x + b.y - was.get(b))); return { left: w.b.reduce((n, b) => n + (b.k === 'i'), 0), m, first }; }
+/** What a throw would bring: how many idols are left, how much has moved, what it strikes first, how many steps it took. */
+function trial(s, a, p, most) { const w = rise(s), was = new Map(w.b.map(b => [b, b.x + b.y])); w.b = w.b.filter(b => b.k !== 'o'); s = { a, p }; hurl(s, w); let first = null; const see = { blow(c) { if (!first && c.A.R || !first && c.B?.R) first = c.A.R ? c.B : c.A; }, gone() {} }; let k = 0; while (k < most && go(w, see)) k++; let m = 0; for (const b of w.b) if (b.k !== 'o') m += min(80, abs(b.x + b.y - was.get(b))); return { left: w.b.reduce((n, b) => n + (b.k === 'i'), 0), m, first, k }; }
 
 /* ---------- looks ---------- */
 const CLAY = mix(M.jasper, M.shell, .22), ROCK = mix(M.slate, M.shell, .42), CEDAR = mix(M.jasper, M.bitumen, .5), GOLD = mix(M.gold, M.jasper, .14), BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), DUST = mix(M.shell, M.jasper, .28);
 const HUE = { b: CLAY, s: ROCK, w: CEDAR, l: CEDAR, r: ROCK, i: GOLD, o: ROCK }, NAME = { b: 'a brick', s: 'a heavy stone', w: 'a block of wood', l: 'a beam of wood', r: 'a beam of stone', i: 'an idol' }, MODEL = { b: 'brick', s: 'rock', w: 'wood', l: 'beam', r: 'lintel', i: 'idol' };
-const EYE = { b: [C, 0], s: [C, 0], w: [C, 0], l: [56, 0], r: [56, 0], i: [52, 11] };      // how large the board in it is, and how far below its middle
+const EYE = { b: [C, 0], s: [C, 0], w: [C, 0], l: [56, 0], r: [56, 0], i: [52, 11] };      // how large its board is, and how far below the middle
 const hue = (n, k) => (k === 'b' ? shade(CLAY, ((n * 7) % 5 - 2) * .016) : HUE[k]), sky = pal => mix(mix(mix(M.slate, M.lapis, .3), pal.tint, .04), M.bitumen, .42);
 /** The moon and the evening star stand over it. */
 function lights(g, c) { g.fillStyle = c; g.beginPath(); g.arc(160, 176, 44, -.56, PI + .56); g.arc(160, 160, 38, PI + .196, -.196, true); g.closePath(); g.fill(); rosette(g, 268, 158, 26, c, c); }
@@ -164,8 +161,8 @@ let seed = 0; const h = q => { const e = sin(seed * 12.9898 + q * 78.233) * 4375
 function fling(v, t0, n, x, y, c, k, size, spread = 8, hot = 0) { const L = v.bits ||= []; if (L.length > 150) L.splice(0, 70); for (let i = 0; i < n; i++) { seed = v.luck = (v.luck || 0) + 1; L.push({ t0, x: x + (h(1) - .5) * 2 * spread, y: y + (h(2) - .5) * 2 * spread, z: 14 + 26 * h(9), dx: (h(3) - .5) * 1.1 * k, dy: -(.15 + .85 * h(4)) * k * .8, up: .08 * h(5), a: h(6) * 6, w: (h(7) - .5) * .024, s: size * (.55 + .9 * h(8)), c, hot }); } }
 function puff(v, t0, x, y, size, long = 900) { const L = v.puffs ||= []; if (L.length > 36) L.splice(0, 12); L.push({ t0, x, y, s: size, long, a: (v.luck = (v.luck || 0) + 1) % 7 }); }
 /** A piece goes to dust. */
-function dust(v, t0, b) { const c = hue(b.e?.[0] || 0, b.k), wide = b.k === 'l' || b.k === 'r', at = (u, w) => [b.x + b.c * u - b.n * w, b.y + b.n * u + b.c * w]; for (const u of wide ? [-84, 0, 84] : [0]) { const [x, y] = at(u, 0); fling(v, t0, b.k === 'i' ? 16 : 10, x, y, c, b.k === 'i' ? .55 : .34, b.k === 'i' ? 13 : 19, 28, b.k === 'i' ? 1.6 : 0); puff(v, t0, x, y, b.k === 'i' ? 120 : 170, 1100); } if (b.k === 'i') { v.fell = { t0, x: b.x, y: b.y }; } v.busy = max(v.busy || 0, t0 + 1100); }
-/** What the page sees and hears of it. Without ctx it only sees: that is a fall that has been decided already. */
+function dust(v, t0, b) { const c = hue(b.e?.[0] || 0, b.k), I = b.k === 'i'; for (const u of b.W > 90 ? [-84, 0, 84] : [0]) { const x = b.x + b.c * u, y = b.y + b.n * u; fling(v, t0, I ? 16 : 10, x, y, c, I ? .55 : .34, I ? 13 : 19, 28, I ? 1.6 : 0); puff(v, t0, x, y, I ? 120 : 170, 1100); } if (I) v.fell = { t0, x: b.x, y: b.y }; v.busy = max(v.busy || 0, t0 + 1100); }
+/** What the page sees and hears of it. Without ctx it only sees: that fall has been decided already. */
 const witness = (v, t0, ctx) => ({
   now: w => (ctx ? ctx.now : t0 + v.play.k * DT),
   blow(c, hit, w) {
@@ -175,9 +172,9 @@ const witness = (v, t0, ctx) => ({
   gone(b, w) { const t = this.now(w); if (b.k === 'o') { fling(v, t, 6, b.x, b.y, ROCK, .1, 11, 14); puff(v, t, b.x, b.y, 90, 700); } else dust(v, t, b); if (ctx) ctx.sound(b.k === 'i' ? 'turn' : b.k === 'o' ? 'tick' : 'dice'); },
 });
 const LAST = 1100;
-/** Where a crumb is after so long: it flies, falls, and lies on the ground until it is gone. */
+/** A crumb flies, falls, and lies on the ground until it is gone. */
 function flown(b, now) { const t = now - b.t0, y = b.y + b.dy * t + FALL * .8 * t * t / 2, f = GROUND - b.s * .3; let T = t; if (y > f && b.y < f) T = min(t, (-b.dy + sqrt(b.dy * b.dy + 2 * FALL * .8 * (f - b.y))) / (FALL * .8)); return { x: b.x + b.dx * (T + (t - T) * .15), y: min(y, max(f, b.y)), z: b.z + b.up * T, a: b.a + b.w * T, s: b.s * (1 - ss(LAST * .55, LAST, t)) }; }
-/** The pieces as they are to be seen now: the state, or the fall that has been decided and is still being shown. */
+/** The fall that has been decided and is still being shown. */
 function shown(s, v, now) {
   const p = v.play; if (p && p.of === s && now - p.t0 >= 0) { if (now - p.t0 - p.k * DT > 700) v.play = null; else { let on = true; while (on && (p.k + 1) * DT <= now - p.t0) { p.k++; on = go(p.w, p.see); } if (on) return p.w.b; v.play = null; } }
   return null;
@@ -191,7 +188,6 @@ function lean(s, v, now) {
 }
 /** Points along the beam, from the axle to the cup: [x, y, angle]. */
 function beam(s, v, now, n = 6) { const [a, bent] = lean(s, v, now), out = []; let x = AXLE[0] + kick(v, now), y = AXLE[1]; for (let i = 0; i < n; i++) { const t = (a + bent * ((i + .5) / n - .62) * 1.6) * D, l = ARM / n; out.push([x - sin(t) * l / 2, y - cos(t) * l / 2, t]); x -= sin(t) * l; y -= cos(t) * l; } out.push([x, y, a * D]); return out; }
-/** The whole engine jumps back a little when it throws. */
 const kick = (v, now) => { const t = now - (v.loosed ?? -1e9); return t >= 0 && t < 900 && !v.calm ? -13 * sin(min(1, t / 90) * PI / 2) * (1 - ss(120, 900, t)) : 0; };
 
 export default {
@@ -208,7 +204,7 @@ export default {
 
   live: (s, v, now) => now - (v.tk ?? -1e9) < 90 || !!v.grip || !!v.play && v.play.of === s && now - v.play.t0 < 9000 || now - (v.loosed ?? -1e9) < 1400 || now - (v.busy ?? -1e9) < 60 && now - (v.busy ?? 0) > -5000,
   slots(s, pal, v, now) {
-    const at = new Map(pose(s, v, now).map(b => [b.n, b])); return s.b.map(e => { const b = at.get(e[0]), k = e[1], [q, low] = EYE[k], c = cos(b?.a || 0) * q, n = sin(b?.a || 0) * q, x = (b?.x ?? e[2]) - n / q * low, y = (b?.y ?? e[3]) + c / q * low; return { id: idOf(e[0], k), m: [c / 1000, n / 1000, -n / 1000, c / 1000, x - (c - n) / 2, y - (c + n) / 2], tint: hue(e[0], k), enter: 'none', label: NAME[k], k, n: e[0], hide: !b, dim: k === 'i' ? .5 : .8 }; }).concat(s.b.length ? [] : [{ id: 'heart', x: 640, y: GROUND - 170, s: 150, tint: ROCK, label: 'a board under the rubble', k: 's', n: 99 }]);
+    const at = new Map(pose(s, v, now).map(b => [b.n, b])); return s.b.map(e => { const b = at.get(e[0]), k = e[1], [q, low] = EYE[k], [X, Y, A] = b ? [b.x, b.y, b.a] : e.slice(2), c = cos(A) * q, n = sin(A) * q, x = X - n / q * low, y = Y + c / q * low; return { id: idOf(e[0], k), m: [c / 1000, n / 1000, -n / 1000, c / 1000, x - (c - n) / 2, y - (c + n) / 2], tint: hue(e[0], k), enter: 'none', label: NAME[k], k, n: e[0], hide: !b, dim: k === 'i' ? .5 : .8 }; }).concat(s.b.length ? [] : [{ id: 'heart', x: 640, y: GROUND - 170, s: 150, tint: ROCK, label: 'a board under the rubble', k: 's', n: 99 }]);
   },
   relief: { inset: .78 },
   slot3: (THREE, k, m, s, v, now) => place(THREE, m, raised(v, k.id) * EYE[k.k][0] / 1000),
@@ -219,7 +215,7 @@ export default {
     g.fillStyle = mix(pal.bg, pal.tint, .34); g.fillRect(38, GROUND, 924, 962 - GROUND); g.fillStyle = mix(pal.bg, pal.tint, .55); g.fillRect(38, GROUND, 924, 5);
     for (let i = 0; i < s.N; i++) { const x = 82 + i * 46; disc(g, x, 926, 17, i < this.heap(s, v, now) ? ROCK : mix(pal.bg, M.bitumen, .4)); }
     const w = mix(CEDAR, M.shell, .12); g.fillStyle = CEDAR; g.fillRect(LEFT - 34, GROUND - 104, 18, 104);
-    if (fine(g, 100, 6)) { const x = kick(v, now); line(g, [[90 + x, 832], [342 + x, 832]], 18, w); line(g, [[148 + x, 832], [AXLE[0] + x, AXLE[1]], [284 + x, 832]], 14, w); for (const q of [136, 296]) { disc(g, q + x, 852, 32, CEDAR); disc(g, q + x, 852, 22, night); line(g, [[q + x - 24, 852], [q + x + 24, 852]], 7, CEDAR); line(g, [[q + x, 828], [q + x, 876]], 7, CEDAR); disc(g, q + x, 852, 8, BRONZE); } } else { g.fillStyle = w; g.fillRect(96, 800, 240, 80); }
+    if (fine(g, 100, 6)) { const x = kick(v, now); line(g, [[90 + x, 832], [342 + x, 832]], 18, w); line(g, [[148 + x, 832], [AXLE[0] + x, AXLE[1]], [284 + x, 832]], 14, w); for (const q of [136 + x, 296 + x]) { disc(g, q, 852, 32, CEDAR); disc(g, q, 852, 22, night); line(g, [[q - 24, 852], [q + 24, 852]], 7, CEDAR); line(g, [[q, 828], [q, 876]], 7, CEDAR); disc(g, q, 852, 8, BRONZE); } } else { g.fillStyle = w; g.fillRect(96, 800, 240, 80); }
   },
   /** How many stones lie on the heap: the next one is in the cup already. */
   heap: (s, v, now) => max(0, s.n - (s.d || now - (v.loosed ?? -1e9) < 900 ? 0 : 1)),
@@ -251,7 +247,7 @@ export default {
     // where the last one went, and where this one would begin to go
     if (g.px > .3) {
       if (s.l && s.l[2] > 0 && !v.play) { const o = start(s.l[0], s.l[1]), n = min(26, s.l[2] * DT / 55 | 0); for (let i = 1; i <= n; i++) { const [x, y] = along(o, i * 55); if (stone) { g.at(4, 3); g.glow = .16; disc(g, x, y, 3.4, M.shell); g.glow = 0; g.at(); } else fade(g, .35, () => disc(g, x, y, 4, M.shell)); } }
-      const G = v.grip, a = G ? G.a : s.a, p = G ? G.p : s.p; if (a !== undefined && s.n && !s.d && ready(s) && !over(s)) { const o = start(a, p); for (let i = 1; i <= s.z; i++) { const [x, y] = along(o, i * 42 + (G ? 0 : 0)); if (x > 950 || y > GROUND - 8) break; dot(x, y, 7.5 - 4 * i / s.z, (G ? 1 : .55) * (1 - .6 * i / s.z)); } }
+      const G = v.grip, a = G ? G.a : s.a, p = G ? G.p : s.p; if (a !== undefined && s.n && !s.d && ready(s) && !over(s)) { const o = start(a, p); for (let i = 1; i <= s.z; i++) { const [x, y] = along(o, i * 42); if (x > 950 || y > GROUND - 8) break; dot(x, y, 7.5 - 4 * i / s.z, (G ? 1 : .55) * (1 - .6 * i / s.z)); } }
     }
     // the beam, the cup, the stone
     const B = beam(s, v, now), [cx, cy, ca] = B[6], full = s.d || s.n && now - (v.loosed ?? -1e9) >= 760; if (stone) { for (let i = 0; i < 6; i++) g.solid(i ? 'siege limb' : 'siege heel', { x: B[i][0], y: B[i][1], s: 100, z: 14, turn: B[i][2], color: mix(CEDAR, M.shell, .16), rim: BRONZE }); g.solid('siege cup', { x: cx, y: cy, s: 100, z: 12, turn: ca, color: BRONZE }); g.solid('siege drum', { x: B[0][0] + sin(B[0][2]) * ARM / 12, y: AXLE[1], s: 100, z: 6, turn: B[0][2], color: mix(M.shell, M.jasper, .3), rim: BRONZE }); } else { line(g, B.map(b => [b[0], b[1]]), 13, mix(CEDAR, M.shell, .2)); disc(g, AXLE[0] + kick(v, now), AXLE[1], 15, BRONZE); disc(g, cx, cy, 15, BRONZE); }
@@ -265,12 +261,11 @@ export default {
   act(s, a, ctx) {
     const v = ctx.v; if (a.type === 'drag') { const p = !over(s) && s.n ? pulled(a) : null; if (a.phase !== 'end') { if (!over(s) && s.n) { v.grip = p ? { a: p[0], p: p[1] } : {}; const k = p ? p[1] / 8 | 0 : 0; if (k !== v.notch) { v.notch = k; ctx.sound('tick'); } } return false; } v.grip = null; return p ? this.throw(s, p, ctx) : false; }
     if (over(s)) return false; if (a.step) return this.whole(s, a, ctx); const key = a.type === 'key' ? a.key : '';
-    if (key === 'left' || key === 'right') { const p = clamp(s.p + (key === 'left' ? -1 : 1) * (a.again ? 4 : 2), 0, 100); if (p === s.p) return false; s.p = p; ctx.sound('tick'); return true; }
-    if (key === 'up' || key === 'down') { const q = clamp(round(s.a) + (key === 'up' ? 1 : -1) * (a.again ? 3 : 1), LOW, HIGH); if (q === s.a) return false; s.a = q; ctx.sound('tick'); return true; }
+    const w = { left: -1, down: -1, right: 1, up: 1 }[key]; if (w) { const side = key === 'left' || key === 'right', p = side ? clamp(s.p + w * (a.again ? 4 : 2), 0, 100) : s.p, q = side ? s.a : clamp(round(s.a) + w * (a.again ? 3 : 1), LOW, HIGH); if (p === s.p && q === s.a) return false; s.p = p; s.a = q; ctx.sound('tick'); return true; }
     if (key === 'space' || key === 'enter') return this.throw(s, [s.a, s.p], ctx);
     if (a.type !== 'tap' || a.x == null) return false; return this.throw(s, a.x < LEFT && a.y > 520 ? [s.a, s.p] : towards(a.x, a.y), ctx);
   },
-  /** A stone that is still on its way is not overtaken: the next one waits in the cup until it has struck. */
+  /** The next stone waits in the cup until this one has struck. */
   throw(s, to, ctx) { if (!s.n) return false; if (ready(s)) return loose(s, to, ctx); ctx.v.next = to; return false; },
   whole(s, a, ctx) { if (!s.n) return false; const v = ctx.v; if (s.d) s.d = 0; loose(s, a.aim, ctx); s.d = 0; const w = rise(s); hurl(s, w, v, ctx.now); down(s, w); settle(s, ctx); return true; },
   tick(s, dt, ctx) {
@@ -286,7 +281,7 @@ export default {
     const i = find(s, id); if (i < 0) return 'That one is dust already.'; const [n, k] = s.b[i], had = idols(s); take(s, n, ctx); const fell = had - idols(s);
     return k === 'i' ? (fell > 1 ? 'The idol falls, and takes another along.' : 'The idol falls.') : `The ${k === 's' || k === 'r' ? 'stone' : k === 'b' ? 'brick' : 'wood'} goes to dust, and ${!fell ? 'what stood on it comes down.' : fell === 1 ? 'an idol comes down with it.' : 'the idols on it come down.'}`;
   },
-  /** What the last idol stands on; if it stands on the ground, the idol. */
+  /** What the last idol stands on, or the idol. */
   wound(s) { let best = null; for (const i of s.b) if (i[1] === 'i') { let on = null, d = 30; for (const e of s.b) if (e !== i) { const K = KIND[e[1]], x = abs(e[2] - i[2]), y = e[3] - i[3]; if (y > 0 && x < K.w + 20) { const gap = y - hypot(K.w, K.h) * .5 - 39 + x * .2; if (gap < d) { d = gap; on = e; } } } best = on || best || i; if (on) break; } return idOf(best[0], best[1]); },
   revive(s, id = this.wound(s), ctx) {
     const i = find(s, id), more = min(s.N - 1, 1 + idols(s)); let t = 'You have '; if (i >= 0) { const c = JSON.parse(JSON.stringify(s)); take(c, s.b[i][0], { ...ctx, v: { calm: true }, sound() {} }); if (idols(c)) { const k = s.b[i][1]; take(s, s.b[i][0], ctx); t = k === 'i' ? 'The idol falls, and you have ' : 'It goes to dust, and you have '; } }
@@ -296,7 +291,7 @@ export default {
 
   auto(s, rng) {
     if (over(s) || !s.n) return null; const mark = s.b.filter(e => e[1] === 'i'), had = mark.length, tries = []; for (const e of rng.shuffle(mark.slice())) { tries.push(towards(e[2], e[3])); const a = angle(100, e[2], e[3] - 10, true); if (a) tries.push([clamp(r2(a), LOW, HIGH), 100]); tries.push(towards(e[2] - 10, e[3] + 80)); const f = angle(100, e[2], e[3]); if (f) tries.push([clamp(r2(f), LOW, HIGH), 100]); }
-    let best = null, top = -1; for (const [a, p] of tries.slice(0, 7)) { const t = trial(s, a, p), w = (had - t.left) * 1000 + t.m; if (w > top) { top = w; best = { a, p, t }; } if (!t.left || t.left < had && best.t === t && tries.indexOf(best) > 2) break; }
+    let best = null, top = -1, fuel = 1800; for (const [a, p] of tries) { const t = trial(s, a, p, min(420, fuel)), w = (had - t.left) * 1000 + t.m; if (w > top) { top = w; best = { a, p, t }; } if (!t.left || (fuel -= t.k) < 150) break; }
     const f = best.t.first, [x, y] = f ? [f.x, f.y] : along(start(best.a, best.p), 500), e = f && s.b.find(b => b[0] === f.e?.[0]); return { type: 'tap', step: 1, aim: [best.a, best.p], x: r2(clamp(e ? e[2] : x, 60, 940)), y: r2(clamp(e ? e[3] : y, 60, 940)), ...(e ? { slot: idOf(e[0], e[1]) } : {}) };
   },
   sign(g, ink) { g.fillStyle = ink; for (const [x, y] of [[560, 700], [740, 700], [650, 530]]) { rr(g, x, y, 160, 150, 20); g.fill(); } line(g, [[170, 830], [330, 640], [470, 830]], 46, ink); line(g, [[330, 640], [250, 300]], 46, ink); disc(g, 240, 250, 76, ink); for (const [x, y] of [[400, 200], [530, 230], [640, 320]]) disc(g, x, y, 26, ink); },

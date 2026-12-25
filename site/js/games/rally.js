@@ -1,13 +1,13 @@
 // Rally. Two shields, a ball of fire between them, and behind each shield five gates with a world in each.
-// The one at the far end is a person: they look late, aim for the gate you are far from, tire when it goes on for long, and have not the arms for a sharp angle.
+// The one at the far end is a person: they look late, aim for the gate you are far from, tire, and cannot reach a sharp angle.
 // Time goes in steps of four milliseconds and what is left over is kept, so a slow screen and a fast one see the same rally.
-import { M, Rng, clamp, lerp, ss, tray, tile, rosette, disc, line, poly, mix, shade, fine, fade, rr } from '../lib.js';
+import { M, Rng, clamp, lerp, ss, tray, tile, disc, line, poly, mix, fine, fade, rr } from '../lib.js';
 import { place, raised } from '../stage/place.js';
 
 const { abs, min, max, sin, cos, hypot, sqrt, round, PI, atan2, sign } = Math;
-const DT = 4, R = 17, WALL = 42, GATE = 148, PIER = 30, FAR = 190, NEAR = 810, UP = 236, DOWN = 764, THICK = 26, HALF = 46;      // the ball; the frame; a gate and what stands between two; where the gates begin, up there and down here; where the shields run, and how thick they are; half a pillar
-const FLAT = .40, WIDE = 57 * PI / 180, REACH = 4.2;      // the least the ball ever climbs or falls; how far aside the rim of a shield throws it; units a millisecond a shield follows a finger
-const LINE = [DOWN, UP], gateX = i => WALL + 3 + PIER + i * (GATE + PIER) + GATE / 2, standing = a => a.reduce((n, h) => n + (h > 0), 0), over = s => !standing(s.g[0]) || !standing(s.g[1]);
+const DT = 4, R = 17, WALL = 42, GATE = 148, PIER = 30, FAR = 190, NEAR = 810, UP = 236, DOWN = 764, THICK = 26, HALF = 46;      // the ball; the frame; a gate and what stands between two; where the gates begin; where the shields run, and how thick they are; half a pillar
+const FLAT = .40, WIDE = 57 * PI / 180, REACH = 4.2;      // the least the ball ever climbs or falls; how far aside the rim of a shield throws it; how fast a shield follows a finger
+const LINE = [DOWN, UP], ALL = [0, 1, 2, 3, 4], gateX = i => WALL + 3 + PIER + i * (GATE + PIER) + GATE / 2, standing = a => a.reduce((n, h) => n + (h > 0), 0), over = s => !standing(s.g[0]) || !standing(s.g[1]);
 const half = (s, k) => (k ? lerp(62, 86, s.h) : lerp(104, 66, s.h)), pace = s => lerp(.40, .60, s.h) * (1 + .055 * min(s.c, 20)), reach = (s, k, x) => clamp(x, WALL + half(s, k), 1000 - WALL - half(s, k));
 const POSTS = [[], [[500, 500]], [[290, 500], [710, 500]], [[230, 500], [500, 500], [770, 500]]], posts = s => POSTS[s.a.length], dice = s => { const r = new Rng(s.z), x = r.f(); s.z = r.a >>> 0; return x; };
 
@@ -15,7 +15,7 @@ const POSTS = [[], [[500, 500]], [[290, 500], [710, 500]], [[230, 500], [500, 50
 function send(s, a) { a = clamp(a, -1.1, 1.1); s.dx = sin(a); s.dy = cos(a) * (s.dy < 0 ? -1 : 1); }
 /** It never runs level from side to side. */
 function level(s) { const l = hypot(s.dx, s.dy) || 1; s.dx /= l; s.dy /= l; if (abs(s.dy) < FLAT) { s.dy = s.dy < 0 ? -FLAT : FLAT; s.dx = sign(s.dx || 1) * sqrt(1 - FLAT * FLAT); } }
-/** One step of the ball. see: whoever wants to know. blind: somebody who does not reckon with the pillars. Gives 0, or what it met: 1 your shield, 2 theirs, 4 a gate, 8 a pillar. */
+/** One step of the ball. only: 'air' without shields and gates, 'blind' without the pillars too. Gives what it met: 1 your shield, 2 theirs, 4 a gate, 8 a pillar. */
 function one(s, see, only) {
   const l = pace(s) * DT, was = s.dy; let met = 0; s.x += s.dx * l; s.y += s.dy * l; if (only !== 'blind') for (let i = 0; i < s.a.length; i++) s.a[i] += s.w0[i] * DT;
   if (s.x < WALL + R && s.dx < 0 || s.x > 1000 - WALL - R && s.dx > 0) { s.dx = -s.dx; see?.wall(s); }
@@ -27,7 +27,7 @@ function one(s, see, only) {
   if ((s.y + to * R - face) * to >= 0 && (s.y - LINE[k]) * to < THICK && abs(d) < H + R * .7) { const a = WIDE * d / (H + R * .5) + clamp(s.u[k] * .22, -.26, .26); s.y = face - to * R; s.dy = -to; s.dx = 0; send(s, abs(a) < .03 ? .03 * (a < 0 ? -1 : 1) : a); s.c++; see?.shield(s, k); return k ? 2 : 1; }
   const at = k ? FAR : NEAR; if ((s.y + to * R - at) * to >= 0) {
     const i = clamp(Math.floor((s.x - WALL - 3 - PIER / 2) / (GATE + PIER)), 0, 4); if (abs(s.x - gateX(i)) > GATE / 2) { s.y = at - to * R; s.dy = -s.dy; see?.wall(s); return met; }      // between two gates stands a pier, and that throws it back
-    let g = -1; for (const j of [0, 1, 2, 3, 4]) if (s.g[k][j] > 0 && (g < 0 || abs(j - i) < abs(g - i) || abs(j - i) === abs(g - i) && (s.x - gateX(i)) * (j - i) > 0)) g = j;      // where a gate has fallen already the ball goes through, and takes the nearest from behind
+    let g = -1; for (const j of ALL) if (s.g[k][j] > 0 && (g < 0 || abs(j - i) < abs(g - i) || abs(j - i) === abs(g - i) && (s.x - gateX(i)) * (j - i) > 0)) g = j;      // where a gate has fallen the ball goes through, and takes the nearest
     s.g[k][g]--; s.last[k] = g; see?.gate(s, k, g, !s.g[k][g]); serve(s, k, 800); return 4;
   }
   return met;
@@ -44,9 +44,9 @@ function foresee(s, k, blind) { const c = { ...s, a: s.a.slice() }, to = k ? -1 
 /* ---------- the one up there ---------- */
 const tired = s => 1 + .05 * s.c, late = s => lerp(430, 130, s.h) * tired(s);
 const look = s => { s.k = late(s); };      // so long until they have seen it
-/** They have seen it: this is where they will stand, and with which part of the shield they mean to hit it. The nearer the ball, the better they judge. */
+/** They have seen it: where they will stand, and with which part of the shield they mean to hit it. The nearer the ball, the better they judge. */
 function think(s) {
-  const x = foresee(s, 1, s.h < .45); s.k = late(s) * 1.25; if (x === null) return; const left = clamp((s.y - UP) / 520), miss = (dice(s) + dice(s) - 1) * lerp(150, 46, s.h) * tired(s) * (.25 + left), open = [0, 1, 2, 3, 4].filter(i => s.g[0][i] > 0);
+  const x = foresee(s, 1, s.h < .45); s.k = late(s) * 1.25; if (x === null) return; const left = clamp((s.y - UP) / 520), miss = (dice(s) + dice(s) - 1) * lerp(150, 46, s.h) * tired(s) * (.25 + left), open = ALL.filter(i => s.g[0][i] > 0);
   let i = open[dice(s) * open.length | 0]; if (dice(s) < lerp(.15, .9, s.h)) for (const j of open) if (abs(gateX(j) - s.p[0]) > abs(gateX(i) - s.p[0])) i = j;
   s.f = reach(s, 1, x - clamp(atan2(gateX(i) - x, 560) / WIDE, -.8, .8) * half(s, 1) * .9 + miss);
 }
@@ -54,13 +54,15 @@ function walk(s) {
   if (s.on < 0 && s.dy < 0) { if ((s.k -= DT) <= 0) think(s); } else if (s.on < 0) s.f = lerp(s.f, 500, .004 * lerp(.4, 1, s.h)); else if (s.on === 1) s.f = lerp(s.f, reach(s, 1, 500 + (s.z % 400) - 200), .01);
   const most = lerp(.27, .80, s.h) / sqrt(tired(s)), v = clamp((s.f - s.p[1]) * .012, -most, most); s.u[1] += clamp(v - s.u[1], -.012, .012); s.p[1] = reach(s, 1, s.p[1] + s.u[1] * DT);
 }
-/** One step of everything. to: where your hand is, or null; key: which way a key is held. */
+/** One step of everything. key: which way a key is held. */
 function beat(s, see, key) {
-  const from = s.p[0]; if (key) { s.v = clamp(s.v + key * .0105 * DT, -1.5, 1.5); if (s.v * key < 0) s.v = key * .2; s.p[0] = reach(s, 0, from + s.v * DT); s.to = s.p[0]; } else { s.v = 0; s.p[0] = from + clamp(s.to - from, -REACH * DT, REACH * DT); }
+  const from = s.p[0]; if (key) { s.v = clamp(s.v * key < 0 ? key * .2 : s.v + key * .042, -1.5, 1.5); s.p[0] = reach(s, 0, from + s.v * DT); s.to = s.p[0]; } else { s.v = 0; s.p[0] = from + clamp(s.to - from, -REACH * DT, REACH * DT); }
   s.u[0] = lerp(s.u[0], (s.p[0] - from) / DT, .14); walk(s); if (s.on >= 0) { for (let i = 0; i < s.a.length; i++) s.a[i] += s.w0[i] * DT; if (s.wait > 0 && (s.wait -= DT) <= 0) hurl(s, see); return 0; }
   const up = s.dy < 0, met = one(s, see); if (s.on < 0 && s.dy < 0 && (!up || met === 8)) look(s); return met;
 }
-const rest = s => { serve(s, 0, -1); s.v = 0; s.u = [0, 0]; s.to = s.p[0]; s.r = 0; };
+const rest = (s, v = {}) => { serve(s, 0, -1); s.v = s.r = 0; s.u = [0, 0]; s.to = s.p[0]; v.tk = undefined; };
+/** Their gate that is nearest to x. */
+const closest = (s, x) => { let g = -1; for (let j = 0; j < 5; j++) if (s.g[1][j] > 0 && (g < 0 || abs(gateX(j) - x) < abs(gateX(g) - x))) g = j; return g; };
 
 /* ---------- looks ---------- */
 const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), HUE = [M.lapis, M.carnelian], STONE = mix(M.slate, M.shell, .42), DUST = mix(M.jasper, M.shell, .6), LAST = 1000;
@@ -108,7 +110,7 @@ export default {
     if (fine(g, 60, 5)) { g.strokeStyle = c; g.lineWidth = 6; g.beginPath(); g.arc(500, 500, 118, 0, 7); g.stroke(); line(g, [[44, 500], [956, 500]], 5, c); } g.fillStyle = mix(pal.bg, pal.tint, .45); for (const k of [0, 1]) for (let i = 0; i < 6; i++) g.fillRect(WALL + 5 + i * (GATE + PIER), k ? FAR - GATE : NEAR, PIER - 4, GATE);
   },
   cell(g, s, k, pal) {
-    if (g.carve) { const turn = k.k === 1 ? PI : 0; if (k.k === 2) { g.solid('rally post', { z: -120, color: k.tint, rim: BRONZE }); [g.top, g.brim] = [600, 650]; } else if (!k.h) { g.solid('rally ruin', { z: -75, turn, color: mix(k.tint, M.bitumen, .45) }); [g.top, g.brim] = [60, 90]; } else { g.solid(k.h < s.full[k.k] ? 'rally cracked' : 'rally gate', { z: -75, turn, color: k.tint, rim: BRONZE }); if (k.h > s.full[k.k]) g.solid('rally bars', { z: -75, turn, color: M.gold }); [g.top, g.brim] = [255, 320]; } return; }
+    if (g.carve) { const turn = k.k === 1 ? PI : 0; const f = s.full[k.k], n = k.k === 2 ? 'post' : !k.h ? 'ruin' : k.h < f ? 'cracked' : 'gate'; g.solid('rally ' + n, { z: k.k === 2 ? -120 : -75, turn, color: k.h ? k.tint : mix(k.tint, M.bitumen, .45), rim: BRONZE }); if (k.h > f) g.solid('rally bars', { z: -75, turn, color: M.gold }); [g.top, g.brim] = { post: [600, 650], ruin: [60, 90] }[n] || [255, 320]; return; }
     tile(g, 0, 0, 1000, 1000, k.h ? k.tint : mix(k.tint, M.bitumen, .55), k.i, 40);
   },
   face(g, s, k, pal) {
@@ -128,13 +130,13 @@ export default {
   },
 
   act(s, a, ctx) {
-    if (over(s)) return false; const v = ctx.v, see = witness(ctx), stale = v.tk === undefined && (s.on || s.wait > 0); if (stale) rest(s); if (a.step) return this.whole(s, a, see); const key = a.type === 'key' ? a.key : a.type === 'swipe' ? a.dir : '', way = { left: -1, a: -1, right: 1, d: 1 }[key];
+    if (over(s)) return false; const v = ctx.v, see = witness(ctx), stale = v.tk === undefined && (s.on || s.wait > 0); if (stale) rest(s, v); if (a.step) return this.whole(s, a, see); const key = a.type === 'key' ? a.key : a.type === 'swipe' ? a.dir : '', way = { left: -1, a: -1, right: 1, d: 1 }[key];
     if (way) { s.to = reach(s, 0, s.p[0] + way * (a.type === 'swipe' ? 220 : 34)); v.tk ??= ctx.now; if (!s.on && s.wait < 0) s.wait = 900; return true; }
     const at = a.x != null && (a.type === 'press' || a.type === 'tap'); if (!at && !['space', 'up', 'enter'].includes(key)) return stale; if (at) s.to = reach(s, 0, 500 + (a.x - 500) * 1.05); v.tk = ctx.now; if (!s.on && s.wait < 0) { if (at) s.wait = 220; else hurl(s, see); } else if (!s.on && !at) hurl(s, see); return true;
   },
-  /** One exchange at once, up and back again, with your shield where a.x says it should be: how it plays itself. */
+  /** One exchange at once, up and back again: how it plays itself. */
   whole(s, a, see) {
-    if (!s.on) { s.p[0] = s.to = reach(s, 0, s.p[0]); hurl(s, see); } const had = standing(s.g[0]) * 9 + standing(s.g[1]) + s.g[0].reduce((x, y) => x + y) * 99; for (let k = 0; k < 4000; k++) { if (s.on < 0 && s.dy > 0) { const x = foresee(s, 0); if (x !== null) { const t = aim({ ...s, p: [x, s.p[1]] }, 0); s.to = reach(s, 0, x - t / WIDE * half(s, 0) * .8 + (a.off || 0)); } } const m = beat(s, see, 0); if (m === 1 || over(s) || m === 4 && s.g[0].reduce((x, y) => x + y) * 99 + standing(s.g[0]) * 9 + standing(s.g[1]) !== had) break; } return true;
+    if (!s.on) { s.p[0] = s.to = reach(s, 0, s.p[0]); hurl(s, see); } const struck = () => s.g.flat().join(), had = struck(); for (let k = 0; k < 4000; k++) { if (s.on < 0 && s.dy > 0) { const x = foresee(s, 0); if (x !== null) { const t = aim({ ...s, p: [x, s.p[1]] }, 0); s.to = reach(s, 0, x - t / WIDE * half(s, 0) * .8 + (a.off || 0)); } } const m = beat(s, see, 0); if (m === 1 || over(s) || struck() !== had) break; } return true;
   },
   tick(s, dt, ctx) {
     const v = ctx.v; if (over(s)) return false; if (ctx.now - (v.tk ?? ctx.now) > 600) { v.tk = ctx.now; v.tail = []; if (s.on || s.wait >= 0) { rest(s); return true; } return false; }      // you have been away: it waits on your shield
@@ -145,18 +147,16 @@ export default {
   status: s => (!standing(s.g[1]) ? 'won' : !standing(s.g[0]) ? 'lost' : null),
 
   boon(s, id, ctx) {
-    const v = ctx.v, i = +id.slice(1); rest(s); v.tk = undefined; if (id[0] === 'm') { s.g[0][i] = s.full[0] + 1; return 'Your gate stands whole again, and stops one ball more than the others.'; }
-    if (id[0] === 't') { if (!s.g[1][i]) return 'That gate has fallen already.'; s.g[1][i] = 0; burst(v, ctx.now, 1, i, gateX(i), FAR - 60); return 'Their gate falls.'; }
-    const x = posts(s)[i][0]; let g = -1; for (let j = 0; j < 5; j++) if (s.g[1][j] > 0 && (g < 0 || abs(gateX(j) - x) < abs(gateX(g) - x))) g = j; const fell = !--s.g[1][g]; if (fell) burst(v, ctx.now, 1, g, gateX(g), FAR - 60); v.blow = { t0: ctx.now, k: 1, i: g }; v.hit = ctx.now; return `The pillar turns its light on their nearest gate, and it ${fell ? 'falls' : 'cracks'}.`;
+    const v = ctx.v, i = +id.slice(1), mine = id[0] === 'm', pillar = id[0] === 'p'; rest(s, v); if (mine) { s.g[0][i] = s.full[0] + 1; return 'Your gate stands whole again, and stops one ball more than the others.'; }
+    const g = pillar ? closest(s, posts(s)[i][0]) : i; if (!s.g[1][g]) return 'That gate has fallen already.'; s.g[1][g] -= pillar ? 1 : s.g[1][g]; const fell = !s.g[1][g]; if (fell) burst(v, ctx.now, 1, g, gateX(g), FAR - 60); v.blow = { t0: ctx.now, k: 1, i: g }; v.hit = ctx.now; return pillar ? `The pillar turns its light on their nearest gate, and it ${fell ? 'falls' : 'cracks'}.` : 'Their gate falls.';
   },
-  /** The gate through which the last ball came. */
   wound: s => 'm' + s.last[0],
-  /** One more of yours stands again than they had left, from the one you went into; and whoever has fought that long is slower than before. */
+  /** One more of yours stands again than they had left, from the one you went into; and whoever has fought that long is slower. */
   revive(s, id = this.wound(s), ctx) {
-    const k = id[0], i = +id.slice(1), left = standing(s.g[1]); if (k === 't' && left > 1) this.boon(s, id, ctx); if (k === 'p' && (left > 1 || s.g[1].some(h => h > 1))) this.boon(s, id, ctx);
-    const n = clamp(left + 1, 3, 5), at = k === 'p' ? 2 : i; [0, 1, 2, 3, 4].sort((a, b) => abs(a - at) - abs(b - at) || a - b).slice(0, n).forEach(j => { s.g[0][j] = s.full[0]; }); if (k === 'm') s.g[0][i]++; s.h = round(max(0, s.h - .3) * 100) / 100; rest(s); ctx.v.tk = undefined; return `${['', '', '', 'Three', 'Four', 'Five'][n]} of your gates stand again, and they are tired up there.`;
+    const k = id[0], i = +id.slice(1), left = standing(s.g[1]); if (k !== 'm' && (left > 1 || k === 'p' && max(...s.g[1]) > 1)) this.boon(s, id, ctx);
+    const n = clamp(left + 1, 3, 5), at = k === 'p' ? 2 : i; ALL.slice().sort((a, b) => abs(a - at) - abs(b - at) || a - b).slice(0, n).forEach(j => { s.g[0][j] = s.full[0]; }); if (k === 'm') s.g[0][i]++; s.h = round(max(0, s.h - .3) * 100) / 100; rest(s, ctx.v); return `${['Three', 'Four', 'Five'][n - 3]} of your gates stand again, and they are tired up there.`;
   },
   stake: (s, id) => (id[0] === 'm' ? 'your gate stands whole again and stops one ball more' : id[0] === 't' ? 'this gate of theirs falls' : 'their nearest gate cracks'),
-  auto(s) { if (over(s)) return null; const x = s.on < 0 && s.dy > 0 ? foresee(s, 0) ?? s.p[0] : gateX([0, 1, 2, 3, 4].find(i => s.g[1][i] > 0)); return { type: 'tap', x: round(x), y: s.on < 0 && s.dy > 0 ? DOWN : FAR - GATE / 2, step: 1 }; },
+  auto(s) { if (over(s)) return null; const x = s.on < 0 && s.dy > 0 ? foresee(s, 0) ?? s.p[0] : gateX(ALL.find(i => s.g[1][i] > 0)); return { type: 'tap', x: round(x), y: s.on < 0 && s.dy > 0 ? DOWN : FAR - GATE / 2, step: 1 }; },
   sign(g, ink) { g.fillStyle = ink; for (let i = 0; i < 3; i++) for (const y of [110, 780]) { rr(g, 140 + i * 250, y, 220, 110, 20); g.fill(); } rr(g, 480, 290, 300, 60, 30); g.fill(); rr(g, 220, 660, 300, 60, 30); g.fill(); disc(g, 470, 500, 70, ink); },
 };
