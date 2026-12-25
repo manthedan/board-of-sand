@@ -128,7 +128,7 @@ export default {
   id: 'billiards', name: 'Billiards', age: 'France, 15th century',
   rule: 'Pull back anywhere and let go to push the white ball. Pot all the others before your lamps are out, and mind that the white one stays on the table.',
   boonRule: 'Win inside a ball and it rolls into the nearest pocket.',
-  keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true, ambient: false,
+  keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true,
 
   init(rng, { hard }) {
     const k = kind(hard), lay = rng.pick(LAY[k]), n = lay.length, flip = rng.chance(.5) ? -1 : 1, near = k === 2 ? .8 : 14, c = rng.shuffle([1, 2, 3, 4, 5, 6, 7]).slice(0, n);
