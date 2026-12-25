@@ -140,7 +140,7 @@ export default {
   keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true,
 
   init(rng, { hard }) {
-    const k = kind(hard), lay = rng.pick(LAY[k]), n = lay.length, flip = rng.chance(.5) ? -1 : 1, near = k === 2 ? .8 : 14, c = rng.shuffle([1, 2, 3, 4, 5, 6, 7]).slice(0, n);
+    const k = kind(hard), all = rng.pick(LAY[k]), n = min(all.length, Math.round(lerp(3, 7, hard))), lay = n < all.length ? rng.shuffle(all.slice()).slice(0, n) : all, flip = rng.chance(.5) ? -1 : 1, near = k === 2 ? .8 : 14, c = rng.shuffle([1, 2, 3, 4, 5, 6, 7]).slice(0, n);
     const b = [[HOME[0] + rng.range(-120, 120), HOME[1], 0, 0], ...lay.map(([x, y]) => [500 + (x - 500) * flip * (k === 2 ? 1.0 : 1) + (rng.f() - .5) * near * 2, y + (rng.f() - .5) * near * 2, 0, 0])].map(p => p.map(x => Math.round(x * 100) / 100));
     const s = { k, b, c, in: [], left: 0, most: 0, go: 0, w: 0, t: 0, a: 0, f: 0, g: .5, p: 0, hit: 0, run: 0 }; s.left = s.most = spare(n, hard); loose(s); s.a = facing(s); return s;
   },
@@ -252,7 +252,7 @@ export default {
   revive(s, id = this.wound(s), ctx) {
     const i = +id.slice(1), rolls = i && here(s, i), v = ctx.v; if (s.go) ended(s); let back = 0;
     while (left(s) - (rolls ? 1 : 0) < 4 && s.in.length) { let k = s.in.length - 1; if (s.in[k] === i && k) k--; const j = s.in.splice(k, 1)[0], at = SPOTS.find(([x, y]) => free(s, x, y, j)); s.b[j] = [...at, 0, 0]; if (v.fall) delete v.fall[j]; if (v.q) delete v.q[j]; (v.up ||= {})[j] = ctx.now + 120 * back++; }
-    if (rolls) this.boon(s, id, ctx); const k = left(s) + 2 + (rolls ? 0 : 1); s.left = max(s.left, k); s.most = max(s.left, cups(s)); s.p = 0; s.hit = 0; s.a = facing(s);
+    if (rolls) this.boon(s, id, ctx); const k = left(s) + 3; s.left = max(s.left, k); s.most = max(s.left, cups(s)); s.p = 0; s.hit = 0; s.a = facing(s);
     const more = back ? `${back === 1 ? 'one' : COUNT[back]} ${rolls ? back === 1 ? 'other' : 'others' : back === 1 ? 'ball' : 'balls'} ${back === 1 ? 'is' : 'are'} back on the table` : '', shots = `you have ${COUNT[k]} shots`;
     return rolls ? `The ${NAMES[s.c[i - 1]]} ball rolls into the nearest pocket${back ? ', ' + more + ',' : ''} and ${shots}.` : back ? `${more[0].toUpperCase() + more.slice(1)} and ${shots}.` : `Y${shots.slice(1)}.`;
   },

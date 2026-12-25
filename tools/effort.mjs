@@ -16,7 +16,7 @@ export const HAND = {
   patience: o => [o.k * 1.8, o.w], pegs: o => [2.2 * 1.5 ** o.k, 1], reversi: o => [o.k * 5.5, o.w], snake: o => [o.t * 1.35, lerp(.95, .5, o.x)], sokoban: o => [.9 * o.k + .18 * o.k ** 2, 1],
   sudoku: o => [men(o.s.g, 0) * (o.s.n === 4 ? 3.2 : o.s.n === 6 ? 5 + .1 * men(o.s.g, 0) : 11), 1], tetris: o => [o.k * 2.4, o.w], tictactoe: o => [12, o.w], towers: o => [men(o.s.f, 0) * [3, 5, 8][o.s.n - 3], 1], ur: o => [o.k * .9, o.w], word: o => [35 + 85 * o.x, 1],
   // the second twenty. In those that ask for a sure hand, how often one try is won is a guess as well: the hand that plays here never misses
-  babel: o => [o.k * 1.8, lerp(.95, .45, o.x)], ziggurat: o => [o.k * lerp(1.1, 1.3, o.x), lerp(.92, .35, o.x)], pinball: o => [lerp(28, 60, o.x), lerp(.95, .6, o.x)], billiards: o => [o.k * 1.5 * 9, lerp(.97, .6, o.x)],
+  babel: o => [o.s.n * 2.4, 1 - .66 * (Math.max(0, o.x - .35) / .65) ** 2], ziggurat: o => [o.k * lerp(1.1, 1.3, o.x), lerp(.92, .35, o.x)], pinball: o => [lerp(28, 60, o.x), lerp(.95, .6, o.x)], billiards: o => [(o.s.b.length - 1) * lerp(1.25, 1.7, o.x) * 8, lerp(.97, .6, o.x)],
   beams: o => [o.k * lerp(2.5, 6, o.x) + 5, 1], lyre: o => [o.k * 1.0 + 6, lerp(.97, .6, o.x)], locusts: o => [o.k * 1.0, lerp(.95, .4, o.x)], stars: o => [o.k * 1.1, lerp(.95, .45, o.x)],
 };
 const AT = [0, .25, .5, .75, 1], FINE = Array.from({ length: 21 }, (_, i) => i / 20), mean = l => l.reduce((a, b) => a + b, 0) / l.length;
