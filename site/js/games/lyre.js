@@ -170,7 +170,7 @@ export default {
   /** The tune, as long as it is: what you have played, what this round asks for, what is still to come. */
   beads(g, s, L, v, now) {
     const n = s.c.length, d = Math.min(58, 430 / n), x0 = 342, y = 920; for (let i = 0; i < n; i++) { const x = x0 + i * d, got = s.h < 0 ? i < s.i : i < s.h, r = d * .36, c = got ? (s.h < 0 ? LIGHT[+s.c[i]] : L.inlay) : L.pitch;
-      if (g.carve) { g.at(BOX, 6); disc(g, x, y, r + 4, i < s.at ? L.inlay : L.wood2); g.at(BOX + 6, 3); disc(g, x, y, r, L.pitch); if (i < s.at) g.solid('bead', { x, y, z: BOX + 4, s: r * 2.5, color: got ? c : mix(L.inlay, L.pitch, .72), glow: got ? 1.3 : 0 }); g.at(); }
+      if (g.carve) { g.at(BOX, 6); disc(g, x, y, r + 4, i < s.at ? L.inlay : L.wood2); g.at(BOX + 6, 3); disc(g, x, y, r, L.pitch); if (i < s.at) g.solid('bead', { x, y, z: BOX + 4, s: r * 2.5, color: got ? c : mix(L.inlay, L.pitch, .3), glow: got ? 1.3 : 0 }); g.at(); }
       else { disc(g, x, y, r + 4, i < s.at ? L.inlay : L.wood2); disc(g, x, y, r, c); } }
   },
   lamps(g, s, L, v, now) {
