@@ -109,7 +109,7 @@ function seats(s) {
   const heap = {}, out = {}; for (const c of [...s.o].filter(c => name(+c) !== s.out).concat(s.out ? [String(num(s.out))] : [])) { const n = +c, key = spot(who2(n), at(s, n)); (heap[key] ||= []).push(n); }
   for (const key in heap) heap[key].forEach((n, k, l) => { out[name(n)] = [...seat(isNaN(key) ? key : +key, k), k + 3 < l.length]; }); return out;
 }
-const dieX = s => (s.d.length > 2 ? [106, 224, 342, 460] : [160, 316]), DIE = 104, BACK = [566, MID, 34];
+const dieX = s => (s.d.length > 2 ? [102, 217, 332, 447] : [160, 316]), DIE = 104, BACK = [566, MID, 34];
 const near2 = (x, y) => { if (x > 866) return y > 584 ? 0 : -1; if (y > 584 || y < 416) { const c = clamp(Math.floor((x - X0) / W), 0, 5); return y < 416 ? 7 + c : HOME - c; } return -1; };
 
 /* ---------- moves ---------- */
@@ -125,7 +125,7 @@ function settle(s, ctx) {
 function turn(s) { s.t = 3 - s.t; s.ph = 'throw'; s.back = []; s.sel = -1; s.plan = null; }
 function toss(s, ctx) {
   if (s.t === 1) { const a = count(s.a), b = count(s.b); if (pips(a) > 9 && Math.abs(1 - chance(b, a) - .53) < .16) s.even = [...s.a, ...s.b]; }      // the last time it was anybody's game: a lost board may go back there
-  const i = 1 + ctx.rng.int(6), j = 1 + ctx.rng.int(6), who = s.t; s.d = i === j ? [i, i, i, i] : [i, j]; s.u = s.d.map(() => 0); s.w = who; s.j = ctx.rng.int(997); s.back = []; s.plan = null; ctx.v.toss = ctx.now; ctx.sound('dice');
+  const i = 1 + ctx.rng.int(6), j = 1 + ctx.rng.int(6), who = s.t; s.d = i === j ? [i, i, i, i] : [i, j]; s.u = s.d.map(() => 0); s.w = who; s.j = ctx.rng.int(997); s.back = []; s.plan = null; ctx.v.toss = ctx.now; ctx.v.from = null; ctx.sound('dice');
   s.ph = may(s).length ? 'move' : 'pass'; if (s.ph === 'move') { if (i === j && who === 1 && !certain(s)) ctx.say('A double. Every die counts twice.'); return; }
   const two = i === j ? `a double ${i}` : `${i} and ${j}`; ctx.say(who === 1 ? (s.a.includes(BAR) ? `${i === j ? `A double ${i}` : `${i} and ${j}`}. There is no way in from the bar.` : `${i === j ? `A double ${i}` : `${i} and ${j}`}. No man of yours can move.`) : `They throw ${two} and cannot move.`);
 }
@@ -179,12 +179,12 @@ const game = {
   },
 
   slots(s, pal, v, now) {
-    const at = seats(s), out = [], late = [], me = pal.me === M.shell ? mix(M.lapis, M.turquoise, .22) : mix(pal.me, M.bitumen, .2), foe = pal.foe === M.bitumen ? mix(M.slate, M.bitumen, .35) : mix(pal.foe, pal.tint, .08), D = v && v.drag, G = v && v.glide;
+    const at = seats(s), out = [], late = [], me = pal.me === M.shell ? mix(M.lapis, M.turquoise, .22) : mix(pal.me, M.bitumen, .2), foe = pal.foe === M.bitumen ? mix(M.slate, M.bitumen, .35) : mix(pal.foe, pal.tint, .08), D = v && v.drag;
     const L = looks(pal); for (let p = 1; p <= 12; p++) if (!s.a.includes(p) && !s.b.includes(BAR - p)) { const [x, y] = place(p, 0); out.push({ id: 'p' + p, x: x - MAN / 2, y: y - MAN / 2, s: MAN, tint: mix(p & 1 ? L.one : L.two, pal.tint, .3), label: 'an empty point', enter: 'none' }); }
     for (const c of s.o) {
-      const n = +c, id = name(n), [X, Y, S, z, hide] = at[id], mine = n < 5; let x = X, y = Y; if (D && D.id === id) { x = D.x; y = D.y; } else if (G && G.id === id && now - G.t0 < 170) { const q = easeOut(clamp((now - G.t0) / 170)); x = lerp(G.x, X, q); y = lerp(G.y, Y, q); }
+      const n = +c, id = name(n), [X, Y, S, z, hide] = at[id], mine = n < 5; let x = X, y = Y; if (D && D.id === id) { x = D.x; y = D.y; }
       const k = { id, x: x - S / 2, y: y - S / 2, s: S, tint: mine ? me : foe, enter: 'none', z, label: mine ? (S === SMALL ? 'your man off the board' : 'your man') : S === SMALL ? 'their man off the board' : 'their man' }; if (hide) k.hide = true;
-      (D && D.id === id || G && G.id === id || flying(v || {}, id, now) >= 0 ? late : out).push(k);
+      (D && D.id === id || flying(v || {}, id, now) >= 0 ? late : out).push(k);
     }
     return [...out, ...late];
   },
@@ -213,9 +213,9 @@ const game = {
   cell(g, s, k, pal, v, now) {
     if (k.id[0] === 'p') { if (g.carve) { const h = 1000 / MAN; g.at(0, (FLOOR + 9) * h); disc(g, 500, 500, 480, mix(k.tint, M.bitumen, .12)); g.top = (FLOOR + 9) * h; } else disc(g, 500, 500, 480, k.tint); return; }
     const mine = k.id[0] === 'm', i = +k.id.slice(1), D = v.drag && v.drag.id === k.id, q = flying(v, k.id, now), h = 1000 / k.s; if (!g.carve) { this.flat(g, mine, pal, 500, 500, 500); return; }
-    const lift = D ? 620 : mine && s.sel === i ? 330 * (v.calm ? 1 : easeInOut(clamp((now - (v.sel ?? -1e9)) / 160))) : 0, z = (FLOOR + 6) * h + k.z * TH + lift + (q < 0 ? 0 : Math.sin(Math.PI * q) * (k.s === SMALL ? 1500 : 950));
+    const lift = D ? 620 : mine && s.sel === i ? 330 * (v.calm ? 1 : easeInOut(clamp((now - (v.sel ?? -1e9)) / 160))) : 0, z = (FLOOR + 6) * h + k.z * TH + lift + (q < 0 ? 0 : v.from === k.id ? 620 * (1 - q) : Math.sin(Math.PI * q) * (k.s === SMALL ? 1500 : 950));      // let go by a hand he comes down, else he makes a leap
     this.man(g, mine, pal, 500, 500, 1000, z); g.top = z + TH - 32; g.brim = z + TH;
-    if (mine && !D && q < 0 && (s.sel === i || s.sel < 0 && top(s, 1, s.a[i]) === i && yours(s).some(m => m[0] === s.a[i]) && !rolling(v, now))) { g.at((FLOOR + 5) * h + k.z * TH, 50); g.glow = s.sel === i ? .95 : .6; ring(g, 500, 500, 532, 46, pal.accent); g.glow = 0; g.at(); }
+    if (mine && !D && q < 0 && (s.sel === i || s.sel < 0 && !v.drag && top(s, 1, s.a[i]) === i && yours(s).some(m => m[0] === s.a[i]) && !rolling(v, now))) { g.at((FLOOR + 5) * h + k.z * TH, 50); g.glow = s.sel === i ? .95 : .6; ring(g, 500, 500, 532, 46, pal.accent); g.glow = 0; g.at(); }
   },
   face(g, s, k, pal, v, now) {
     if (g.carve || k.id[0] === 'p') return; const mine = k.id[0] === 'm', i = +k.id.slice(1); this.flat(g, mine, pal, 500, 500, 500);
@@ -225,7 +225,7 @@ const game = {
     const T = g.carve, L = looks(pal), turn = v.toss !== undefined && !v.calm ? clamp((now - v.toss) / FALL) : 1, xs = dieX(s), mine = s.w === 1, live = !status(s), body = mine ? mix(M.shell, M.jasper, .1) : pal.foe === M.bitumen ? mix(M.carnelian, M.bitumen, .2) : mix(pal.foe, M.bitumen, .18), eye = mine ? M.bitumen : M.shell, idle = !live || s.ph === 'throw' && s.t === 1;
     s.d.forEach((n, i) => {
       const x = xs[i], r = (s.j * (i + 3) * 37 % 100) / 100 - .5, y = MID + r * 14, dead = s.u[i] || idle, c = dead ? mix(body, L.pit, .62) : body, late = clamp(turn * 1.25 - i * .08), e = easeOut(late), far = 1 - e;
-      if (!T) { g.save(); g.translate(x + far * 420, y); g.rotate(r * .5 + far * 7); g.fillStyle = mix(c, M.bitumen, .4); rr(g, -DIE / 2 - 3, -DIE / 2 - 3, DIE + 6, DIE + 6, 22); g.fill(); g.fillStyle = c; rr(g, -DIE / 2, -DIE / 2, DIE, DIE, 20); g.fill(); eyes(g, 0, 0, DIE, n, dead ? mix(eye, c, .5) : eye); g.restore(); return; }
+      if (!T) { g.save(); g.translate(x + far * 420, y); g.rotate(r * .5 + far * 7); g.fillStyle = mix(c, M.bitumen, .4); const S = DIE * (xs.length > 2 ? .88 : 1); rr(g, -S / 2 - 3, -S / 2 - 3, S + 6, S + 6, 22); g.fill(); g.fillStyle = c; rr(g, -S / 2, -S / 2, S, S, 20); g.fill(); eyes(g, 0, 0, S, n, dead ? mix(eye, c, .5) : eye); g.restore(); return; }
       const kind = n === 3 || n === 4 ? 1 : 0, quarter = CORNER[kind].indexOf(n), roll = far * (7 + i) , tip = quarter * Math.PI / 2 + roll, S = DIE * .86, lowest = (Math.abs(Math.cos(tip)) + Math.abs(Math.sin(tip))) * S / 2 - S * .06 * Math.abs(Math.sin(2 * tip));
       g.solid('backgammon die ' + kind, { x: x + far * 470, y: y + far * (i & 1 ? 26 : -18), s: S, z: FLOOR + lowest + Math.abs(Math.sin(late * Math.PI * 2.5)) * far * 130, color: c, rim: dead ? mix(eye, c, .5) : eye, turn: -Math.PI / 2 - r * .5 + far * (i & 1 ? 1.1 : -.8), tilt: tip });
       if (!dead && turn === 1 && s.t === 1) { g.at(FLOOR, 3); g.glow = .5; g.strokeStyle = pal.accent; g.lineWidth = 4; g.save(); g.translate(x, y); g.rotate(-r * .5); rr(g, -S / 2 - 9, -S / 2 - 9, S + 18, S + 18, 20); g.stroke(); g.restore(); g.glow = 0; g.at(); }
@@ -237,19 +237,19 @@ const game = {
       if (T) { g.at(hit ? FLOOR + 6 + TH * S / 1000 + 4 : z ? FLOOR + 6 + z * TH * S / 1000 + 3 : FLOOR + 10, 7); g.glow = hot ? 1.5 : .9; } ring(g, x, y, S * (hot ? .5 : .43), S * (hot ? .1 : .07), pal.accent); if (hot || !v.drag) disc(g, x, y, S * .12, pal.accent); g.glow = 0; if (T) g.at();
     }
   },
-  live(s, v, now) { return rolling(v, now) || !!v.drag || !!v.glide && now - v.glide.t0 < 170 || now - (v.sel ?? -1e9) < 170 && !v.calm; },
+  live(s, v, now) { if (v.drag && now - v.drag.t > 5000) v.drag = null; return rolling(v, now) || !!v.drag || now - (v.sel ?? -1e9) < 170 && !v.calm; },
 
   act(s, a, ctx) {
     if (status(s) || this.pending(s) || s.t !== 1 || s.ph !== 'move') return false; const v = ctx.v, l = yours(s), no = say => { ctx.sound('no'); if (say) ctx.say(say); return false; }, choose = i => { s.sel = i; v.sel = ctx.now; ctx.sound('tick'); return true; };
     if (a.type === 'drag') {
-      if (a.phase === 'start') { const i = a.slot && a.slot[0] === 'm' ? +a.slot.slice(1) : -1; if (i >= 0 && l.some(m => m[0] === s.a[i])) { v.drag = { id: a.slot, x: clamp(a.x, 62, 938), y: clamp(a.y, 62, 938), to: -1 }; ctx.sound('tick'); } return false; }
-      const D = v.drag; if (!D) return false; const i = +D.id.slice(1), all = ways(s, s.a[i]), p = a.y > 416 && a.y < 584 && a.x < 866 ? -1 : near2(a.x, a.y), w = all.find(o => o[0] === p); D.x = clamp(a.x, 62, 938); D.y = clamp(a.y, 62, 938); D.to = w ? p : -1; if (a.phase !== 'end') return false;
-      v.drag = null; if (!w) { v.glide = { id: D.id, x: D.x, y: D.y, t0: ctx.now }; return false; } walk(s, i, w[1], ctx); return true;
+      if (a.phase === 'start' || a.phase === 'move' && !v.drag) { const i = a.slot && a.slot[0] === 'm' ? +a.slot.slice(1) : -1; if (i >= 0 && l.some(m => m[0] === s.a[i])) { v.drag = { id: a.slot, x: clamp(a.x, 62, 938), y: clamp(a.y, 62, 938), to: -1, t: ctx.now }; ctx.sound('tick'); return true; } return false; }
+      const D = v.drag; if (!D) return false; const i = +D.id.slice(1), all = ways(s, s.a[i]), p = a.y > 416 && a.y < 584 && a.x < 866 ? -1 : near2(a.x, a.y), w = all.find(o => o[0] === p); D.t = ctx.now; D.x = clamp(a.x, 62, 938); D.y = clamp(a.y, 62, 938); const was = D.to; D.to = w ? p : -1; if (a.phase !== 'end') return D.to !== was;
+      v.drag = null; v.from = D.id; if (w) walk(s, i, w[1], ctx); else if (Math.hypot(a.x - a.x0, a.y - a.y0) < 64) this.act(s, { type: 'tap', slot: D.id }, ctx); return true;      // a tap whose finger slipped is still a tap
     }
     if (a.type === 'key' ? a.key === 'z' : a.type === 'tap' && a.x != null && a.y > 430 && a.y < 570 && a.x < 606 && (Math.hypot(a.x - BACK[0], a.y - MID) < 48 || s.u[dieX(s).findIndex(x => Math.abs(a.x - x) < 60)])) {
       const b = s.back.pop(); if (!b) return no(); const [i, f, h, k, o] = b; if (h >= 0) s.b[h] = BAR - s.a[i]; s.a[i] = f; s.u[k] = 0; s.o = o; s.sel = -1; ctx.sound('slide'); return true;
     }
-    if (a.type !== 'tap') return false; const id = a.slot, kind = id && id[0], i = kind === 'm' ? +id.slice(1) : -1; let p = i >= 0 ? s.a[i] : kind === 'f' ? BAR - s.b[+id.slice(1)] : kind === 'p' ? +id.slice(1) : a.x == null ? -1 : near2(a.x, a.y); if (kind === 'f' && !s.b[+id.slice(1)]) p = -1;
+    if (a.type !== 'tap') return false; v.from = v.drag = null; const under = a.x == null ? null : Object.entries(seats(s)).find(([, [x, y, S, , hide]]) => !hide && Math.hypot(a.x - x, a.y - y) < S / 2), id = under ? under[0] : a.slot, kind = id && id[0], i = kind === 'm' ? +id.slice(1) : -1; let p = i >= 0 ? s.a[i] : kind === 'f' ? BAR - s.b[+id.slice(1)] : kind === 'p' ? +id.slice(1) : a.x == null ? -1 : near2(a.x, a.y); if (kind === 'f' && !s.b[+id.slice(1)]) p = -1;
     if (s.sel >= 0) {
       const f = s.a[s.sel], w = ways(s, f).find(o => o[0] === p); if (p === f) { walk(s, s.sel, [Math.max(...l.filter(m => m[0] === f).map(m => m[1]))], ctx); return true; }
       if (w) { walk(s, s.sel, w[1], ctx); return true; } if (i < 0 || !l.some(m => m[0] === p)) return choose(-1);
