@@ -153,7 +153,7 @@ function kin(tint) {
   if (!k) { const a = lab(tint); let d = 9; for (const m of [M.lapis, M.carnelian, M.malachite, M.turquoise, M.amethyst, M.jasper, M.rose, M.slate]) { const b = lab(m), q = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (q > .06 && q < d) { d = q; k = m; } } kinOf.set(tint, k); }
   return k;
 }
-const trim = (pal, me) => (me ? (pal.me === M.shell ? M.lapis : M.shell) : pal.foe === M.bitumen ? M.shell : M.bitumen);
+const BRASS = mix(M.gold, M.jasper, .45), trim = (pal, me) => (me ? (pal.me === M.shell ? M.lapis : M.shell) : pal.foe === M.bitumen ? M.shell : M.bitumen);
 const star = (r, q, a0 = 0, n = 8) => Array.from({ length: n * 2 }, (_, i) => { const a = a0 + i * Math.PI / n, l = i & 1 ? q : r; return [500 + l * Math.cos(a), 500 + l * Math.sin(a)]; });
 const eight = r => Array.from({ length: 8 }, (_, i) => { const a = (i + .5) * Math.PI / 4; return [500 + r * Math.cos(a), 500 + r * Math.sin(a)]; });
 /** A drum seen from above: yours is round with a flower in it, theirs has eight corners and a star. */
@@ -171,13 +171,13 @@ const since = (v, t0, now, T) => (v.calm || t0 === undefined ? 1 : clamp((now - 
 const fall = t => (t >= 1 ? 0 : t < .68 ? 1 - (t / .68) ** 2 : .09 * Math.sin(Math.PI * (t - .68) / .32));
 
 const game = {
-  id: 'draughts', name: 'Draughts', age: 'France, about 1100', against: true, cap: .8, drag: true,
+  id: 'draughts', name: 'Draughts', age: 'The first book about it: Valencia, 1547', against: true, cap: .8, drag: true,
   rule: 'Step forward aslant, and jump over their men to take them: who can jump, must. At the far side your man is crowned and goes both ways.',
   boonRule: 'Win inside one of their men and it is gone, inside your own and he is crowned, inside an empty cell and a man of yours stands there.',
   tween: 270, relief: { tile: 200, piece: 60, pieceStep: 20, bevel: 10, few: true },
 
   init(rng, { hard }) {
-    const want = lerp(70, 0, clamp(hard * 1.2)); let keep = null, miss = 1e9;
+    const want = lerp(80, 15, hard); let keep = null, miss = 1e9;
     for (let k = 0; k < 3 && miss > 25; k++) { const s = opening(rng, hard), d = Math.abs(balance(s, 260) - want); if (d < miss) { miss = d; keep = s; } }
     return keep;
   },
@@ -210,11 +210,15 @@ const game = {
       const dia = (h, w) => { g.beginPath(); [[m, m - h], [m + h, m], [m, m + h], [m - h, m]].forEach(([a, b], i) => (i ? g.lineTo(x + a, y + b) : g.moveTo(x + a, y + b))); g.closePath(); if (w) { g.lineWidth = w; g.lineJoin = 'miter'; g.strokeStyle = vein; g.stroke(); } else { g.fillStyle = vein; g.fill(); } };
       if (g.carve) g.at(23, 3); dia(q * .3, q * .022); dia(q * .19, q * .022); if (g.carve) g.at(23, 5); dia(q * .075);
     }
-    // the far side has a crown of steps for you, the near side one for them
-    if (fine(g, 20, 4)) for (const [y, d, c] of [[PAD - 8, -1, pal.me], [E + 8, 1, pal.foe]]) for (let k = 0; k < n * 2; k++) { const w = (1000 - 2 * PAD) / (n * 2), x = PAD + (k + .5) * w; if (g.carve) g.at(0, 12); poly(g, [[-.38, 0], [-.38, .4], [-.16, .4], [-.16, .8], [.16, .8], [.16, .4], [.38, .4], [.38, 0]].map(([a, b]) => [x + a * w * .8, y + d * (3 + b * 24)]), mix(c, pal.bg, .3)); }
+    // the far side has a wall of steps in your colour, the near side one in theirs
+    if (fine(g, 20, 4)) for (const [y, d, c] of [[PAD - 6, -1, pal.me], [E + 6, 1, pal.foe]]) for (let k = 0; k < n * 2; k++) { const w = (E - PAD) / (n * 2), x = PAD + (k + .5) * w; if (g.carve) g.at(4, 14); poly(g, [[-.44, 0], [-.44, .3], [-.28, .3], [-.28, .62], [-.12, .62], [-.12, .94], [.12, .94], [.12, .62], [.28, .62], [.28, .3], [.44, .3], [.44, 0]].map(([a, b]) => [x + a * w, y + d * b * 26]), mix(c, pal.bg, .22)); }
     // the lamps at the sides: one goes out for every two moves without a jump
-    const lit = Math.ceil((QUIET - s.q) / 2), live = !this.status(s);
-    for (let i = 0; i < LAMPS; i++) { const x = i & 1 ? 1000 - PAD / 2 + 3 : PAD / 2 - 3, y = 500 + ((i >> 1) - 1.5) * 118, f = LAMPS - i <= lit; if (g.carve) g.at(0, 8); disc(g, x, y, 15.5, mix(pal.bg, M.jasper, .3)); if (g.carve) { g.at(6, f ? 10 : 4); g.glow = f && live ? .85 : 0; } disc(g, x, y, 9.5, f ? pal.accent : M.bitumen); g.glow = 0; }
+    const lit = Math.ceil((QUIET - s.q) / 2);
+    for (let i = 0; i < LAMPS; i++) {
+      const x = i & 1 ? 1000 - PAD / 2 + 4 : PAD / 2 - 4, y = 500 + ((i >> 1) - 1.5) * 150, f = LAMPS - i <= lit;
+      if (g.carve) { g.solid('billiards lamp', { x, y, s: 44, z: 4, color: BRASS }); if (f) g.solid('flame', { x, y, s: 52, z: 14, color: M.jasper }); continue; }
+      disc(g, x, y, 17, mix(pal.bg, M.jasper, .4)); disc(g, x, y, 11, f ? M.jasper : M.bitumen); if (f) disc(g, x, y, 6, M.shell);
+    }
     g.at?.();
   },
   cell(g, s, slot) { if (g.carve) { const h = 30 * 1000 / slot.s; g.at(0, h); g.top = h; } tile(g, 0, 0, 1000, 1000, slot.tint, where(s, slot.id) + 1, 60); },
@@ -264,8 +268,8 @@ const game = {
   pending(s) { return this.status(s) ? 0 : s.go ? 330 : s.t === 2 ? 560 : 0; },
   step(s, ctx) {
     if (s.go) { along(s, ctx); return; } if (s.t !== 2) return; const r = ctx.rng, h = s.hard, l = able(s, 'f'); if (!l.length) { s.t = 1; return; }
-    let id, w; if (r.chance(clamp(.46 - h * .75, .02))) { id = null; const x = r.pick(l); id = x[0]; w = r.pick(x[1].filter(w => w.end)); }
-    else { const wide = 90 * (1 - h) ** 2 + 3, { m } = best(s, 2, 1 + Math.round(h * 8), 9000, () => (r.f() - .5) * wide); id = on(s, m[0])[0]; w = l.find(x => x[0] === id)[1].filter(w => w.end && w.path.at(-1) === m[1]).sort((a, b) => gap(a, m[2]) - gap(b, m[2]))[0]; }
+    let id, w; if (r.chance(clamp(.46 - h * .58, .03))) { id = null; const x = r.pick(l); id = x[0]; w = r.pick(x[1].filter(w => w.end)); }
+    else { const wide = 100 * (1 - h) ** 1.5 + 4, { m } = best(s, 2, 1 + Math.round(h * 6), 7000, () => (r.f() - .5) * wide); id = on(s, m[0])[0]; w = l.find(x => x[0] === id)[1].filter(w => w.end && w.path.at(-1) === m[1]).sort((a, b) => gap(a, m[2]) - gap(b, m[2]))[0]; }
     set(s, id, w, ctx);
   },
   status(s) {
