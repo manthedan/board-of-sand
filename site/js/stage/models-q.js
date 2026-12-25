@@ -91,13 +91,14 @@ float seen() { vec3 w = vW; float z = min(w.z, uEye.z * .93); vec3 e = uEye + (v
 const HEAD = /* glsl */`attribute vec4 iR0, iR1, iR2, iCol, iFx; attribute float ao; uniform float uTime, uClear; uniform vec3 uEye, uKey; varying vec3 vW, vU, vCol; varying vec4 vFx; varying float vS;
 void put(vec3 q) { vec4 p = vec4(q, 1.); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vFx = iFx; vCol = iCol.rgb; vU = normal; vS = ao; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
 const PAINT = {
-  /** The sea: what lies under it is seen through it, darker and bluer, the lamp breaks on slow waves, and a net of light wanders over the ground. The normal carries where on the sea we are. glow: how large the waves are, for the small sea is nearer to a toy. */
+  /** The sea: what lies under it is seen through it, darker and bluer, the lamp breaks on slow waves, and a net of light wanders over the ground. The normal carries where on the sea we are. glow: how large the waves are, for the small sea is nearer to a toy, and the lamp must not hide the boats in it. */
   sea: [HEAD + 'void main() { put(position); }', FADE + /* glsl */`
 void main() {
   float k = seen(); if (k < .01) discard; vec2 p = vU.xy * mix(26., 62., step(vFx.y, .6)), g = vec2(0.); float t = uTime * .55;
-  for (int i = 0; i < 5; i++) { float a = float(i) * 2.4 + .4, f = .55 + float(i) * .37; vec2 d = vec2(cos(a), sin(a)); g += d * f * cos(dot(p, d) * f + t * (1.2 + f * .5) + a * 3. + .8 * sin(dot(p, d.yx) * .31 + t * .4)) * (.42 / f); }
-  vec3 N = normalize(vec3(-g * .15, 1.)), V = normalize(uEye - vW), L = normalize(uKey), H = normalize(L + V); float s = max(dot(N, H), 0.), up = 1. - max(dot(N, V), 0.), c = 1. - abs(sin(p.x * .52 + g.x * 1.1 + t * .3) + sin(p.y * .60 + g.y * 1.1 - t * .24) + sin((p.x + p.y) * .37 + t * .2 + g.x)) / 3.;
-  vec3 deep = mix(vec3(.004, .026, .095), vec3(.012, .095, .17), smoothstep(-.6, 1.3, g.x + g.y * .6)); float al = clamp(.50 + up * up * .9, 0., .92); vec3 lit = vec3(1., .86, .62) * (pow(s, 260.) * 1.5 + pow(s, 26.) * .085) + vec3(.10, .34, .42) * pow(c, 14.) * .16;
+  float big = step(.6, vFx.y); for (int i = 0; i < 5; i++) { float a = float(i) * 2.4 + .4, f = .55 + float(i) * .37; vec2 d = vec2(cos(a), sin(a)); g += d * f * cos(dot(p, d) * f + t * (1.2 + f * .5) + a * 3. + .8 * sin(dot(p, d.yx) * .31 + t * .4)) * (.42 / f); }
+  vec2 r = vec2(sin(dot(p, vec2(2.9, 7.3)) + g.x * 4. + t * 2.1), sin(dot(p, vec2(-6.1, 5.2)) + g.y * 4. - t * 1.7)) * big;      // small ripples on the backs of the waves: they break the lamp into sparks
+  vec3 N = normalize(vec3(-g * .15 - r * .07, 1.)), V = normalize(uEye - vW), L = normalize(uKey), H = normalize(L + V); float s = max(dot(N, H), 0.), up = 1. - max(dot(N, V), 0.), c = 1. - abs(sin(p.x * .52 + g.x * 1.1 + t * .3) + sin(p.y * .60 + g.y * 1.1 - t * .24) + sin((p.x + p.y) * .37 + t * .2 + g.x)) / 3.;
+  vec3 deep = mix(vec3(.004, .026, .095), vec3(.012, .095, .17), smoothstep(-.6, 1.3, g.x + g.y * .6)); float al = clamp(.50 + up * up * .9, 0., .92); vec3 lit = vec3(1., .86, .62) * (pow(s, 260.) * mix(.22, .5, big) + pow(s, 26.) * .05) + vec3(.10, .34, .42) * pow(c, 14.) * .16;
   gl_FragColor = vec4((deep * al + lit) * k, al * k); }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, 3],
   /** What a stone throws up. glow: how much of it is still in the air. */
   spray: [HEAD + 'void main() { put(position); }', FADE + /* glsl */`
