@@ -4,7 +4,7 @@ import { M, clamp, lerp, ss, easeInOut, tray, disc, ring, line, poly, mix, shade
 import { place, raised } from '../stage/place.js';
 
 const WIDE = 852, OX = 74, OY = 30, BAND = 938, FILL = .8;      // the field and where it lies; the middle of the strip with the numbers; how much of its cell a gem takes
-const GLIDE = 170, FLASH = 150, FALL = 128, LAND = 120, LAST = 760;      // two change places; three light up; one cell deep (it falls faster and faster); the little hop at the end; how long the splinters fly
+const GLIDE = 170, FLASH = 150, FALL = 128, LAND = 120, LAST = 760, BEAM = 440;      // two change places; three light up; one cell deep (it falls faster and faster); the little hop at the end; how long the splinters fly, and the light of a burst
 const side = s => WIDE / s.n, clay = s => { let k = 0; for (const x of s.f) k += x === 1; return k; }, over = s => !clay(s) || (!s.m && !s.ph);
 const kindOf = g => g % 10, CROWN = 10;      // ten more: set in gold
 
@@ -100,7 +100,7 @@ const lines = (s, c) => { const n = s.n, out = []; for (let k = 0; k < n; k++) o
 const need = (n, k) => (n < 6 ? 7 + 3.7 * Math.log(k) : n < 7 ? 7 + 4.3 * Math.log(k) : 12 + 7.3 * Math.log(k));
 
 /* ---------- looks ---------- */
-const CLAY = mix(mix(M.jasper, M.shell, .50), M.bitumen, .16);
+const CLAY = mix(mix(M.jasper, M.shell, .64), M.bitumen, .10);
 /** Where a gem is to be seen: column, row, size, and how far off the ground. */
 function seat(s, c, v, now) {
   const n = s.n, x = c % n, y = c / n | 0, m = v.mv, f = m?.from[s.i[c]], t = m ? now - m.t0 : 0; if (!f || !(t >= 0)) return [x, y, 1, 0];
@@ -138,11 +138,11 @@ export default {
     const s = this.init(rng, o), n = s.n, r = rng.int(n), c = rng.int(n), home = r * n + c, L = rng.shuffle(lines(s, home).filter(x => x !== home)); s.f = s.f.map(x => (x ? 2 : 0)); for (const x of [home, ...L.slice(0, 3)]) s.f[x] = 1; s.m = Math.max(4, s.M >> 2); return { s, home: 'g' + s.i[home] };
   },
 
-  live: (s, v, now) => !!v.mv && now - v.mv.t0 < Math.max(GLIDE, v.mv.how === 'mix' ? 420 : FALL * Math.sqrt(s.d + 1) + LAND) + 60 || s.ph === 2 || !!v.bits?.length && now - v.bits.at(-1).t0 < LAST + 60 || now - (v.ray?.t0 ?? -1e9) < 420 || now - (v.pick ?? -1e9) < 220,
+  live: (s, v, now) => !!v.mv && now - v.mv.t0 < Math.max(GLIDE, v.mv.how === 'mix' ? 420 : FALL * Math.sqrt(s.d + 1) + LAND) + 60 || s.ph === 2 || !!v.bits?.length && now - v.bits.at(-1).t0 < LAST + 60 || now - (v.ray?.t0 ?? -1e9) < BEAM + 20 || now - (v.pick ?? -1e9) < 220,
   slots(s, pal, v = {}, now = 0) {
     const C = side(s), z = C * FILL, out = [], hot = s.ph === 2 ? clamp((now - (v.hot ?? -1e9)) / FLASH) : 0;
     for (let c = 0; c < s.n * s.n; c++) {
-      const [x, y, q0, up] = seat(s, c, v, now), g = s.b[c], [tint, name] = KINDS[kindOf(g)], on = hot > 0 && s.x.includes(c) && !s.l.includes(c), q = q0 * (on && !v.calm ? 1 + .16 * Math.sin(Math.PI * Math.min(1, hot * 1.25)) : 1), S = z * Math.min(q, 1.2);
+      const [x, y, q0, up] = seat(s, c, v, now), g = s.b[c], [tint, name] = KINDS[kindOf(g)], on = hot > 0 && s.x.includes(c), q = q0 * (on && !v.calm ? 1 + .16 * Math.sin(Math.PI * Math.min(1, hot * 1.25)) : 1), S = z * Math.min(q, 1.2);
       out.push({ id: 'g' + s.i[c], x: Math.max(0, OX + (x + .5) * C - S / 2), y: Math.max(0, OY + (y + .5) * C - S / 2), s: S, tint, enter: 'none', hide: q0 < .06, label: name + (g >= CROWN ? ' set in gold' : '') + (s.f[c] === 1 ? ' on a seal' : ''), c, g: kindOf(g), gold: g >= CROWN, on, up, sel: s.sel === c, wet: s.f[c] === 1 });
     }
     return out.sort((a, b) => a.up - b.up);
@@ -170,15 +170,16 @@ export default {
   },
   base3(g, s, pal, v, now) {
     g.fillStyle = mix(pal.bg, M.bitumen, .35); g.at(-60, 34); g.fillRect(3, 3, 994, 994); g.at(); g.solid('frame 24', { z: 0, color: pal.bg, rim: pal.tint });
-    const plain = mix(pal.bg, M.bitumen, .1); sockets(g, s, (x, y, C, f, c) => { g.solid(f === 1 ? 'gems seal' : 'gems socket', { x: x + C / 2, y: y + C / 2, s: C - 3, z: -26, color: f === 1 ? shade(CLAY, (c * 7 % 5 - 2) * .012) : plain, rim: f ? M.gold : mix(pal.bg, pal.tint, .35), turn: f === 1 ? (c * 5 % 4) * Math.PI / 2 : 0 }); });
+    const plain = mix(pal.bg, M.bitumen, .5); sockets(g, s, (x, y, C, f, c) => { g.solid(f === 1 ? 'gems seal' : 'gems socket', { x: x + C / 2, y: y + C / 2, s: C - 3, z: -26, color: f === 1 ? shade(CLAY, (c * 7 % 5 - 2) * .012) : plain, rim: f ? M.gold : mix(pal.bg, pal.tint, .35), glow: f === 2 ? .3 : 0, turn: f === 1 ? (c * 5 % 4) * Math.PI / 2 : 0 }); });
     this.strip(g, s, pal);
   },
   cell(g, s, k, pal, v, now) {
-    if (g.carve) { g.solid('gems ' + k.g, { z: 0, color: k.tint, rim: k.gold ? M.gold : M.bitumen, glow: k.on ? 1.6 : k.sel ? .5 : 0 }); g.solid('gems fire ' + k.g, { z: 0, color: k.tint, glow: (k.on ? 1.6 : k.sel ? .6 : 0) - (k.g === 4 ? .45 : 0) }); if (k.gold) g.solid('gems gold ' + k.g, { z: 0, color: M.gold }); g.top = 300; g.brim = 330; return; }
+    if (g.carve) { g.solid('gems ' + k.g, { z: 0, color: k.tint, rim: k.gold ? M.gold : M.bitumen, glow: k.on ? 1.6 : k.sel ? .5 : 0 }); g.solid('gems fire ' + k.g, { z: 0, color: k.tint, glow: (k.on ? 1.6 : k.sel ? .6 : 0) - (k.g === 4 ? .45 : 0) }); if (k.gold) g.solid('gems gold ' + k.g, { z: 0, color: M.gold, glow: .35 }); g.top = 300; g.brim = 330; return; }
     g.fillStyle = k.tint; rr(g, 0, 0, 1000, 1000, 40); g.fill();
   },
   face(g, s, k, pal, v, now) {
-    if (g.carve) return; const { F, T, G } = cutOf(k.g), ground = k.wet ? CLAY : mix(pal.bg, M.bitumen, .5), sz = k.gold ? .86 : 1; g.save(); g.fillStyle = ground; edge(g, G.map(([x, y]) => [500 + (x - 500) * (k.gold ? .985 : 1), 500 + (y - 500) * (k.gold ? .985 : 1)])); g.rect(-4, -4, 1008, 1008); g.fill('evenodd');
+    if (g.carve) { g.solid('bricks spark', { z: 60, s: 60, color: k.tint }); return; }      // deep inside, for nobody to see: what has a face goes to dust in its colour
+    const { F, T, G } = cutOf(k.g), ground = k.wet ? CLAY : mix(pal.bg, M.bitumen, .5), sz = k.gold ? .86 : 1; g.save(); g.fillStyle = ground; edge(g, G.map(([x, y]) => [500 + (x - 500) * (k.gold ? .985 : 1), 500 + (y - 500) * (k.gold ? .985 : 1)])); g.rect(-4, -4, 1008, 1008); g.fill('evenodd');
     if (k.gold) { g.fillStyle = M.gold; edge(g, G); g.fill(); g.translate(70, 70); g.scale(sz, sz); }
     const lit = k.on ? .2 : k.sel ? .08 : 0; if (fine(g, 1000, 26)) for (const f of F) poly(g, f, shade(k.tint, lean(f) * .17 + lit)); else { g.fillStyle = k.tint; edge(g, G); g.fill(); }
     fade(g, fine(g, 1000, 150) ? .35 : 1, () => poly(g, T, shade(k.tint, .06 + lit))); if (fine(g, 1000, 60)) { edge(g, T); g.strokeStyle = shade(k.tint, .16); g.lineWidth = 9; g.stroke(); }
@@ -186,7 +187,11 @@ export default {
   },
   over(g, s, pal, v, now) {
     const C = side(s); if (s.sel >= 0 && !over(s)) { const x = OX + (s.sel % s.n + .5) * C, y = OY + ((s.sel / s.n | 0) + .5) * C; if (!g.carve) { g.strokeStyle = M.gold; g.lineWidth = 9; rr(g, x - C / 2 + 2, y - C / 2 + 2, C - 4, C - 4, 18); g.stroke(); } else g.solid('gems mark', { x, y, s: C, z: -14, color: M.gold, glow: 1.1 }); }
-    const r = v.ray, t = r ? now - r.t0 : -1; if (t >= 0 && t < 400 && !v.calm) { const p = 1 - t / 400, w = C * .34 * p, x = OX + (r.c % s.n + .5) * C, y = OY + ((r.c / s.n | 0) + .5) * C, far = WIDE * ss(0, 160, t), bar = (X, Y, W, H) => { const x0 = Math.max(OX, X), y0 = Math.max(OY, Y); g.fillRect(x0, y0, Math.min(OX + WIDE, X + W) - x0, Math.min(OY + WIDE, Y + H) - y0); }; g.fillStyle = M.gold; if (g.carve) { g.at(90, 3); g.glow = 2.4 * p; } fade(g, g.carve ? 1 : .7 * p, () => { bar(x - far, y - w / 2, 2 * far, w); bar(x - w / 2, y - far, w, 2 * far); }); if (g.carve) { g.glow = 0; g.at(); } }
+    const r = v.ray, t = r ? now - r.t0 : -1; if (t >= 0 && t < BEAM && !v.calm) {      // light runs out along the row and the column
+      const p = t / BEAM, q = r.c % s.n, w = r.c / s.n | 0, x = OX + (q + .5) * C, y = OY + (w + .5) * C, mid = WIDE / 2, from = k => Math.round((k + .5) / s.n * 100) + Math.min(.99, p);
+      if (g.carve) { g.solid('gems ray', { x: OX + mid, y, s: WIDE, z: 42, glow: from(q) }); g.solid('gems ray', { x, y: OY + mid, s: WIDE, z: 42, turn: Math.PI / 2, glow: from(s.n - 1 - w) }); }
+      else { const far = WIDE * ss(0, .4, p), h = C * .34 * (1 - p), bar = (X, Y, W, H) => { const x0 = Math.max(OX, X), y0 = Math.max(OY, Y); g.fillRect(x0, y0, Math.min(OX + WIDE, X + W) - x0, Math.min(OY + WIDE, Y + H) - y0); }; g.fillStyle = M.gold; fade(g, .7 * (1 - p), () => { bar(x - far, y - h / 2, 2 * far, h); bar(x - h / 2, y - far, h, 2 * far); }); }
+    }
     for (const b of bits(v, now)) { const p = flown(b, now); if (g.carve) g.solid(b.earth ? 'bricks shard' : 'gems splinter', { x: p.x, y: p.y, s: Math.max(1, p.s), z: p.z * 1.4 + 30, color: b.c, turn: p.a, tilt: b.a + p.a * 1.7, glow: b.earth ? 0 : .5 }); else { const q = p.s * .5; poly(g, [0, 1, 2].map(i => [p.x + Math.cos(p.a + i * 2.1) * q * (i ? .7 : 1.2), p.y - p.z * .3 + Math.sin(p.a + i * 2.1) * q * (i ? .7 : 1.2)]), b.c); } }
   },
 

@@ -96,6 +96,12 @@ float h3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y *
 float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 void main() { if (seen() < .5) discard; vec3 p = vL - vec3(0., 0., .5), V = normalize(vE - vL); float t = uTime, f = max(dot(normalize(vM), V), 0.), a = n3(p * 7. + t * .5) * .6 + n3(p * 15. - t * .9) * .4, open = smoothstep(.62, .30, abs(a - .5) * 3.4);
   vec3 c = mix(vec3(.95, .13, .015), vec3(1.5, .62, .12), open); c = mix(c, vec3(2.6, 1.75, .85), open * smoothstep(.35, .95, f)); c *= .55 + .75 * f; gl_FragColor = vec4(c * vFx.y, 1.); }`,
+  /** Light that runs out along a row. The whole part of glow says where it began, in hundredths of the row, the rest how far on it is. */
+  ray: FADE + /* glsl */`
+void main() {
+  float t = fract(vFx.y), from = floor(vFx.y) * .01 - .5, d = abs(vL.x - from), y = abs(vL.y), out1 = 1.15 * sqrt(t), body = smoothstep(out1, out1 - .30, d) * smoothstep(.5, .485, abs(vL.x)), w = mix(.030, .006, smoothstep(0., out1, d)) * (1. - t * .6), fade = (1. - t) * (1. - t);
+  float core = exp(-y * y / (w * w * .30)), halo = exp(-y * y / (w * w * 7.)) * smoothstep(.098, .04, y), head = exp(-pow((d - out1 + .22) * 9., 2.)) * .8, star = exp(-dot(vec2(d, y), vec2(d, y)) * 420.) * 1.6;
+  vec3 c = vec3(2.6, 2.1, 1.25) * core * (body + head * body) + vec3(1.05, .60, .14) * halo * body * .75 + vec3(1.3, .85, .35) * star; float k = seen() * fade; if (k * max(c.r, c.g) < .004) discard; gl_FragColor = vec4(c * k, 1.); }`,
 };
 /** Give a model its own paint. It borrows the clock, the eye and the lamp from the stone. The alpha of the picture says how sharp it is (post.js): light leaves it alone. */
 function kindle(pool, name, paint, how, order) {
@@ -163,6 +169,7 @@ function gems(pool) {
   wall(dish, D, [[.10, .075, .1, 1, .62], [.03, .095, .5, .8, .5], [0, .13, .9, .4, .6], [0, .168, 1, 0, .85], [.012, .18, .4, .9, 1]].map(r => [-r[0], ...r.slice(1)]).map(r => [r[0] === -.012 ? .012 : r[0], ...r.slice(1)]), -1); floor(dish, D, .10, .075, [], .66);
   pool3(pool, 'gems socket', { color: dish, rim: lip });
   pool3(pool, 'gems seal', { color: seal(30) }, { color: seal(12) });
+  const beam = new Cut(); beam.facet([[-.5, -.1, 0], [.5, -.1, 0], [.5, .1, 0], [-.5, .1, 0]]); pool3(pool, 'gems ray', { light: beam }); kindle(pool, 'gems ray', 'ray', { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }, 6);
   const m = bead(box(.47, .47, .07), 0, .018, .12, 4); pool3(pool, 'gems mark', { light: m });
   const r = luck(9); pool3(pool, 'gems splinter', { color: lump(() => .34 + .2 * r(), [1.25, .5, .42]) });
 }
