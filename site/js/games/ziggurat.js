@@ -135,10 +135,10 @@ function lay3(s, k, lay, climb, pace, luck) {
 }
 
 /* ---------- looks ---------- */
-const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), SKIN = mix(M.jasper, M.bitumen, .30), WOOL = mix(M.shell, M.jasper, .06), JAR = M.turquoise, BITE = mix(M.carnelian, M.bitumen, .08), WATER = mix(M.turquoise, M.shell, .5);
+const BRONZE = mix(mix(M.gold, M.jasper, .45), M.bitumen, .32), FIRE = mix(M.jasper, M.shell, .45), SKIN = mix(M.jasper, M.bitumen, .30), WOOL = mix(M.shell, M.jasper, .06), JAR = M.turquoise, BITE = mix(M.carnelian, M.bitumen, .34), WATER = mix(M.turquoise, M.shell, .5);
 const EARTH = [mix(M.jasper, M.bitumen, .36), mix(M.shell, M.jasper, .36), mix(M.carnelian, M.bitumen, .22), mix(M.malachite, M.bitumen, .12)], GLAZE = { a: M.lapis, b: M.turquoise };      // each terrace has its own colour, as they were painted
 const deep = k => 66 - 22 * k, HOLD = 760;      // each terrace lies further back in the stone than the one below; how long a fall is to be seen
-const hue = (s, k, c) => { const t = kind(s, k, c); return t === 'c' ? mix(M.shell, M.slate, .34) : t === 'o' ? mix(M.slate, M.lapis, .25) : t === 'g' ? mix(M.jasper, M.gold, .4) : GLAZE[t] || shade(EARTH[k], ((c * 5 + k * 3) % 4 - 1.5) * .014); };
+const hue = (s, k, c) => { const t = kind(s, k, c); return t === 'c' ? mix(mix(M.shell, M.jasper, .22), M.slate, .18) : t === 'o' ? mix(M.slate, M.lapis, .25) : t === 'g' ? mix(M.jasper, M.gold, .4) : GLAZE[t] || shade(EARTH[k], ((c * 5 + k * 3) % 4 - 1.5) * .014); };
 const sky = pal => mix(mix(pal.bg, M.lapis, .30), M.bitumen, .42), LAMP = i => [98 + i * 58, i === 1 ? 132 : 112];
 /** A look that swings: pulled back to where it hangs, and never quite at rest. */
 const swing = (o, k, by, t, stiff, soft) => { o[k + 1] = (o[k + 1] || 0) + (-stiff * ((o[k] || 0) - by) - soft * (o[k + 1] || 0)) * t; o[k] = (o[k] || 0) + o[k + 1] * t; };
@@ -163,7 +163,7 @@ function figure(g, o, [px, py, z, f, k = 1, spin = 0]) {
   const base = o.hip, arm = ([a, b], far) => { const c = far ? mix(SKIN, M.bitumen, .34) : SKIN, x = far ? 2 : -1, y = base + 17, d = far ? -2 : 17, ex = x + 10.5 * Math.sin(a), ey = y - 10.5 * Math.cos(a), e = a + b; put('limb', x, y, a, 84, c, c, d); put('arm', ex, ey, e, 84, c, c, d); };
   leg(o.legs[1], true); arm(o.arms[1], true); leg(o.legs[0]);
   for (let i = 0; i < 6; i++) { const a = o.hair * (1 - i * .10) - .12, L = 5.4 * (i + .4), wob = Math.sin((o.step || 0) - i * .9) * (o.wild ?? 1) * i * .35; put('bead', -9 + L * Math.sin(a) + wob, base + 27 - L * Math.cos(a), 0, 9.6 - i * .8, i === 5 ? BRONZE : M.bitumen, 0, 10); }
-  put('body', 0, base - 1, 0, 100 * (1 + (o.breath || 0) * .012), SKIN, M.lapis, 0); put('skirt', 0, base + 4, o.hem * .55, 100, WOOL, BRONZE, 3); put('head' + side, 1.5, base + 19.5, -.6 * o.lean + (o.nod || 0), 104, SKIN, BRONZE, 0);
+  put('body', 0, base - 1, 0, 100 * (1 + (o.breath || 0) * .012), WOOL, M.lapis, 0); put('skirt', 0, base + 4, o.hem * .55, 100, WOOL, BRONZE, 3); put('head' + side, 1.5, base + 19.5, -.6 * o.lean + (o.nod || 0), 104, SKIN, BRONZE, 0);
   if (!o.bare) put('jar', 1 - o.jar * 3, base + 43 + o.lift, o.jar - .7 * o.lean, 100, JAR, M.shell, 1); arm(o.arms[0]);
 }
 const oval = (g, x, y, a, b, c, r = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); };
@@ -177,7 +177,7 @@ const FLAT = {
 };
 /** A scorpion on its walk. */
 function sting(g, x, y, z, d, t, k, calm) {
-  const side = d > 0 ? ' r' : ' l', beat = calm ? 0 : Math.sin(t * 5), leg = calm ? 0 : Math.floor(x / 5) & 1; if (g.carve) { g.solid('ziggurat legs ' + leg, { x, y, z, s: 100 * k, color: mix(BITE, M.bitumen, .35) }); g.solid('ziggurat scorpion' + side, { x, y: y - (leg ? 1 : 0), z, s: 100 * k, color: BITE, rim: BRONZE }); g.solid('ziggurat tail' + side, { x: x - d * 17, y: y - 13, z: z + 2, s: 100 * k, color: BITE, rim: M.shell, turn: d * (.06 + .10 * beat) }); return; }
+  const side = d > 0 ? ' r' : ' l', beat = calm ? 0 : Math.sin(t * 5), leg = calm ? 0 : Math.floor(x / 5) & 1; if (g.carve) { g.solid('ziggurat legs ' + leg, { x, y, z, s: 100 * k, color: mix(BITE, M.bitumen, .35) }); g.solid('ziggurat scorpion' + side, { x, y: y - (leg ? 1 : 0), z, s: 100 * k, color: BITE, rim: BRONZE }); g.solid('ziggurat tail' + side, { x: x - d * 17, y: y - 13, z: z + 2, s: 100 * k, color: BITE, rim: mix(M.gold, M.shell, .4), turn: d * (.06 + .10 * beat) }); return; }
   g.save(); g.translate(x, y); g.scale(d, 1); for (let i = 0; i < 4; i++) { const a = -13 + i * 9, q = (i + leg) & 1 ? 3 : -2; line(g, [[a, -11], [a + q - 3, -14], [a + q * 1.6 - 5, 0]], 2.6, mix(BITE, M.bitumen, .3)); }
   oval(g, 0, -12, 20, 8, BITE); line(g, [[17, -13], [27, -17]], 4, BITE); oval(g, 31, -18, 7, 4.5, BITE, -.4); line(g, [[-17, -13], [-28, -22], [-28, -36], [-19, -44 - beat * 2]], 7, BITE); poly(g, [[-22, -48 - beat * 2], [-8, -40 - beat * 2], [-20, -39 - beat * 2]], M.bitumen); disc(g, 14, -15, 2.2, M.shell); g.restore();
 }
@@ -234,9 +234,9 @@ export default {
   base3(g, s, pal, v, now) {
     g.fillStyle = sky(pal); g.at(-60, 50); g.fillRect(0, 0, 1000, 1000); g.at(); g.solid('frame 40', { z: 0, color: pal.bg, rim: pal.tint });
     g.at(-10, 6); g.glow = .5; for (let i = 0; i < 14; i++) { const [x, y] = star(i); disc(g, x, y, 1.8 + (i % 3) * .8, M.shell); } g.glow = 0; g.at(); g.solid('ziggurat moon', { x: 868, y: 126, s: 100, z: -8, color: M.shell, glow: .35 });
-    for (let k = 1; k <= TOP; k++) for (let c = k; c < N - k; c++) g.solid('ziggurat bay', { x: mid(c), y: floor(k) + 2 * C, s: C, z: deep(k) - 14, color: wall(k), rim: c & 1 ? M.shell : mix(M.carnelian, M.bitumen, .15) });
+    for (let k = 1; k <= TOP; k++) for (let c = k; c < N - k; c++) g.solid('ziggurat bay', { x: mid(c), y: floor(k) + 2 * C, s: C, z: deep(k) - 7, color: wall(k), rim: c & 1 ? M.shell : mix(M.carnelian, M.bitumen, .15) });
     g.fillStyle = M.bitumen; for (let k = 0; k <= TOP; k++) for (let c = k; c < N - k; c++) { const t = kind(s, k, c); if (t === '_' || t === 'c') { g.at(deep(k) - 14, 6); g.fillRect(OX + c * C - 1, floor(k) + 1, C + 2, C); } } g.at();
-    g.solid('ziggurat temple', { x: DOOR, y: floor(TOP), s: 100, z: deep(TOP) - 6, color: mix(M.shell, M.jasper, .30), rim: M.lapis }); g.solid('ziggurat rosette', { x: DOOR, y: 71, s: 100, z: deep(TOP) + 24, color: M.gold, rim: M.lapis, glow: .55 }); g.solid('pool', { x: DOOR, y: floor(TOP) - 44, s: 190, z: deep(TOP) + 24, glow: 0 });
+    g.solid('ziggurat temple', { x: DOOR, y: floor(TOP), s: 100, z: deep(TOP) - 6, color: mix(M.shell, M.jasper, .30), rim: M.lapis }); g.solid('ziggurat rosette', { x: DOOR, y: 71, s: 100, z: deep(TOP) + 24, color: M.gold, rim: M.lapis, glow: .55 }); g.solid('flame', { x: DOOR, y: floor(TOP) - 22, s: 70, z: deep(TOP) + 2, color: FIRE }); if (s.won) g.solid('pool', { x: DOOR, y: floor(TOP) - 30, s: 170, z: deep(TOP) + 24, glow: 0 });
     for (let i = 0; i < LIVES; i++) { const [x, y] = LAMP(i); g.solid('ziggurat lamp', { x, y, s: 100, z: 0, color: BRONZE }); if (i < s.l) { g.solid('flame', { x, y: y - 6, s: 62, z: 22, color: FIRE }); g.solid('pool', { x, y: y - 10, s: 130, z: 8, glow: 0 }); } }
   },
   cell(g, s, k, pal) {
@@ -340,7 +340,7 @@ export default {
   auto(s) { const f = find(s); return f && { type: 'key', key: f.to[0] < s.x ? 'left' : 'right', step: 1, p: f.p, slot: stair(s, f.to[2], f.to[3]) ? 's' + f.to[2] + 'x' + f.to[3] : idOf(f.to[2], f.to[3]) }; },
   sign(g, ink) { for (const [x, y, w] of [[130, 700, 740], [250, 540, 500], [370, 380, 260]]) { g.fillStyle = ink; rr(g, x, y, w, 140, 12); g.fill(); } disc(g, 500, 250, 90, ink); },
 };
-const star = i => [70 + (i * 379 % 860), 62 + (i * 211 % (i % 2 ? 210 : 330))], wall = k => mix(EARTH[k], M.bitumen, .46), shown = w => w.path.length / 3 * 2 * MS;
+const star = i => [70 + (i * 379 % 860), 62 + (i * 211 % (i % 2 ? 210 : 330))], wall = k => mix(EARTH[k], M.bitumen, .36), shown = w => w.path.length / 3 * 2 * MS;
 /** Is the block it happened on still there? */
 const this_ = s => { const [k, c, step] = parse(s.at); return step ? stair(s, k, c) : solid(s, k, c); };
 export const _ = { one, go, find, stops, crawl, floor, kind, proved, LAY, CLIMB, copy, level };
