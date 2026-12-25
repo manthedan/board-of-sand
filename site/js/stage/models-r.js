@@ -67,12 +67,12 @@ const STAR = [`${VARY} void main(){ vec3 O = vec3(iR0.w, iR1.w, iR2.w); float s 
   `${AIR} void main(){ float a = seen(), t = uTime, age = t - vFx.y, on = vFx.y > 0. ? smoothstep(0., .06, age) * (1. + 1.5 * exp(-max(age, 0.) * 5.)) : vFx.y < 0. ? 1. - smoothstep(0., .10, t + vFx.y) : 1.; vec2 q = vP; float d = length(q); if (a * on < .004 || d > 1.) discard;
     float w = .9 + .1 * sin(t * 1.7 + vPh) * sin(t * .53 + vPh * 2.), core = exp(-d * d * 420.) * 2.6, halo = .055 / (.05 + d * d * 6.) * smoothstep(1., .35, d); vec2 r = mat2(.924, -.383, .383, .924) * q; float rays = (exp(-abs(q.x) * 62.) * exp(-abs(q.y) * 5.2) + exp(-abs(q.y) * 62.) * exp(-abs(q.x) * 5.2)) * .85 + (exp(-abs(r.x + r.y) * 66.) * exp(-abs(r.x - r.y) * 9.) + exp(-abs(r.x - r.y) * 66.) * exp(-abs(r.x + r.y) * 9.)) * .30;
     vec3 hot = mix(vCol.rgb, vec3(1., .97, .9), .6), c = (hot * (core + rays * vL * w) + vCol.rgb * halo * .34) * on; gl_FragColor = vec4(min(c * a, vec3(12.)), 1.); }`];
-/** Clear stone: you see through it, the hall stands in it upside down, and when the ray is in it, it shines from within. */
-const CLEAR = [`${VARY} varying vec3 vN, vO; void main(){ vec4 p = vec4(position, 1.); vec3 cx = vec3(iR0.x, iR1.x, iR2.x), cy = vec3(iR0.y, iR1.y, iR2.y), cz = vec3(iR0.z, iR1.z, iR2.z); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vN = normalize(cx * normal.x + cy * normal.y + cz * normal.z); vO = position; vP = position.xy; vL = 1.; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  `precision highp float; varying vec3 vN, vO; ${AIR.replace('precision highp sampler3D;', 'precision highp sampler3D; uniform vec4 uPool; uniform float uAmb;').replace('uniform vec3 uEye;', 'uniform vec3 uEye;')}${LIT}${ROOM} void main(){ float a = seen(); if (a < .01) discard; vec3 N = normalize(vN), V = normalize(uEye - vW); float nv = abs(dot(N, V)), F = .05 + .95 * pow(1. - nv, 5.), t = uTime, age = t - vFx.y, on = vFx.y == 0. ? 0. : vFx.y > 0. ? smoothstep(0., .15, age) * (1. + .8 * exp(-max(age, 0.) * 4.)) : 1. - smoothstep(0., .2, t + vFx.y);
-    vec4 veil = n0(vO * 1.9 + vPh), fl = n0(vO * vec3(5., 5., 2.) + vPh); vec3 in_ = refract(-V, N, .66), back = room(normalize(vec3(in_.xy * -1.3, abs(in_.z) + .15)), .12) * uAmb; float deep = .35 + .65 * nv, flaw = smoothstep(.35, .8, veil.w) * .5 + smoothstep(.55, .75, abs(fl.w)) * .35;
-    vec3 tint = vCol.rgb, c = tint * (back * 2.2 + uKeyC * .075 * (.45 + flaw) + .035) * deep; vec3 H = normalize(uKey + V); c += room(reflect(-V, N), .08) * (F * 2.2 + .10) * uAmb + uKeyC * (pow(max(dot(N, H), 0.), 260.) * 2.2) + uRimC * pow(max(dot(N, normalize(uRim + V)), 0.), 60.) * .5;
-    c += on * (tint * (.55 + .8 * flaw + .5 * veil.w) * (1.2 - .5 * nv) + mix(tint, vec3(1.), .5) * exp(-dot(vO.xy, vO.xy) * 60.) * 1.4 * smoothstep(.55, .1, abs(vO.z - .26))); gl_FragColor = vec4(min(c, vec3(9.)), a * clamp(mix(.62, .34, nv) + F * .5 + on * .15 + flaw * .2, 0., .95)); }`];
+/** Clear stone: its far sides are drawn first and then the near ones; the hall stands in it upside down, its edges catch the light (ao is 0 there), and when the ray is in it, it shines from within. */
+const CLEAR = [`${VARY} attribute float ao; varying float vE; varying vec3 vN, vO; void main(){ vec4 p = vec4(position, 1.); vec3 cx = vec3(iR0.x, iR1.x, iR2.x), cy = vec3(iR0.y, iR1.y, iR2.y), cz = vec3(iR0.z, iR1.z, iR2.z); vW = vec3(dot(iR0, p), dot(iR1, p), dot(iR2, p)); vN = normalize(cx * normal.x + cy * normal.y + cz * normal.z); vO = position; vE = 1. - ao; vP = position.xy; vL = 1.; vFx = iFx; vCol = iCol; vPh = floor(iFx.z) * .173; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  `precision highp float; varying float vE; varying vec3 vN, vO; ${AIR.replace('sampler3D;', 'sampler3D; uniform vec4 uPool; uniform float uAmb;')}${LIT}${ROOM} void main(){ float a = seen(), t = uTime, age = t - vFx.y; if (a < .01) discard; vec3 N = normalize(vN) * (gl_FrontFacing ? 1. : -1.), V = normalize(uEye - vW), T = vCol.rgb, W = vec3(1., .96, .9); float nv = abs(dot(N, V)), F = .08 + .92 * pow(1. - nv, 4.), pale = min(T.r, min(T.g, T.b)), on = vFx.y == 0. ? 0. : vFx.y > 0. ? smoothstep(0., .15, age) * (1. + .8 * exp(-max(age, 0.) * 4.)) : 1. - smoothstep(0., .2, t + vFx.y);
+    vec3 in_ = refract(-V, N, .66), at = vO + in_ * .16; float flaw = smoothstep(.45, .8, n0(at * 2.6 + vPh).w * .5 + .5) + smoothstep(.62, .8, n0(at * vec3(6., 6., 1.6) + vPh).w * .5 + .5), key = max(dot(N, uKey), 0.);
+    vec3 c = T * (room(normalize(vec3(in_.xy * -1.3, abs(in_.z) + .15)), .12) * uAmb * 2.4 + uKeyC * (.02 + .24 * key * key + .08 * flaw) + .02); c += room(reflect(-V, N), .06) * F * 2.6 * uAmb + uKeyC * (pow(max(dot(N, normalize(uKey + V)), 0.), 40.) * .5) + mix(T, W, .5) * vE * vE * uKeyC * (.03 + .30 * key);
+    c += on * (T * (.45 + .7 * flaw + .8 * vE) * (1.25 - .6 * nv) + mix(T, W, .5) * exp(-dot(vO.xy, vO.xy) * 60.) * 1.2 * smoothstep(.55, .1, abs(vO.z - .26))); gl_FragColor = vec4(min(c, vec3(9.)), a * (gl_FrontFacing ? clamp(mix(.74, .30, pale) + F * .5 + vE * .4 + on * .1, 0., .95) : .55)); }`];
 /** Give one part of a model its own paint. */
 function dip(pool, name, paint, [v, f], order, how = {}) {
   const m = new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: pool.mat.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, ...how });
@@ -130,17 +130,17 @@ function pillar(fine) {
   for (const [k, r] of (fine ? [.287, .232, .177, .122, .067, 0] : [.25, .13, 0]).entries()) for (let i = 0, N = max(1, round(TAU * r / (fine ? .056 : .11))); i < N; i++) { const t = (i + (k & 1) / 2) / N * TAU, w = fine ? .0275 : .055; (((round(8 * t / TAU * 2 + k * 1.2) % 4) + 4) % 4 < 2 ? a : b).add(lathe([[w, 0, .5], [w * .94, .012, .9], [w * .5, .020], [.0004, .022]], fine ? 7 : 4), at(cos(t) * r, sin(t) * r, .430)); }
   return { color: body_, rim: a, [mix(M.shell, M.jasper, .16)]: b };
 }
+/** One cut stone of k sides through a profile of [r, z]. Every face has a narrow rim (ao 0) by which its edges shine. */
+const gem = (fine, k, t0, P, wob = 0) => { const c = heap(), E = fine ? [0, .07, .93, 1] : [0, 1], m = E.length - 1; for (let j = 0; j < k; j++) for (let i = 0; i < P.length - 1; i++) c.add(net(m, m, (_, __, a, b) => { const v = E[a], u = E[b], cor = (n, [r, z]) => { const t = t0 + n * TAU / k, w = 1 + wob * ((j * 5) % 3 - 1); return [r * w * cos(t), r * w * sin(t), z]; }, L = [0, 1, 2].map(q => lerp(lerp(cor(j, P[i])[q], cor(j + 1, P[i])[q], u), lerp(cor(j, P[i + 1])[q], cor(j + 1, P[i + 1])[q], u), v)); return [...L, !fine ? .8 : a && (b % m || !wob && i > 2) && (a < m || !wob && i > 2) ? 1 : 0]; })); return c; };
 /** Six-sided, pointed at both ends: rock crystal as it grows, three small ones at its foot. */
 function crystal(fine) {
-  const c = heap(), one = (r, z0, z1, h, m) => { const P = [[.0004, z0 - h * .5], [r, z0], [r * .97, z1], [.0004, z1 + h]]; for (let j = 0; j < 6; j++) for (let k = 0; k < 3; k++) c.add(net(1, 1, (v, u) => { const [q, z] = P[k + v], t = (j + u) * TAU / 6 + .26, w = 1 + .10 * ((j * 5) % 3 - 1); return [q * w * cos(t), q * w * sin(t), z]; }), m); };
-  one(.150, .10, .37, .19, at(0, 0, 0, .06, .05)); if (fine) { one(.062, .03, .13, .08, at(.17, -.11, 0, .5, .45)); one(.050, .03, .10, .07, at(-.18, -.08, 0, .45, -.5)); one(.055, .03, .12, .08, at(.02, .19, 0, -.55, 0)); } return c;
+  const c = heap(), one = (r, z0, z1, h, ...m) => c.add(gem(fine, 6, .26, [[.0004, z0 - h * .5], [r, z0], [r * .95, z1], [.0004, z1 + h]], .09), at(...m)); one(.205, .13, .40, .23, 0, .02, 0, .06, .05); if (fine) { one(.062, .03, .13, .08, .23, -.13, 0, .5, .45); one(.050, .03, .10, .07, -.24, -.10, 0, .45, -.5); one(.055, .03, .12, .08, .02, .26, 0, -.55, 0); } return c;
 }
 /** Coloured glass: a prism with three corners, or a block with four, in a claw of bronze. */
 function glass(fine, hue) {
-  const k = hue === 1 ? 3 : 4, c = heap(), R = hue === 1 ? .315 : .300, t0 = hue === 1 ? PI / 2 : PI / 4, P = [[R * .92, .045], [R, .075], [R, .365], [R * .86, .425], [.0004, .432]], cor = (j, r) => { const t = t0 + j * TAU / k; return [r * cos(t), r * sin(t)]; };
-  for (let j = 0; j < k; j++) for (let i = 0; i < 4; i++) c.add(net(1, 1, (v, u) => { const [r, z] = P[i + v], a = cor(j, r), b = cor(j + 1, r); return [lerp(a[0], b[0], .03 + .94 * u), lerp(a[1], b[1], .03 + .94 * u), z]; })); for (let j = 0; j < k; j++) c.add(net(3, 1, (v, u, i) => { const [r, z] = P[i], a = cor(j, r), l = cor(j - 1, r), n = cor(j + 1, r), to = u ? n : l; return [lerp(a[0], to[0], .03), lerp(a[1], to[1], .03), z]; }));
-  const claw = heap(); for (let j = 0; j < k; j++) { const [x, y] = cor(j, 1); claw.add(cord([[x * R * .5, y * R * .5, .022], [x * (R + .02), y * (R + .02), .030], [x * (R + .035), y * (R + .035), .12], [x * (R + .008), y * (R + .008), .19]], t => .024 * (1 - .5 * t), fine ? 7 : 4, fine ? 10 : 5)); }
-   return { color: c, rim: claw };
+  const k = hue === 1 ? 3 : 4, R = hue === 1 ? .33 : .31, t0 = hue === 1 ? PI / 2 : PI / 4, claw = heap(), c = gem(fine, k, t0, [[R * .9, .04], [R, .08], [R, .33], [R * .74, .43], [.0004, .432]]);
+  for (let j = 0; j < k; j++) { const t = t0 + j * TAU / k, p = (r, z) => [r * cos(t), r * sin(t), z]; claw.add(cord([p(R * .5, .022), p(R + .02, .030), p(R + .035, .12), p(R + .008, .19)], t => .024 * (1 - .5 * t), fine ? 7 : 4, fine ? 10 : 5)); }
+  return [c, claw];
 }
 /** The slit in the wall: two jambs with stepped niches; the day outside is a model of its own, for only that shines. */
 const bar = (fine, sg = 28) => lathe([[.5, 0, .4, 1], [.5, .94, .9], [.48, .985, 1], [.44, 1, 1, 1], [.001, 1]], fine ? sg : 12, square(9));
@@ -148,10 +148,11 @@ function gate(fine) { const c = heap(); for (const s of [-1, 1]) for (const [w, 
 const day = fine => ({ light: heap().add(bar(fine, 16), at(0, .14, 0, 0, 0, 0, .19, .04, .43)) });
 
 function temple(pool) {
+  const air = { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, forceSinglePass: false };
   const two = (name, f, ...a) => pool.model('beams ' + name, parts(f(1, ...a)), parts(f(0, ...a)));
   two('mirror', mirror); two('rust', mirror, 1); two('wheel', wheel); two('shaft', shaft); two('socket', socket); two('pillar', pillar); two('gate', gate); two('day', day);
-  for (const h of [0, 1, 2]) { two('eye ' + h, eye, h); two('pupil ' + h, pupil, h); two('lid ' + h, lid, h); if (h) { two('glass ' + h, glass, h); dip(pool, 'beams glass ' + h, 'color', CLEAR, 4, { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide }); } }
-  two('crystal', crystal); dip(pool, 'beams crystal', 'color', CLEAR, 4, { blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide });
+  for (const h of [0, 1, 2]) { two('eye ' + h, eye, h); two('pupil ' + h, pupil, h); two('lid ' + h, lid, h); if (h) { two('glass ' + h, (...a) => glass(...a)[0], h); two('claw ' + h, (...a) => glass(...a)[1], h); dip(pool, 'beams glass ' + h, 'color', CLEAR, 4, air); } }
+  two('crystal', crystal); dip(pool, 'beams crystal', 'color', CLEAR, 4, air);
 }
 
 /* ---------- the lyre ----------

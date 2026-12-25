@@ -156,7 +156,7 @@ const SUN = mix(M.shell, M.gold, .42), LIGHTS = [SUN, mix(M.carnelian, M.jasper,
 function look(pal) {
   let o = looks.get(pal.tint); if (o) return o; const d = pal.dark, floor = mix(pal.cell, M.bitumen, d ? .22 : .34);
   o = { floor, floor2: mix(floor, d ? M.shell : M.bitumen, .055), eye: mix(floor, M.bitumen, .30), wall: mix(pal.bg, pal.tint, .16), socket: mix(M.bitumen, M.lapis, .12), lid: mix(mix(M.jasper, M.shell, .74), pal.tint, .10), white: M.shell, iris: M.lapis, bronze: mix(BRONZE, M.shell, .30), bronze2: mix(BRONZE, M.bitumen, .10), rust: mix(M.turquoise, M.malachite, .45), rust2: mix(M.malachite, M.bitumen, .35),
-    post: mix(mix(M.jasper, M.shell, .5), M.slate, .35), post2: mix(M.carnelian, M.bitumen, .2), crystal: mix(M.shell, M.amethyst, .16), nail: M.lapis, nail2: M.shell, shaft: mix(BRONZE, M.bitumen, .15) };
+    post: mix(mix(M.jasper, M.shell, .5), M.slate, .35), post2: mix(M.carnelian, M.bitumen, .2), crystal: mix(M.shell, M.amethyst, .16), nail: M.bitumen, nail2: M.gold, shaft: mix(BRONZE, M.bitumen, .15) };
   looks.set(pal.tint, o); return o;
 }
 
@@ -200,7 +200,7 @@ export default {
     const G = geom(s), f = flow(s, v, now), L = look(pal), p = G.s * .012, two = s.two || [];
     return [...s.c].map((k, i) => {
       const [x, y] = G.at(i % s.n, (i / s.n) | 0), o = f.open[i], on = f.hit[i] >= 0;
-      return { id: 'c' + i, x: x + p, y: y + p, s: G.s - 2 * p, dim: .8, tint: isEye(k) ? L.eye : (i + ((i / s.n) | 0)) & 1 ? L.floor2 : L.floor,
+      return { id: 'c' + i, x: x + p, y: y + p, s: G.s - 2 * p, dim: k === '.' ? .5 : .62, tint: isEye(k) ? L.eye : (i + ((i / s.n) | 0)) & 1 ? L.floor2 : L.floor,
         label: k === 'm' ? (s.f[i] === STUCK ? 'a mirror green with rust' : s.f[i] === SET ? 'a mirror that stays' : two[0] === i || two[1] === i ? 'one of two mirrors on a shaft' : on ? 'a mirror in the light' : 'a mirror') : isEye(k) ? (o > 1 ? 'an open eye' : k === 'r' ? 'an eye that wants red light' : k === 't' ? 'an eye that wants blue light' : 'a closed eye') : k === 'x' ? 'a crystal' : k === 'p' ? 'a pillar' : k === 'R' ? 'red glass' : k === 'T' ? 'blue glass' : 'the temple floor' };
     });
   },
@@ -240,7 +240,7 @@ export default {
     if (rod) for (const d of rod) if (d >= 0) g.solid('beams shaft', { z, turn: WAY[d] + Math.PI, color: L.shaft });
     if (k === '.') return; if (k === 'm') {
       const stuck = s.f[i] === STUCK, turn = -(angle(s.m[i]) + lean(f, i, now) * (s.m[i] ? -1 : 1) + shake(v, i, now)); g.top = z + 480;
-      if (s.f[i] === SET) for (const [x, y] of [[105, 105], [895, 105], [105, 895], [895, 895]]) { g.solid('bead', { x, y, z, s: 130, color: L.nail2 }); g.solid('bead', { x, y, z: z + 28, s: 84, color: L.nail }); }
+      if (s.f[i] === SET) for (const [x, y] of [[105, 105], [895, 105], [105, 895], [895, 895]]) g.solid('bead', { x, y, z: z - 10, s: 150, color: M.gold });
       if (rod) g.solid('beams wheel', { z: z + 2, turn, color: L.shaft }); g.solid(stuck ? 'beams rust' : 'beams mirror', { z, turn, color: stuck ? L.rust : L.bronze, rim: stuck ? L.rust2 : L.bronze2, glow: on && !stuck ? .35 : 0 }); return;
     }
     if (isEye(k)) {
@@ -249,8 +249,8 @@ export default {
       const c = h ? mix(L.lid, hue, .38) : L.lid; g.solid('beams lid ' + h, { z, tilt: t(.55, -.60), color: c, rim: L.socket }); g.solid('beams lid 0', { z, turn: Math.PI, tilt: t(-.55, -1.32), color: c, rim: L.socket }); return;
     }
     if (k === 'p') { g.top = z + 570; g.solid('beams pillar', { z, turn: i, color: L.post, rim: L.post2 }); return; }
-    if (k === 'x') { g.top = z + 560; g.solid('beams crystal', { z, turn: i * .7, color: mix(M.shell, M.amethyst, .10), glow: lamp }); return; }
-    g.top = z + 430; g.solid('beams glass ' + h, { z, color: LIGHTS[h], rim: L.bronze2, glow: lamp });
+    if (k === 'x') { g.top = z + 560; g.solid('beams crystal', { z, turn: i * .7, color: mix(M.shell, M.amethyst, .24), glow: lamp }); return; }
+    g.top = z + 430; g.solid('beams claw ' + h, { z, color: L.bronze2 }); g.solid('beams glass ' + h, { z, color: LIGHTS[h], glow: lamp });
   },
   /** The light itself, over everything. */
   shine(g, s, f, G, mid, now) {
