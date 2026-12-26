@@ -301,7 +301,7 @@ export default {
     return s.g.map((v, i) => ({
       id: 'c' + i, x: G.x0 + (i % s.n) * G.s + p, y: G.y0 + ((i / s.n) | 0) * G.s + p, s: G.s - 2 * p,
       tint: v === 1 ? K.fill : K.ground,
-      label: v === 1 ? 'a filled cell' : 'an empty cell',
+      label: v === 1 ? 'a filled cell' : v ? 'a crossed cell' : 'an empty cell',
     }));
   },
   base(g, s, pal) {

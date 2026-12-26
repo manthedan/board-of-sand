@@ -189,7 +189,7 @@ const kick = (v, now) => { const t = now - (v.loosed ?? -1e9); return t >= 0 && 
 
 export default {
   id: 'siege', name: 'The siege', age: 'Lachish, 701 BC',
-  rule: 'Pull back anywhere and let go: the stone flies the other way. Bring down all three idols before your stones run out.',
+  rule: 'Pull back anywhere and let go, or tap what the stone should hit. Bring down all three idols before your stones run out.',
   boonRule: 'Win inside a block and it goes to dust, and what stood on it comes down. Inside an idol, the idol falls.',
   keys: ['left', 'right', 'up', 'down', 'space', 'enter'], drag: true, noTween: true, ambient: false,
 

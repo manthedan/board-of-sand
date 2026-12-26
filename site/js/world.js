@@ -207,7 +207,16 @@ export class World {
   rng(core) { return new Rng(hash(`${this.seed}/${core.addr}/${core.deal}/${core.n}`)); }
   /** What a win inside a cell does: a move on this board, or, if the board is lost, the way back. Null: nothing. */
   give(core, slot, ctx, s = core.s) { return this.well?.has(core.addr) ? this.well.give(core, slot, ctx, s, () => this.yield(core, slot, ctx, s)) : this.yield(core, slot, ctx, s); }
-  yield(core, slot, ctx, s) { const { game, over } = core; return over === 'won' || over && !game.wound ? null : over && game.revive ? game.revive(s, slot, ctx) : game.boon(s, slot, ctx); }
+  yield(core, slot, ctx, s) { const { game, over } = core; return over === 'won' || over && !game.wound ? null : game[over && game.revive ? 'revive' : 'boon'](s, this.stands(core, slot), ctx); }
+  /** The cell a win out of this one counts in. Nearly always itself, and a game knows what to do for a man who has been taken since. But a board that was dealt again may never have had such a cell: then another, the same until it moves on. */
+  stands(core, slot) {
+    const now = slotsOf(core); if (now.some(k => k.id === slot)) return slot;
+    const at = core.deal + '/' + core.try; if (core.first?.at !== at) { const c = { ...core, v: {} }; this.deal(c); core.first = { at, ids: new Set(slotsOf(c).map(k => k.id)) }; } if (core.first.ids.has(slot)) return slot;
+    const { game, over } = core, ids = this.rng(core).shuffle(now.filter(k => !k.hide).map(k => k.id));
+    return ids.find(id => { const s = JSON.parse(JSON.stringify(core.s)); return game[over && game.revive ? 'revive' : 'boon'](s, id, { rng: this.rng(core), v: {}, now: 0, level: core.level, sound() {}, say() {} }) !== null; }) ?? ids[0] ?? slot;
+  }
+  /** What a win inside a cell would do, in words. */
+  stake(core, slot) { return core.game.stake(core.s, this.stands(core, slot)); }
   /** Would a win inside this cell finish the board? Tried on a copy, and remembered for as long as nothing changes. A lost board never: such a win brings it back, and the rest is yours to do. */
   loaded(core, slot) {
     if (core.over) return false; const k = core.sure?.ver === core.ver ? core.sure : (core.sure = { ver: core.ver, cells: new Map() }); let is = k.cells.get(slot);

@@ -113,4 +113,4 @@ try {
     S = await p.evaluate(() => { const e = sand.engine, c = e.cam.place.core; return [...e.layout(c, c.v.tint).keys()].find(i => sand.world.loopAt(c, i)); }); console.log('slot', S); await run(T, 'old');
   }
   if (Object.keys(C).some(n => some(n, 'catch'))) { if (Object.keys(C).some(n => !['reduced', 'flat'].includes(n) && some(n, 'catch'))) await again(); await run(C, 'catch'); }
-} finally { console.log([...new Set(all.flat())].slice(0, 8).join('\n') || 'no page errors'); console.log(bad ? bad + ' failed' : 'all fine'); await close(); }
+} finally { console.log([...new Set(all.flat())].slice(0, 8).join('\n') || 'no page errors'); bad += new Set(all.flat()).size; console.log(bad ? bad + ' failed' : 'all fine'); await close(); }

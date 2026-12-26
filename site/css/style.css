@@ -21,7 +21,7 @@ body { font: 500 16px/1.42 var(--face); font-optical-sizing: auto; -webkit-font-
 #world.point { cursor: pointer; }
 #world.out { cursor: zoom-out; }
 #world.in { cursor: zoom-in; }
-.veil { position: fixed; inset: 0 auto 0 0; width: 380px; pointer-events: none; background: linear-gradient(90deg, rgb(23 18 15 / .86) 30%, rgb(23 18 15 / 0)); }
+.veil { position: fixed; inset: 0 auto 0 0; width: 380px; pointer-events: none; background: linear-gradient(90deg, rgb(23 18 15 / .88) 50%, rgb(23 18 15 / .56) 74%, rgb(23 18 15 / 0)); }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
 button:focus-visible, .keys #world:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }

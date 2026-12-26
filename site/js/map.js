@@ -403,7 +403,7 @@ export class Thread {
     const [x, y] = this.spot(px, py), k = this.view.k; let best = null, d = 1e9;
     for (const n of this.order) { const s = n.run ? 30 : n.touched || n.here ? sizeAt(n.d) / 2 : 14, q = Math.max(0, Math.abs(n.x - x) - s, Math.abs(n.y - y) - s) * k + Math.hypot(n.x - x, n.y - y) * .001; if (q < d) { d = q; best = n; } } return d <= slack ? best : null;
   }
-  point(n) { if (this.at === n) return; this.at = n; this.tell(n || this.me); this.cv.style.cursor = n ? 'pointer' : ''; this.wake(); }
+  point(n) { if (!this.on || this.at === n) return; this.at = n; this.tell(n || this.me); this.cv.style.cursor = n ? 'pointer' : ''; this.wake(); }
   choose(n) { if (!n) return; this.go(n.run ? String(this.me.floor > n.to ? n.to : n.from) : n.addr); }
   hands() {
     const cv = this.cv, xy = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, two = () => { const [a, b] = [...this.fingers.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };

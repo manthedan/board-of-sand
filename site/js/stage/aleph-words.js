@@ -64,7 +64,9 @@ const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 export const num = n => NUM[n] || (n > 20 && n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUM[n % 10] : '') : n.toLocaleString('en-US'));
 const floor = l => (l === 0 ? 'on the ground floor' : l > 0 ? 'on floor ' + num(l) : l === -1 ? 'one floor underground' : num(-l) + ' floors underground');
-const NOUN = { ur: 'game of Ur', chess: 'chess game', cube: 'cube', tetris: 'falling stones', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'board of lamps', snake: 'snake', fifteen: 'fifteen puzzle', mines: 'minefield', nonogram: 'nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'tower', sokoban: 'storehouse', maze: 'labyrinth' };
+const NOUN = { ur: 'game of Ur', chess: 'chess game', cube: 'cube', tetris: 'falling stones', 2048: '2048', mancala: 'mancala', tictactoe: 'tic-tac-toe', lights: 'board of lamps', snake: 'snake', fifteen: 'fifteen puzzle', mines: 'minefield', nonogram: 'nonogram', reversi: 'reversi', four: 'four in a row', pegs: 'peg solitaire', hanoi: 'tower', sokoban: 'storehouse', maze: 'labyrinth',
+  word: 'hidden word', kin: 'board of words', sudoku: 'sudoku', towers: 'little city', canals: 'field of canals', bridges: 'chain of islands', mahjong: 'game of mahjong', patience: 'game of patience', morris: 'game of morris', hex: 'game of Hex', bricks: 'wall of bricks', gems: 'tray of gems',
+  ziggurat: 'ziggurat', babel: 'tower of Babel', pinball: 'pinball table', billiards: 'game of billiards', siege: 'siege', rally: 'rally', crossing: 'crossing', palace: 'palace at night', locusts: 'swarm of locusts', stars: 'boat of the stars', draughts: 'game of draughts', tafl: 'game of tafl', go: 'game of first capture', boxes: 'game of dots and boxes', backgammon: 'game of backgammon', fleet: 'sea battle', beams: 'beam of light', lyre: 'lyre', vessels: 'shelf of jars', caravan: 'caravan' };      // tools/said.mjs sees that no game is missing
 export const nameOf = t => NOUN[t], whereIs = floor;
 const WORTH = { Q: 9, R: 5, B: 3, N: 3, P: 1 }, WORD = { Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
 
@@ -104,7 +106,7 @@ function facts(world, h) {
     else if (h.over) {
       if (h.type === 'mines') say(`I saw the scorpion you found ${at}. It was as surprised as you were.`);
       say(`I saw the ${name} you lost ${at}. It thinks no less of you.`);
-    } else if (h.n > 0) say(['ur', 'reversi', 'four', 'tictactoe', 'pegs', 'hanoi'].includes(h.type) ? `I saw the ${name} you left ${at}, every piece where you put it down.` : `I saw the ${name} you left ${at}. It had kept your place.`);
+    } else if (h.n > 0) say(['ur', 'reversi', 'four', 'tictactoe', 'pegs', 'hanoi', 'morris', 'hex', 'draughts', 'tafl', 'go', 'backgammon', 'boxes'].includes(h.type) ? `I saw the ${name} you left ${at}, every piece where you put it down.` : `I saw the ${name} you left ${at}. It had kept your place.`);
     if (h.deal > 1) say(`I saw the ${name} ${at} that you turned back to sand ${h.deal === 2 ? 'twice' : num(h.deal) + ' times'}.`);
   } catch { /* a board from an older version of its game: say nothing about it */ }
   return out;

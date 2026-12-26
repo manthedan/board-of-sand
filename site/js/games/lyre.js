@@ -122,7 +122,7 @@ function swing(g, L, k, x0, x1, p, now, calm, own, lure) {
 
 export default {
   id: 'lyre', name: 'The lyre', age: 'Ur, Iraq, about 2500 BC',
-  rule: 'Hear the tune, then play it back. Each time it grows by a note.',
+  rule: 'Hear the tune, then play it back. Each time it grows by a note. Tap the bull to hear it again.',
   boonRule: 'Win inside a string and it plays its own notes from then on.',
   press: true, keys: ['1', '2', '3', '4', '5', '6', '7', '0'], noTween: true, relief: { tile: 66, inset: .95, overAt: 120 }, dusk: .35,
   sign(g, ink) { line(g, [[150, 190], [230, 700]], 78, ink); line(g, [[850, 190], [770, 700]], 78, ink); line(g, [[90, 180], [910, 180]], 92, ink); for (const x of [370, 500, 630]) line(g, [[x, 180], [x, 700]], 44, ink, 'butt'); rr(g, 150, 660, 700, 240, 90); g.fillStyle = ink; g.fill(); },

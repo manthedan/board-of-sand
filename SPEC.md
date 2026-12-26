@@ -39,7 +39,7 @@ export default {
   step(s, ctx)                      // optional: that move. Player input is ignored while pending
   tick(s, dt, ctx) -> bool          // optional: real time. Runs only while this board is in focus and after the first successful act
   status(s) -> null | 'won' | 'lost' | 'draw'
-  boon(s, slotId, ctx) -> string    // the player won inside that slot: a strong, helpful, immediate effect. Returns what happened, one short sentence
+  boon(s, slotId, ctx) -> string    // the player won inside that slot: a strong, helpful, immediate effect. Returns what happened, one short sentence. The slot may be gone by then (a man taken since), but it was there when the board was dealt or is there now: for any other the world picks one (`stands` in world.js, checked by tools/ghosts.mjs)
   stake(s, slotId) -> string        // finishes the sentence "Win here, and ___." seen from inside the slot, no capital, no full stop
   auto(s, rng) -> action | null     // a good next action: used for hints, for boards that play themselves, and for tests
   toward(s, slotId, dir) -> slotId  // optional, for the keyboard's cursor: the next slot 'left', 'right', 'up' or 'down' of this one, where the nearest on the screen is not it (cells that lie aslant)
@@ -50,7 +50,7 @@ Games that came after the first eighteen also have:
 ```js
   against: true,            // somebody sits on the other side (the gifts of a descent ask)
   cap: .7,                  // optional: how hard it may get in a descent, if people find it harder than `auto` does
-  types: true,              // optional: letters are typed on this board. a to z come as {type:'key', key}, before the page takes E, H, R and M; with Shift they are the page's
+  types: true,              // optional: letters are typed on this board. a to z come as {type:'key', key}, before the page takes E, H, R and M, small or capital: whoever writes a capital R does not mean to lose the board
   sign(g, ink, gap)         // the mark of the game in a square of 1000, like those in signs.js: few strong shapes in one colour, legible at 24 px
 ```
 They stand in the list `NEW` of `games/index.js`, round by round. **Rounds**: 0 is the first eighteen games, and every round after it takes over a share of the boards (`World.pickType`, `World.taken`).
@@ -87,6 +87,7 @@ Every hint must be an action that `act` accepts. For moves that need two taps, `
 For a game with `press: true` (a flipper, a jump that is higher the longer you press):
 - A finger or the mouse is offered to `act` the moment it lands: `{type:'press', x, y, slot, id}`. Return true, and it is the game's until it lifts: no tap, no drag, no swipe, and no way in by holding. Return false,
   and it is a finger like any other. A second finger is offered too, so two thumbs can play. While the board runs you should take every press; on a board at rest think about what a tap on a cell ought to mean.
+  `still: true` says that a finger which only lies there does nothing in this game: while the board is at rest it then goes into the cell under it after all (`ziggurat.js`).
 - Presses **beside** the board are offered as well (x, y outside 0..1000, slot null): on a phone held upright there is room for two thumbs below it. If you refuse, such a tap means "out" as it always did.
 - A key in `keys` comes once, when it goes down, never repeated.
 - `ctx.hands` says what is down now: `{ keys: {left: since when}, fingers: [{id, x, y, x0, y0, t}] }`, only what this game has taken, already empty when the board is left, another cell is being chosen, the window loses the
@@ -218,6 +219,9 @@ The whole labyrinth (and for the well, see The descent):
   is a place, nothing is forgotten) on the real page with a pretended clock. 30 s; deep, 10 min. `tools/interrupt.mjs`: the same in a real browser.
 - `node tools/fit.mjs [folder]`: every game on 16 screens: words, buttons and board inside the window and clear of each other.
 - `node tools/keys.mjs`: the game from the first board on with a keyboard and nothing else.
+- `node tools/words.mjs`: capital letters, keys let go in flight, the words under the board after a move, the Atlas closing. `node tools/holds.mjs`:
+  a cell held goes in, in every game on a board nobody has touched. Run both with `BY=webkit` too: the iPhone's engine counts time in whole milliseconds.
+- `node --no-warnings tools/said.mjs`: every sentence the Aleph can say about every game. A new game needs its line in `NOUN` (stage/aleph-words.js).
 - `xvfb-run -a node tools/others.mjs [webkit firefox]`: the same game in the engines of Safari and Firefox. `BY=webkit` in front of most other tools does it too.
 - `node tools/offline.mjs [chromium webkit firefox]`: without a network; a new version behind the old one; half a version. `node tools/seal.mjs` writes the
   list in `site/sw.js` and has to be run after every change to `site/`; `tools/deploy.mjs` refuses to go on if it is not true.

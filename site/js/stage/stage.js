@@ -213,7 +213,7 @@ export class Stage extends Engine {
     return out;
   }
   /** Set stones down. W: 12 numbers of the board->frame matrix. */
-  put(list, W, veil, own, seed, rise = 1, tone = null, ta = 0, low = false) {
+  put(list, W, veil, own, seed, rise = 1, tone = null, ta = 0, low = false, looms = 0) {
     const W0 = W[0], W1 = W[1], W2 = W[2], W3 = W[3], W4 = W[4], W5 = W[5], W6 = W[6], W7 = W[7], W8 = W[8], W9 = W[9], W10 = W[10], W11 = W[11];
     for (let j = 0; j < list.length; j++) {
       const p = list[j], b = low && p[13] || p[0], o = b.next(), a = b.a, x = p[1], y = p[2], z = p[3] * rise, k = p[4], kz = p[5] * rise, R = p[12];
@@ -221,8 +221,16 @@ export class Stage extends Engine {
       else { a[o] = W0 * k; a[o + 1] = W1 * k; a[o + 2] = W2 * kz; a[o + 4] = W4 * k; a[o + 5] = W5 * k; a[o + 6] = W6 * kz; a[o + 8] = W8 * k; a[o + 9] = W9 * k; a[o + 10] = W10 * kz; }
       a[o + 3] = W0 * x + W1 * y + W2 * z + W3; a[o + 7] = W4 * x + W5 * y + W6 * z + W7; a[o + 11] = W8 * x + W9 * y + W10 * z + W11;
       if (tone) { a[o + 12] = lerp(p[6], tone[0], ta); a[o + 13] = lerp(p[7], tone[1], ta); a[o + 14] = lerp(p[8], tone[2], ta); } else { a[o + 12] = p[6]; a[o + 13] = p[7]; a[o + 14] = p[8]; }
-      a[o + 15] = p[9]; a[o + 16] = veil; a[o + 17] = p[10]; a[o + 18] = Math.floor((seed + x * 7.3 + y * 13.7) * 97 % 512 + 512) + p[11]; a[o + 19] = own;
+      a[o + 15] = p[9]; a[o + 16] = looms > 0 ? Math.max(veil, looms * this.looms(b, a, o)) : veil; a[o + 17] = p[10]; a[o + 18] = Math.floor((seed + x * 7.3 + y * 13.7) * 97 % 512 + 512) + p[11]; a[o + 19] = own;
     }
+  }
+
+  /** A stone of the boards around that is so large and so close that there is nothing to see of it but a blank side (the wall of a labyrinth, when you are in a small board at its foot): 1 if it had better be gone. */
+  looms(b, a, o) {
+    const n2 = Math.hypot(a[o + 2], a[o + 6], a[o + 10]), top = a[o + 11] + n2 * (b.tall ?? 0); if (!(top > .3) || !b.box) return 0;
+    const n0 = Math.hypot(a[o], a[o + 4], a[o + 8]), n1 = Math.hypot(a[o + 1], a[o + 5], a[o + 9]), e = this.eye.position, x = e.x - a[o + 3], y = e.y - a[o + 7], z = e.z - a[o + 11], X = n0 * b.box[0], Y = n1 * b.box[1];
+    const dx = Math.max(0, Math.abs((x * a[o] + y * a[o + 4] + z * a[o + 8]) / n0) - X), dy = Math.max(0, Math.abs((x * a[o + 1] + y * a[o + 5] + z * a[o + 9]) / n1) - Y), dz = Math.max(0, (x * a[o + 2] + y * a[o + 6] + z * a[o + 10]) / n2 - n2 * b.tall);
+    return ss(2.2, 4, 2 * Math.max(X, Y) / Math.max(.05, Math.hypot(dx, dy, dz))) * ss(.3, .5, top);
   }
 
   /* ---------- painting ---------- */
@@ -279,7 +287,7 @@ export class Stage extends Engine {
     this.sand.board(core, W4, hops);
     const rise = hops >= 0 ? 1 : Math.max(.05, ss(120, 300, px)), tone = fade < .98 ? mineral(tint) : null, ta = 1 - fade, sd = (core.level * 3.1 + core.addr.length) % 50;
     const mine = hops === -1, few = this.relief(core.game).few, far = px < (few || mine && !this.low ? 380 : 900) && (hops < 0 || this.low);      // beside the board in view, so blurred, or small: the simpler cut will do. the board you are on your way into or out of (-1) stays fine
-    this.put(c.base, W, 0, own, sd, rise, tone, ta, far);
+    this.put(c.base, W, 0, own, sd, rise, tone, ta, far, path ? 1 - own : 0);
     const D = v.D, map = this.layout(core, tint), held = v.pass, near = hops > 0, R = this.relief(core.game), q = R.inset, { x: ex, y: ey, z: ez } = this.eye.position, round = core.game.slot3, up = this.lifts(core), tall = core.type === 'lights' ? 1.15 : .55;      // a flame stands higher than its lamp; and what stands on the small boards has shadows too
     const lay = (en, p, ghost) => {
       const id = en.k.id, m0 = this.cur(en, D), g = here && !ghost && this.glass.size ? this.pane(core, id, m0, c) : null, m = g ? g.m : m0, k = scaleOf(m), X = round ? !g && core.game.seat3 ? core.game.seat3(en.k, core.s, v) : core.game.slot3(THREE, en.k, m, core.s, v, this.now)?.elements : null; let z = up ? this.liftOf(core, id) * k : 0;

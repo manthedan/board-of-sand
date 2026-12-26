@@ -38,7 +38,7 @@ const load = () => {
 const gone = s => (Array.isArray(s) ? Object.fromEntries(s.map(a => [a, 0])) : isMap(s) ? s : {});
 /** Another page has written since we last looked: keep what either has done. For each board, whoever played it last. */
 function merge(raw) {
-  const o = read(raw); mem.begun ||= !!o.begun;
+  const o = read(raw); mem.begun ||= !!o.begun; if (o.pearl) mem.pearl = true;
   for (const id in o.wins) mem.wins[id] = o.wins[id] + (mem.wins[id] || 0) - (since.wins[id] || 0);
   if (o.fell >= 0) mem.fell = o.fell + (mem.fell || 0) - since.fell;
   if (o.aleph) mem.aleph = { ...o.aleph, n: o.aleph.n + (mem.aleph?.n || 0) - since.n, seen: [...new Set([...(mem.aleph?.seen || []), ...(o.aleph.seen || [])])].slice(0, 34) };
@@ -122,7 +122,7 @@ function describe() {
     const s = document.createElement('span'); s.textContent = world.falls || world.law === 'day' ? '' : `Nothing but ${amid(core.game.name)}, for ever. `;
     if (world.law === 'day' && !world.well.of(core).hub) { const up = make('button', 'door', 'Up to the days'); up.onclick = () => { if (!engine.lock && engine.settled) engine.travel(world.well.addr); }; $('law').className = 'doorway'; $('law').append(up); } else $('law').append(s, b);
   } else if (world.well && mem.begun) { road(core); leaving(core); }
-  sight(); if (held) canvas.focus({ preventScroll: true }); stake(); document.title = 'The Board of Sand';
+  sight(); pearl(); if (held) canvas.focus({ preventScroll: true }); stake(); document.title = 'The Board of Sand';
 }
 /* ---------- the lamps of strangers (lamps.js) ---------- */
 /** The boards in sight that everybody has in common: this one and the one around it. The well is another one for everybody. */
@@ -145,6 +145,15 @@ function decide(yes) { mem.lamps = { yes, mine: lamps.mine }; if (yes && undecid
 function leaving() {
   if (!undecided) return; const p = make('div', 'leaving', 'You have won a board. Leave a lamp on it, for whoever comes after you?'), yes = make('button', 'door', 'Leave a lamp'), no = make('button', '', 'Not me');
   yes.onclick = () => { decide(true); say('It burns there now, for everybody. From here on you leave one on every board you win.', false, 6500); }; no.onclick = () => { decide(false); say('Then you go by unseen. The Atlas is where you can change that.', false, 5000); }; p.append(yes, no); $('law').prepend(p);
+}
+/** One cell holds the board it lies in, and looks like a pearl. What that means is for you to find out; that it is there is said once, in a quiet moment. */
+let pearling = 0;
+function pearl() {
+  clearTimeout(pearling); const c = engine.cam.place?.core; if (!c || !mem.begun || mem.pearl || mem.aleph?.n || c.over || world.law !== 'mixed' || !engine.aleph || !cellsOf(c).some(([id]) => world.loopAt(c, id) === 1)) return;
+  pearling = setTimeout(function wait() {
+    if (engine.cam.place?.core !== c || mem.pearl || mem.aleph?.n || c.over) return; if (flying() || engine.choosing || fingers.size || c.game.tick && c.v.run || document.hidden || $('book').open || !$('title').hidden || $('say').classList.contains('on')) { pearling = setTimeout(wait, 1500); return; }
+    mem.pearl = true; saveSoon(); say('One of these cells is a pearl. Go inside it.', false, 6500);
+  }, 9000);
 }
 /** Three boards or more stand ready to fall: hear it once, when you come under them. */
 const heard = new Set(); function foretell() { const p = engine.cam.place, n = mem.begun && !engine.lock && !p.core.over ? engine.fuse(p).length + 1 : 0, k = p.core.addr + '/' + n; if (n < 3 || heard.has(k)) return; heard.add(k); sound.play('fuse', p.core.level, { k: n }); }
@@ -173,7 +182,7 @@ function little(id, ink = '#17120f', gap = '#c9bda6') { const c = make('canvas')
 /** What there is to see of a descent: how deep, how many lamps, what you were given. */
 let tallied = '';
 function tally() {
-  const core = engine.cam.place.core, t = world.well?.tally(core) || null, box = $('run'), offers = t && !t.hub ? world.well.offers(core) : [], key = JSON.stringify([t, core.addr, core.over, offers]); if (key === tallied) return; tallied = key;
+  const core = engine.cam.place.core, t = world.well?.tally(core) || null, box = $('run'), offers = t && !t.hub && !engine.lock ? world.well.offers(core) : [], key = JSON.stringify([t, core.addr, core.over, offers]); if (key === tallied) return; tallied = key;
   document.body.classList.toggle('well', !!t); document.body.classList.toggle('hub', !!t?.hub); document.body.classList.toggle('laid', offers.length > 0); box.hidden = !t || t.hub; $('hint').textContent = t && !t.hub ? `Hint (${t.hints})` : 'Hint'; for (const id of ['hint', 'deal']) $(id).disabled = !!t && (t.hub || core.over === 'won');
   const was = document.activeElement?.closest?.('#offers, #bag')?.id, keep = () => { if (was) (was === 'bag' && $('bag').querySelector('.use:enabled') || canvas).focus({ preventScroll: true }); };      // the button you pressed is gone: the keyboard goes back to the board
   if (!t || t.hub) {
@@ -235,9 +244,12 @@ function peek(id) {      // what is in the cell under the pointer?
   const label = cell.label[0].toUpperCase() + cell.label.slice(1), b = document.createElement('b');
   b.textContent = child === core ? 'this very board' : child.game.name;
   const far = shared().includes(core) ? lamps.others(world.childAddr(core, id)) : 0, w = [engine.choosing ? omens.inside(core, id) : '', far ? far === 1 ? 'Somebody has left a lamp here.' : `${Num(far)} others have left their lamps here.` : ''].filter(Boolean).join(' '), i = document.createElement('i'); i.textContent = w;
-  e.replaceChildren(label + ', holding ', b, (child !== core && child.over === 'won' ? ', won' : '') + (w ? '.' : ''), ...(w ? [i] : []));
+  const all = [label + ', holding ', b, (child !== core && child.over === 'won' ? ', won' : '') + (w ? '.' : ''), ...(w ? [i] : [])], text = all.map(x => x.textContent ?? x).join(''); if (e.textContent !== text) e.replaceChildren(...all);      // the same words are not read out twice
   e.classList.add('on'); if (engine.choosing && pane !== core.addr + id) sound.play('glass', core.level, { k: n++ }); pane = engine.choosing ? core.addr + id : null;
 }
+
+/** A move may have changed what lies under the pointer: a lamp that was called dark burns now. Said once all has come to rest, and not while a board runs on a clock. */
+let telling = 0; const retell = () => { clearTimeout(telling); telling = setTimeout(() => { const core = engine.cam.place.core, id = engine.cursor || engine.hover; if (id && !(core.game.tick && core.v.run) && $('inside').classList.contains('on')) peek(engine.layout(core, core.v.tint).has(id) ? id : null); }, 120); };
 
 /** A board is over, and not won. There are always two ways on. */
 function lament(core, how) {
@@ -256,7 +268,7 @@ const able = () => { try { new DecompressionStream('deflate-raw'); const g = doc
 const flat = /[?&]flat\b/.test(location.search) || !able();
 engine = new (flat ? Engine : Stage)(canvas, world, {
   arrive(p) { if (told && told !== p.core) say(''); describe(); foretell(); peek(null); saveSoon(); setHash(); if (!mem.begun) !engine.lock && p.core.level >= world.land ? landed() : opening(); },
-  change(core) { if (world.well?.of(core)?.hub) describe(); else stake(); saveSoon(); if (core === engine.cam.place.core) document.querySelector('.here').classList.toggle('won', core.over === 'won'); },
+  change(core) { if (world.well?.of(core)?.hub) describe(); else stake(); saveSoon(); if (core === engine.cam.place.core) { document.querySelector('.here').classList.toggle('won', core.over === 'won'); retell(); } },
   won(core, fell) { if (!wins()) mem.fell = 0; mem.wins[core.type] = (mem.wins[core.type] || 0) + 1; if (fell && mem.fell >= 0) mem.fell++; lamp(core); },      // fell: to the win in one of its cells. Older saves do not know how many did
   lost(core, how) { if (core === engine.cam.place.core && !(world.well?.of(core) && world.well.run(world.well.of(core).shaft).over)) { say(lament(core, how), true); told = core; } },
   settled(place, k) { describe(); foretell(); if (k > 2) { const e = $('say'), was = e.classList.contains('on') ? e.textContent + ' ' : '', w = num(k); say(`${was}${w[0].toUpperCase()}${w.slice(1)} boards fell.`); sound.play('feast', place.core.level, { k }); } if (k > (mem.deeds?.chain || 0)) deed({ chain: k }); if (!mem.begun && place.core.level >= world.land) landed(); },
@@ -291,6 +303,7 @@ function plan(w, h, sill) {
   const tall = { is: 'tall', size: Math.min(w - 16, h - top - bot), cx: w / 2, cy: top + (h - top - bot) / 2 };
   let side = { is: low ? 'low wings' : '', size: Math.min(h - gap, w - 2 * (low ? 184 : col)), cx: w / 2, cy: h / 2 };
   if (side.size < (h - gap) * (low ? 1 : .76)) side = { is: low ? 'low' : '', size: Math.min(h - gap, w - col - (low ? 8 : 40)), cx: col + (w - col) / 2, cy: h / 2 };
+  if (!side.is) side.cx = Math.max(side.cx, Math.min(col - 8, w - side.size * 1.2) + side.size * .6);      // the rim of the cell around the board stands out by a tenth, and glows: beside the words, where there is room
   return tall.size >= side.size ? tall : side;
 }
 function resize() {
@@ -397,12 +410,17 @@ function greet() {
 
 /* Some boards feel a finger from the moment it lands (game.press): the finger is theirs until it lifts, and so is a key. engine.hands says what is down, and only the board it was put on is told. */
 const hands = engine.hands, holds = id => hands.fingers.find(h => h.id === id), letGo = () => { hands.fingers.length = 0; hands.keys = {}; }, own = core => { if (hands.core !== core) { letGo(); hands.core = core; } };
-engine.hooks.away = () => $('book').open; addEventListener('blur', letGo);
+engine.hooks.away = () => $('book').open; addEventListener('blur', () => { down.clear(); letGo(); });
 /** Offer the finger to the board. If it does not want it, it is a finger like any other. Beside the board too: there it means "out" only if it is refused. */
 function press(e, p) {
   const core = engine.cam.place?.core; if (!core?.game.press || !mem.begun || flying() || engine.choosing || core.over || e.button > 0) return false;
-  own(core); const [x, y] = spot(p), h = { id: e.pointerId, x, y, x0: x, y0: y, t: engine.now, p, p0: p, q: p, m: engine.now }; hands.fingers.push(h); if (engine.play({ type: 'press', x, y, slot: engine.slotAt(...p), id: h.id })) { engine.hover = null; return true; }
+  own(core); const idle = !core.v.run, slot = engine.slotAt(...p), [x, y] = spot(p), h = { id: e.pointerId, x, y, x0: x, y0: y, t: engine.now, p, p0: p, q: p, m: engine.now }; hands.fingers.push(h); if (engine.play({ type: 'press', x, y, slot, id: h.id })) { engine.hover = null; if (idle && slot && core.game.still) setTimeout(rested, 420, core, h, slot, e.pointerType); return true; }
   const i = hands.fingers.indexOf(h); if (i >= 0) hands.fingers.splice(i, 1); return false;
+}
+/** Where nothing goes on yet and a finger that only lies there does nothing (game.still), it is a finger like any other after all: it goes in where it lies. */
+function rested(core, h, slot, pointerType) {
+  if (hands.core !== core || engine.cam.place?.core !== core || core.over || flying() || grab || hands.fingers.length !== 1 || hands.fingers[0] !== h || !near(h.p, h.p0, 10) || !near(h.p, h.q, 5)) return;
+  const g = { ...take({ pointerId: h.id, pointerType }, h.p), slot, cell: slot }; letGo(); core.v.run = false; grab = g; hold();      // the cell it landed on: the view leans a little under a mouse
 }
 /** Two thumbs that play, or two fingers that want out? They have to go a good way, both of them, towards each other or apart, and at the same time: thumbs that play wander too, one after the other. */
 function torn() {
@@ -422,7 +440,7 @@ canvas.addEventListener('pointerdown', e => {
 function over(p) { const reach = (grab.touch ? 16 : 6) * engine.dpr, id = within(spot(p), reach / engine.frame.size * 1000) ? cellAt(p, reach).cell : null; if (id !== engine.hover || grab.shown !== id) { engine.hover = id; engine.cursor = null; grab.shown = id; engine.touch(60); peek(id); } return id; }
 function hold() {       // keep holding a cell and it swallows you
   if (!grab || grab.moved || !engine.settled || !world.has(engine.cam.place.core, grab.slot)) return;
-  grab.held = true; const c = engine.cam; c.slot = grab.slot; c.t = c.goal = 0; c.dir = 1; c.pinch = true; c.held = true;
+  grab.held = true; const c = engine.cam; c.slot = grab.slot; c.t = c.goal = 0; c.dir = 1; c.pinch = true; c.held = c.hold = true;
   const len = engine.legLength(c.place, c.slot), t0 = performance.now(), me = grab;
   sound.travel(1, 900);
   (function pull() {
@@ -498,12 +516,13 @@ engine.hooks.arrive = p => { if (wheeled) { quietUntil = performance.now() + 260
 engine.hooks.settled = (p, k) => { settled0(p, k); greet(); };
 
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'space', Enter: 'enter' };
+const named = e => KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : e.key), down = new Set();      // down: the keys a finger is on right now, whatever the camera is doing
 addEventListener('keydown', e => {
-  if ($('book').open || e.metaKey || e.ctrlKey || e.altKey) return;
+  down.add(named(e)); if ($('book').open || e.metaKey || e.ctrlKey || e.altKey) return;
   if (!$('title').hidden) return;
-  key(e, KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  key(e, named(e));
 });
-addEventListener('keyup', e => { delete hands.keys[KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : e.key)]; });
+addEventListener('keyup', e => { const k = named(e); down.delete(k); delete hands.keys[k]; });
 function key(e, k) {
   const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
   if (onButton && (k === 'enter' || k === 'space')) {
@@ -514,8 +533,8 @@ function key(e, k) {
   const core = engine.cam.place.core, dir = ['left', 'right', 'up', 'down'].includes(k);
   if (dir || k === 'space') e.preventDefault();
   if (flying() && !['m', 'Escape', 'Shift', 'Tab'].includes(k)) { if (mem.begun && !e.repeat) { const to = engine.bound.core; engine.hurry(); if (!engine.lock) engine.later(to, () => key(e, k)); } return; }
-  if (!engine.choosing && !core.over && core.game.press && core.game.keys?.includes(k)) { if (!e.repeat) { own(core); hands.keys[k] = engine.now || 1; act({ type: 'key', key: k }); } return; }      // it feels the key for as long as it is down
-  if (!engine.choosing && !core.over && (core.game.keys?.includes(k) || core.game.types && !e.shiftKey && /^[a-z]$/.test(k))) { const a = { type: 'key', key: k, again: e.repeat, cursor: engine.cursor, hover: engine.hover }, into = e.repeat && engine.inward(a); into ? engine.dive(into) : act(a, e.repeat); return; }
+  if (!engine.choosing && !core.over && core.game.press && core.game.keys?.includes(k)) { if (!e.repeat) { own(core); if (down.has(k)) hands.keys[k] = engine.now || 1; act({ type: 'key', key: k }); } return; }      // it feels the key for as long as it is down. One pressed in flight comes here late, and may have been let go long ago
+  if (!engine.choosing && !core.over && (core.game.keys?.includes(k) || core.game.types && /^[a-z]$/.test(k))) { const a = { type: 'key', key: k, again: e.repeat, cursor: engine.cursor, hover: engine.hover }, into = e.repeat && engine.inward(a); into ? engine.dive(into) : act(a, e.repeat); return; }
   if (!engine.choosing && core.over && core.over !== 'won' && (k === 'enter' || k === 'space' || core.game.undo?.({ type: 'key', key: k }))) { engine.play({ type: 'key', key: k }); return; }
   if (e.repeat && !dir) return;
   if (dir && engine.settled) { engine.cursor = engine.slotToward(engine.cursor, k); engine.touch(60); peek(engine.cursor); return; }
@@ -572,9 +591,11 @@ function turn(to, focus) {
 }
 /** Along the thread to a board, as soon as the one you are on is done with its own affairs. */
 function follow(addr) { $('book').close(); if (world.falls || addr === engine.cam.place.core.addr && engine.settled) return; (function go() { engine.lock ? setTimeout(go, 120) : engine.travel(addr); })(); }
-$('atlas').onclick = () => { $('book').showModal(); hush(true); turn(leaf); };
+/** Two fingers on the board climb and fall, so the page itself cannot be made larger there; in the book, where there is much to read, it can. */
+const eye = document.querySelector('meta[name=viewport]'), fixed = eye.content || '', zoomable = on => { eye.content = on ? fixed.replace(', user-scalable=no', '') : fixed; };
+$('atlas').onclick = () => { $('book').showModal(); zoomable(true); hush(true); turn(leaf); };
 $('book-close').onclick = () => $('book').close();
-$('book').addEventListener('close', () => { map?.close(); hush(false); });
+$('book').addEventListener('close', () => { map?.close(); zoomable(false); hush(false); });
 $('book').addEventListener('click', e => { if (e.target === $('book')) $('book').close(); });
 for (const k in LEAVES) { $('leaf-' + k).onclick = () => { if (leaf !== k) turn(k, true); }; $('leaf-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turn(leaf === 'thread' ? 'games' : 'thread', true); } }); }
 /** Behind the book the board holds still, unless it is in the middle of something. */

@@ -282,7 +282,7 @@ export class Engine {
     const core = this.cam.place.core;
     if (this.lock || !this.settled || this.world.well && !this.world.well.mayDeal(this, core)) return;
     this.crumble(); this.world.redeal(core); if (this.world.falls) this.cam.place = this.world.place(core.addr); this.hooks.sound?.('sand', core.level);
-    this.hint = null; this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
+    this.hint = null; this.setChoosing(false); this.wake(core); this.hooks.change?.(core); this.hooks.say?.(''); this.touch(1500);
   }
   /** The cell a lost board can be brought back through. */
   wound(core) { return core.over && core.over !== 'won' && core.game.wound ? this.door(core, 'wound') : null; }
@@ -501,7 +501,7 @@ export class Engine {
       if (t - (c.last || 0) > 200 && !(c.held && c.pinch)) { c.goal = c.dir > 0 ? (c.goal > .16 ? 1 : 0) : (c.goal < .84 ? 0 : 1); }
       const before = c.t; c.t += this.pace((c.goal - c.t) * (1 - Math.exp(-dt / 85)), dt);
       this.hooks.moving?.((c.t - before) * this.legLength(c.place, c.slot) / dt);
-      if (Math.abs(c.t - c.goal) < .003 && (c.goal === 0 || c.goal === 1)) {
+      if (Math.abs(c.t - c.goal) < .003 && (c.goal === 1 || c.goal === 0 && !(c.hold && c.held))) {      // a hold begins at nothing, and where the clock of the page goes in whole milliseconds it is still nothing a frame later
         this.cam = { place: c.goal ? this.target() : c.place, slot: null, t: 0, goal: 0 }; this.arrive();
       }
       this.touch(60);

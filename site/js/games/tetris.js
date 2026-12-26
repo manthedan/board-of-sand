@@ -280,7 +280,7 @@ export default {
     g.solid(made('mino ' + name), { x: x0 + (c[0][0] - l + .5) * k, y: 23 - h / 2 + (c[0][1] - t + .5) * k, s: k * W / C, z: 16, color: TINT[s.next] });
     if (s.p && !s.full.length) {
       const at = cells(landed(occ(s), s.p)), t = TINT[s.p.t], name = shapeOf(at);
-      g.solid(made('lands ' + name), { x: sx(at[0][0] + .5), y: sx(at[0][1] + .5), s: W, z: FLOOR + 1, color: mix(t, M.shell, .3) });
+      g.solid(made('lands ' + name), { x: sx(at[0][0] + .5), y: sx(at[0][1] + .5), s: W, z: FLOOR + 1, color: mix(t, M.shell, .5), glow: .5 });      // it glows, for the floor of a dark well is dark
     }
   },
   cell(g, s, k, pal, v, now) {

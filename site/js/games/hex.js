@@ -79,7 +79,8 @@ function best(b, n, who, wide, slip) {
 }
 function reply(s, rng) {
   const h = s.hard, free = s.b.map((p, i) => i).filter(i => !s.b[i]);
-  if (rng.chance(clamp(.5 - h * .62, .02))) { const l = free.filter(i => BOARD[s.n].near[i].some(j => s.b[j])); return rng.pick(l.length ? l : free); }
+  for (const who of [2, 1]) for (const i of free) { s.b[i] = who; const j = joined(s.b, s.n, who); s.b[i] = 0; if (j) return i; }      // whoever nods off now and then still sees the last stone of a chain
+  if (rng.chance(clamp(.66 - h * .8, .02))) { const l = free.filter(i => BOARD[s.n].near[i].some(j => s.b[j])); return rng.pick(l.length ? l : free); }
   return best(s.b, s.n, 2, h < .35 ? [8] : h < .6 ? [8, 4] : h < .85 ? [9, 5, 3] : [10, 6, 4, 3], () => (rng.f() - .5) * 1.1 * (1 - h) ** 1.5).i;
 }
 

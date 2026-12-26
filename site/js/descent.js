@@ -189,6 +189,8 @@ export class Well {
     }
     // the same gifts for everybody who comes this way with the same things in the bag
     const what = new Rng(hash(`${w.seed}/${core.addr}/${core.try}/${r.gifts}/what`)).shuffle(pool); if (!r.gifts.includes('oil') && this.lit(r) < 2 && !what.slice(0, n).includes('oil')) what.unshift('oil');      // where it is nearly dark there is always oil
+    // over the lowest floor nothing that is only good for a game other than the one that lies there
+    if (at.d === r.floors - 1) { const idle = (c, g) => g === (AGAINST.has(c.type) || GAMES[c.type].against ? 'sand' : 'wine'); best.forEach((c, i) => { if (!idle(c, what[i])) return; const j = what.findIndex((g, j) => !idle(c, g) && (j >= n || !idle(best[j], what[i]))); if (j >= 0) [what[i], what[j]] = [what[j], what[i]]; }); }
     r.offers[core.addr] = best.map((c, i) => [c.id, what[i]]); for (const c of best) this.renew(core, c.id); this.note(r);
   }
   /** What lies under this cell is dealt again, unless you have been there. */
@@ -364,7 +366,7 @@ export class Well {
     if (this.of(above).hub || above.over === 'won') return r.tablet ? carry + 'Win here, and it rises.' : this.helped(core) ? 'Win here, and you go on from the board you have won below.' : r.got[at.d] === undefined ? 'Win here, and three gifts are laid out.' : 'Win here, and go on down.';
     if (above.over) return carry + 'The board around you is lost. Win here, and it goes on.';
     const chain = e.fuse(p).length + 1; if (chain > 2) return `${carry}Win here, and ${NUM[chain] || chain} boards fall, one after another.`;
-    const w = above.game.stake(above.s, p.slot); return carry + (w ? `Win here, and ${w}.${chain > 1 ? ' That finishes the board around you.' : ''}` : '');
+    const w = e.world.stake(above, p.slot); return carry + (w ? `Win here, and ${w}.${chain > 1 ? ' That finishes the board around you.' : ''}` : '');
   }
   /** What is in a cell, for whoever points at it: { what, holds, tells }. */
   inside(core, slot) {

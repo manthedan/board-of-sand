@@ -187,9 +187,9 @@ const parse = id => { const m = /^s(\d)x(\d+)(x0)?$/.exec(id); return m ? [+m[1]
 
 export default {
   id: 'ziggurat', name: 'The ziggurat', age: 'Japan, 1981',
-  rule: 'Run and jump up the terraces to the door with the rosette. Mind the gaps, and jump on the scorpions from above.',
+  rule: 'Drag a finger to run and flick it up to jump, or use the arrows. Climb to the door with the rosette, over the gaps, and land on the scorpions from above.',
   boonRule: 'Win inside a block and you stand on it at once, if it is further up, and the scorpions of its terrace turn to sand.',
-  keys: ['left', 'right', 'up', 'space', 'a', 'd', 'w'], press: true, noTween: true,
+  keys: ['left', 'right', 'up', 'space', 'a', 'd', 'w'], press: true, still: true, noTween: true,
 
   init(rng, { hard }) {
     const s = blank(rng.chance(.5) ? 1 : -1), tier = hard < .2 ? 0 : hard < .5 ? 1 : hard < .8 ? 2 : 3, pace = round(46 + 62 * hard); s.u = round(560 - 220 * hard);
@@ -255,6 +255,7 @@ export default {
     else if (v.tk === undefined && !s.g) { [x, y] = s.s; q = { ...s, dx: 0, dy: 0, g: 1 }; } else if (run) { x += s.dx * s.o / 1000; if (!s.g) y += s.dy * s.o / 1000; }
     const at = level({ y }), to = deep(at) + 12; if (v.z === undefined || !run && !w || v.calm) v.z = to; else v.z += (to - v.z) * .22; const o = pose(q, v, now); o.step = v.step; if (s.won) { y = floor(TOP); x = DOOR; } if (v.rise && now - v.rise < 190) k = .3 + .7 * ss(0, 190, now - v.rise);
     if (s.i > 0 && !s.wt && run && !v.calm && !(s.n >> 3 & 1) && s.i < SAFE - REST * .2) return; figure(g, o, [x, y, v.z, d, k]); if (s.q && !(v.gift && now - v.gift.t0 < 520)) this.charm(g, x + d * 1.5, y - 33, v.z + 27, .8);
+    if (g.carve && !v.run && !s.won && !w && v.tk === undefined) g.solid('pool', { x, y: y - 40, s: 330, z: deep(at) + 60, glow: 0 });      // whoever has not set out yet stands in a light, to be found
     if (!v.run && !s.won && !w && g.px > .3 && v.tk === undefined) for (let e = 0; e < 3; e++) { const X = x + s.d * (44 + e * 26); if (g.carve) { g.at(deep(at) + 26, 5); g.glow = 1 - e * .25; disc(g, X, y - 26, 5.5 - e, GOLD); g.glow = 0; g.at(); } else disc(g, X, y - 26, 5.5 - e, GOLD); }
   },
 

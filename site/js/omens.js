@@ -21,7 +21,7 @@ export class Omens {
     if (u.core.over === 'won') return { text: '', chain: 0 };
     const chain = e.fuse(p).length + 1; if (chain > 2) return { text: `Win here, and ${num(chain)} boards fall, one after another.`, chain };
     if (u.core.over) return { text: e.wound(u.core) ? 'The board around you is lost. Win here, and it goes on.' : '', chain: 0 };
-    const w = u.core.game.stake(u.core.s, p.slot); return { text: w ? `Win here, and ${w}.${chain > 1 ? ' That finishes the board around you.' : ''}` : '', chain };
+    const w = this.world.stake(u.core, p.slot); return { text: w ? `Win here, and ${w}.${chain > 1 ? ' That finishes the board around you.' : ''}` : '', chain };
   }
 
   /** What this board itself says: that it cannot be finished from here, or that one win inside would do it. */
@@ -35,7 +35,7 @@ export class Omens {
   inside(core, slot) {
     const e = this.engine; if (this.world.falls) return this.world.tells(core, slot); if (core.over === 'won' || this.world.loopAt(core, slot)) return ''; const child = this.world.child(core, slot); if (child.over === 'won') return '';
     if (core.over) return e.wound(core) ? 'Win there, and this board goes on.' : ''; if (this.world.loaded(core, slot)) return 'Win there, and this board is finished.';
-    const w = core.game.stake(core.s, slot); return w ? `Win there, and ${from(w)}.` : '';
+    const w = this.world.stake(core, slot); return w ? `Win there, and ${from(w)}.` : '';
   }
 
   /** The first cell found so far whose board, if won, finishes this one. */

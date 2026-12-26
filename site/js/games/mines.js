@@ -306,12 +306,21 @@ function lid(g, color, i, t, from, n) {
   const a = from === undefined || from === i ? i * 2.4 : Math.atan2(((i / n) | 0) - ((from / n) | 0), i % n - from % n), e = easeOut(t), k = clamp((t - .5) / .5);
   g.solid('cushion', { color, x: 500 + Math.cos(a) * 260 * t * t, y: 500 + (Math.sin(a) * 260 - 120) * t * t, z: 700 * e, tilt: -.75 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2), turn: ((i * 7) % 5 - 2) * .16 * e, s: 1000 * (1 - k * k * (3 - 2 * k)) });
 }
-/** When one scorpion is woken they all are, the nearest first. Has the one under cell i come out, 0 to 1? */
+/** What the numbers told, on a lost field: the scorpions you could have known of, and the cells you could have opened. Nothing else is shown, for a lost field can be won back. */
+const told = new Map();
+function known(s) {
+  const id = s.hit + String.fromCharCode(...s.b.map(v => 65 + (v & (MINE | OPEN)))); let k = told.get(id);
+  if (!k) { const p = ponder(s, Array(s.n * s.n).fill(false), total(s)) || certain(s); k = { mines: new Set(p.mines), safe: new Set(p.safe) }; if (told.size > 60) told.clear(); told.set(id, k); }
+  return k;
+}
+/** When one scorpion is woken, so are those you could have known of, the nearest first. Has the one under cell i come out, 0 to 1? */
 function woken(s, i, v, now) {
   if (!v || !v.sting || !v.round || v.calm || now === undefined) return 1;
   const n = s.n, h = s.hit; return clamp((now - v.sting - (i === h ? 40 : 330 + 75 * Math.hypot(((i / n) | 0) - ((h / n) | 0), i % n - h % n))) / 620);
 }
-const dread = (s, i) => s.hit >= 0 && s.b[i] & MINE && !(s.b[i] & FLAG);
+const dread = (s, i) => s.hit >= 0 && s.b[i] & MINE && !(s.b[i] & FLAG) && (i === s.hit || known(s).mines.has(i));
+/** A flag where the numbers said there was nothing. */
+const wrong = (s, i) => s.hit >= 0 && s.b[i] & FLAG && !(s.b[i] & MINE) && known(s).safe.has(i);
 
 export default {
   relief: { tile: LID, inset: .76 },
@@ -342,17 +351,17 @@ export default {
   /** The scorpion that was woken. */
   wound(s) { return 'c' + s.hit; },
   revive(s, id, ctx) {
-    const h = s.hit, i = idx(id), more = s.b.some((v, j) => v & MINE && j !== h), got = clear(s, h); delete ctx.v.sting;
+    const h = s.hit, i = idx(id), more = s.b.some((v, j) => v & MINE && j !== h), up = s.b.some((v, j) => j !== h && dread(s, j)), got = clear(s, h); delete ctx.v.sting;
     if (i !== h) this.boon(s, id, ctx); else wave(s, ctx.v, h, got, ctx.now);
     const k = shroud(s, h), say = 'The scorpion you woke is gone, and ';
-    return say + (k ? `sand closes over ${k === 1 ? 'a cell' : k + ' cells'} again.` : i !== h ? (s.b[i] & OPEN ? 'this cell is open.' : 'you can go on.') : more ? 'the others sleep again.' : 'the field is quiet.');
+    return say + (k ? `sand closes over ${k === 1 ? 'a cell' : k + ' cells'} again.` : i !== h ? (s.b[i] & OPEN ? 'this cell is open.' : 'you can go on.') : up ? 'the others sleep again.' : more ? 'the others sleep on.' : 'the field is quiet.');
   },
 
   slots(s, pal, v, now) {
     const K = look(pal), q = SIDE / s.n, p = q * .024, lost = s.hit >= 0;
     return s.b.map((b, i) => {
       const r = (i / s.n) | 0, c = i % s.n, k = b & OPEN ? count(s, i) : 0;
-      const shown = lost && b & MINE && !(b & FLAG), out = shown && woken(s, i, v, now) > .06, calm = v && v.round ? .14 : .3;
+      const shown = dread(s, i), out = shown && woken(s, i, v, now) > .06, calm = v && v.round ? .14 : .3;
       return {
         id: 'c' + i, x: X0 + c * q + p, y: Y0 + r * q + p, s: q - 2 * p,
         tint: b & OPEN ? K.ground : out ? (i === s.hit ? K.p.foe : mix(K.p.foe, M.bitumen, calm)) : K.tops[(r * 3 + c * 7 + r * c * 2) % 5],
@@ -439,7 +448,7 @@ export default {
     }
     if (won(s)) { g.solid('scorpion', { s: 800, color: M.gold, rim: M.gold, turn: ((i * 5) % 7 - 3) * .16, z: LID - 6, glow: .15 }); g.top = LID + 220; return; }
     if (!(b & FLAG)) return;
-    const fallen = s.hit >= 0 && !(b & MINE);          // there was nothing under this one
+    const fallen = wrong(s, i);          // there was nothing under this one
     g.solid('standard', { x: fallen ? 230 : 325, y: fallen ? 780 : 800, s: 660, color: P.foe, rim: P.ink === M.bitumen ? M.shell : P.ink, z: LID + (fallen ? 40 : -8), turn: fallen ? -.8 : 0, tilt: fallen ? -.9 : 0, glow: .1 });
     g.top = LID + 330;
     if (fallen) { g.at(LID - 6, 20); line(g, [[200, 200], [800, 800]], 60, P.ink); g.at(); }      // struck out, with the pole across
@@ -460,13 +469,12 @@ export default {
       });
       return;
     }
-    const lost = s.hit >= 0;
     fade(g, .3, () => { g.fillStyle = slot.tint; g.fillRect(0, 0, 1000, 1000); });
-    if (b & MINE && lost && !(b & FLAG)) scorpion(g, i === s.hit ? M.shell : mix(M.shell, P.foe, .35), 500, 500, i === s.hit ? 1 : .92);
+    if (dread(s, i)) scorpion(g, i === s.hit ? M.shell : mix(M.shell, P.foe, .35), 500, 500, i === s.hit ? 1 : .92);
     else if (won(s)) scorpion(g, P.ink, 500, 500, .94);
     else if (b & FLAG) {
       flag(g, P);
-      if (lost && !(b & MINE)) line(g, [[180, 820], [820, 180]], 80, P.ink);
+      if (wrong(s, i)) line(g, [[180, 820], [820, 180]], 80, P.ink);
     }
   },
 

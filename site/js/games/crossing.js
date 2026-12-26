@@ -206,7 +206,7 @@ export default {
 
   live: (s, v, now) => now - (v.tk ?? -1e9) < 90 || now - (v.fell ?? -1e9) < 1200 || now - (v.laid?.at ?? -1e9) < 1200 || now - (v.bump?.[0] ?? -1e9) < 200,
   slots(s, pal) {
-    const out = s.c.map((c, k) => ({ id: 'n' + k, x: X(c) - 42, y: 58, s: 84, n: k, tint: s.n[k] ? M.gold : mix(pal.tint, M.bitumen, .5), label: s.n[k] ? 'a niche with a tablet' : 'an empty niche' }));
+    const out = s.c.map((c, k) => ({ id: 'n' + k, x: X(c) - 42, y: 58, s: 84, n: k, tint: s.n[k] ? M.gold : mix(pal.tint, M.bitumen, .3), label: s.n[k] ? 'a niche with a tablet' : 'an empty niche' }));
     for (let r = 1; r < 8; r++) {
       const l = s.l[r]; if (!l) continue; const P = parts(l);
       for (let i = 0; i < l.o.length; i++) for (let j = 0; j < P.length; j++) {
@@ -288,7 +288,7 @@ export default {
   cell(g, s, k, pal) {
     if (g.carve) {
       const deck = (z, w) => { const q = 1000 / w; g.solid('b slab', { z: z * q - 80, color: k.tint }); g.top = z * q; return q; };
-      if (k.n !== undefined) { const q = deck(35, 84); if (s.n[k.n]) g.solid(made('crossing tablet'), { x: 500, y: 200, z: g.top + 230, s: 600, tilt: 1.05, color: mix(M.gold, M.shell, .25) }); return; }
+      if (k.n !== undefined) { const q = deck(35, 84); if (s.n[k.n]) g.solid(made('crossing tablet'), { x: 500, y: 200, z: g.top + 230, s: 600, tilt: 1.05, color: mix(M.gold, M.shell, .25) }); else { g.at(g.top, 2 * q); g.glow = .55; g.strokeStyle = M.gold; g.lineWidth = 44; rr(g, 52, 52, 896, 896, 60); g.stroke(); g.glow = 0; g.at(); } return; }      // where a tablet is missing its place is drawn in gold
       const z = wet(k.r) ? bob(s, k.r, k.i, k.j) - 64 * k.d : 1, w = WIDE[k.kd] || parts(s.l[k.r])[k.j][2]; if (k.kd !== 'donkey') { deck({ ox: 34, war: 38, boat: 15, quffa: 24, goat: 26, raft: 24 }[k.kd] + z, w); return; }
       const q = deck(62, w), c = shade(k.tint, -.1); g.fillStyle = c; g.at(33 * q, 23 * q); for (const y of [-90, 700]) { rr(g, 60, y, 880, 390, 120); g.fill(); } g.fillStyle = mix(M.jasper, M.shell, .4); g.at(32 * q, 25 * q); for (const x of [240, 700]) for (const y of [-110, 1010]) g.fillRect(x, y, 60, 24); g.at(); return;
     }
